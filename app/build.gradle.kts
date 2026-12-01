@@ -8,15 +8,6 @@ android {
     namespace = "com.example.flixora20"
     compileSdk = 35
 
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
-        }
-    }
-
     defaultConfig {
         applicationId = "com.example.flixora20"
         minSdk = 23
