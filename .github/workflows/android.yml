@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - experiment/home-screen-ui
 
 permissions:
   contents: read
