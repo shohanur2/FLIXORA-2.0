@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -85,15 +86,21 @@ fun MovieBoxDetailsScreen(
         ?.takeIf { !it.isNullOrBlank() } ?: item.description
 
     Column(
-        modifier = Modifier.fillMaxSize().background(PlayerBackground)
+        modifier = Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("‹  Back", color = PlayerText, modifier = Modifier.clickable(onClick = onBack))
+            Text(
+                "‹  Back",
+                color = PlayerText,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            )
             Spacer(Modifier.weight(1f))
-            Text("FLIXORA", color = PlayerText, fontWeight = FontWeight.Bold)
+            Text("FLIXORA", color = PlayerText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 4.dp))
         }
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
