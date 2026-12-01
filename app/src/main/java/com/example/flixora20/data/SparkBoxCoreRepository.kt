@@ -1,5 +1,6 @@
 package com.example.flixora20.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -95,11 +96,10 @@ object SparkBoxCoreRepository {
         retry(2) { requireSuccess(SparkBoxNative.setBlockAdult(true)) }
     }
 
-    suspend fun loadHome(): List<FlixoraHomeSection> = withContext(Dispatchers.IO) {
-        val data = retry(3) { requireSuccess(SparkBoxNative.home()) }.optJSONArray("data")
+    private fun parseHome(raw: String): List<FlixoraHomeSection> {
+        val data = requireSuccess(raw).optJSONArray("data")
             ?: throw IllegalStateException("MovieBox returned an invalid home feed")
-
-        buildList {
+        return buildList {
             for (sectionIndex in 0 until data.length()) {
                 val section = data.optJSONObject(sectionIndex) ?: continue
                 val rawItems = section.optJSONArray("items")
@@ -107,10 +107,13 @@ object SparkBoxCoreRepository {
                     if (rawItems != null) {
                         for (itemIndex in 0 until rawItems.length()) {
                             val item = rawItems.optJSONObject(itemIndex) ?: continue
+                            val id = item.optString("id")
+                            val title = item.optString("title")
+                            if (id.isBlank() || title.isBlank()) continue
                             add(
                                 FlixoraMediaItem(
-                                    id = item.optString("id"),
-                                    title = item.optString("title"),
+                                    id = id,
+                                    title = title,
                                     isSeries = item.optBoolean("isSeries"),
                                     detailPath = item.optString("detailPath"),
                                     cover = item.optString("cover"),
@@ -137,6 +140,28 @@ object SparkBoxCoreRepository {
                 )
             }
         }
+    }
+
+    suspend fun loadCachedHome(context: Context): List<FlixoraHomeSection> =
+        withContext(Dispatchers.IO) {
+            val raw = context.getSharedPreferences("flixora_home_cache", Context.MODE_PRIVATE)
+                .getString("home_response", null) ?: return@withContext emptyList()
+            runCatching { parseHome(raw) }.getOrDefault(emptyList())
+        }
+
+    suspend fun refreshHome(context: Context): List<FlixoraHomeSection> =
+        withContext(Dispatchers.IO) {
+            val raw = retry(3) { SparkBoxNative.home() }
+            val sections = parseHome(raw)
+            context.getSharedPreferences("flixora_home_cache", Context.MODE_PRIVATE)
+                .edit()
+                .putString("home_response", raw)
+                .apply()
+            sections
+        }
+
+    suspend fun loadHome(): List<FlixoraHomeSection> = withContext(Dispatchers.IO) {
+        parseHome(retry(3) { SparkBoxNative.home() })
     }
 
     suspend fun search(query: String, page: Int = 1, perPage: Int = 20): JSONObject =
