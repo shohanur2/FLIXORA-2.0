@@ -1,5 +1,8 @@
 package com.example.flixora20
 
+import com.example.flixora20.data.FlixoraHomeSection
+import com.example.flixora20.data.FlixoraMediaItem
+import com.example.flixora20.data.SparkBoxCoreRepository
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -190,7 +193,6 @@ private fun HomeScreen() {
 
             Spacer(Modifier.height(16.dp))
 
-            // Hero content is intentionally empty until SparkBox/MovieBox data is connected.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
