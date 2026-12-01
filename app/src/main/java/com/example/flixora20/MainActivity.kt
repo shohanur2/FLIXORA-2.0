@@ -6,6 +6,7 @@ import com.example.flixora20.data.SparkBoxCoreRepository
 import android.os.Bundle
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -138,6 +139,7 @@ private fun HomeScreen() {
     val navigation = listOf("Home", "Browse", "Schedule", "Me")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
+    val navigationHistory = remember { mutableListOf<Int>() }
     var searchText by remember { mutableStateOf("") }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
@@ -149,6 +151,29 @@ private fun HomeScreen() {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+
+    BackHandler(
+        enabled = showPlayer || selectedItem != null || searchText.isNotBlank() ||
+            selectedCategory >= 0 || navigationHistory.isNotEmpty() || selectedNavigation != 0
+    ) {
+        when {
+            showPlayer -> showPlayer = false
+            selectedItem != null -> selectedItem = null
+            searchText.isNotBlank() -> {
+                searchText = ""
+                searchResults = null
+                searchError = null
+                searchLoading = false
+                keyboard?.hide()
+            }
+            selectedCategory >= 0 -> selectedCategory = -1
+            navigationHistory.isNotEmpty() -> {
+                selectedNavigation = navigationHistory.removeAt(navigationHistory.lastIndex)
+            }
+            selectedNavigation != 0 -> selectedNavigation = 0
+        }
+    }
+
 
     LaunchedEffect(Unit) {
         val cached = SparkBoxCoreRepository.loadCachedHome(appContext)
@@ -524,7 +549,12 @@ private fun HomeScreen() {
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(24.dp))
-                        .clickable { selectedNavigation = index }
+                        .clickable {
+                            if (selectedNavigation != index) {
+                                navigationHistory.add(selectedNavigation)
+                                selectedNavigation = index
+                            }
+                        }
                         .padding(vertical = 1.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
