@@ -46,8 +46,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -105,18 +107,26 @@ private fun HomeScreen() {
     var searchError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
+    val appContext = LocalContext.current.applicationContext
 
     LaunchedEffect(Unit) {
+        val cached = SparkBoxCoreRepository.loadCachedHome(appContext)
+        if (cached.isNotEmpty()) {
+            homeSections = cached
+            feedError = null
+        }
         runCatching {
             SparkBoxCoreRepository.setSafeContentFilter()
-            SparkBoxCoreRepository.loadHome()
+            SparkBoxCoreRepository.refreshHome(appContext)
         }
             .onSuccess {
                 homeSections = it
                 feedError = null
             }
             .onFailure {
-                feedError = it.message ?: "Unable to load content"
+                if (homeSections.isEmpty()) {
+                    feedError = it.message ?: "Unable to load content"
+                }
             }
     }
 
@@ -134,11 +144,29 @@ private fun HomeScreen() {
         return
     }
 
-    val heroItem = homeSections
-        .firstOrNull { it.isBanner && it.items.isNotEmpty() }
-        ?.items?.firstOrNull()
-        ?: homeSections.firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull()
     val contentSections = homeSections.filter { !it.isBanner && it.items.isNotEmpty() }
+    val heroItems = remember(homeSections) {
+        val featuredSections = contentSections.filter { section ->
+            section.ranked || listOf("trending", "popular", "featured", "hot", "top")
+                .any { section.title.contains(it, ignoreCase = true) }
+        }
+        buildList {
+            homeSections.filter { it.isBanner }.forEach { addAll(it.items) }
+            featuredSections.forEach { addAll(it.items) }
+            contentSections.forEach { addAll(it.items) }
+        }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() || it.cover.isNotBlank() }
+    }
+    var heroIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(heroItems.size) {
+        heroIndex = 0
+        if (heroItems.size > 1) {
+            while (true) {
+                delay(5_000)
+                heroIndex = (heroIndex + 1) % heroItems.size
+            }
+        }
+    }
+    val heroItem = heroItems.getOrNull(heroIndex)
     val visibleSections = contentSections.filter { section ->
         val title = section.title.lowercase()
         when (selectedCategory) {
