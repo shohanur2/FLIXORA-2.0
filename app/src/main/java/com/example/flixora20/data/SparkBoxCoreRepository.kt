@@ -55,6 +55,28 @@ object SparkBoxCoreRepository {
         return envelope
     }
 
+    suspend fun version(): JSONObject = withContext(Dispatchers.IO) {
+        requireSuccess(SparkBoxNative.version()).optJSONObject("data")
+            ?: throw IllegalStateException("MovieBox returned invalid version data")
+    }
+
+    suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
+        val data = requireSuccess(SparkBoxNative.suggest(query.trim())).optJSONArray("data")
+            ?: throw IllegalStateException("MovieBox returned invalid suggestions")
+        buildList { for (i in 0 until data.length()) data.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+    }
+
+    suspend fun typeLabel(subjectType: Int): String = withContext(Dispatchers.IO) {
+        requireSuccess(SparkBoxNative.typeLabel(subjectType)).optJSONObject("data")
+            ?.optString("label").orEmpty()
+    }
+
+    suspend fun streamKinds(): List<String> = withContext(Dispatchers.IO) {
+        val data = requireSuccess(SparkBoxNative.streamKinds()).optJSONArray("data")
+            ?: throw IllegalStateException("MovieBox returned invalid stream kinds")
+        buildList { for (i in 0 until data.length()) data.optString(i).takeIf { it.isNotBlank() }?.let(::add) }
+    }
+
     suspend fun setSafeContentFilter() = withContext(Dispatchers.IO) {
         requireSuccess(SparkBoxNative.setBlockAdult(true))
     }
