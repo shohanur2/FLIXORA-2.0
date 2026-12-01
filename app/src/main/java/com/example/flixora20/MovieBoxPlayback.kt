@@ -160,6 +160,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var selectedSeason by remember(item.id) { mutableStateOf(1) }
     var selectedEpisode by remember(item.id) { mutableStateOf(1) }
     var selectedStream by remember(item.id) { mutableStateOf<PlayerStream?>(null) }
+    var playbackDetail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
@@ -168,7 +169,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         loading = true
         error = null
         try {
-            val detail = SparkBoxCoreRepository.playDetail(item)
+            val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
             val result = SparkBoxCoreRepository.streams(
                 detail, season, episode, item.isSeries
             )
