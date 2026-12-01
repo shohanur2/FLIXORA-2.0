@@ -182,10 +182,18 @@ private fun HomeScreen() {
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Background),
+                        .background(Background)
+                        .border(
+                            BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+                            RoundedCornerShape(12.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Featured poster loading", color = MutedText, fontSize = 13.sp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Featured artwork loading", color = MutedText, fontSize = 12.sp)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -413,10 +421,18 @@ private fun EmptyContentRow() {
                         }
                     }
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Background),
+                    .background(Panel)
+                    .border(
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+                        RoundedCornerShape(12.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Text("Poster loading", color = MutedText, fontSize = 10.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("▧", color = Color(0xFF555555), fontSize = 25.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text("Poster loading", color = MutedText, fontSize = 10.sp)
+                }
             }
         }
     }
