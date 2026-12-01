@@ -459,6 +459,80 @@ private fun SectionHeading(title: String) {
 }
 
 @Composable
+private fun ContentRow(items: List<FlixoraMediaItem>) {
+    val listState = rememberLazyListState()
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 16.dp,
+            vertical = 10.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            Column(
+                modifier = Modifier
+                    .width(104.dp)
+                    .graphicsLayer {
+                        val visibleItem = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == index }
+                        if (visibleItem != null) {
+                            val itemCenter = visibleItem.offset + visibleItem.size / 2f
+                            val viewportCenter =
+                                (listState.layoutInfo.viewportStartOffset +
+                                    listState.layoutInfo.viewportEndOffset) / 2f
+                            val halfViewport = (
+                                listState.layoutInfo.viewportEndOffset -
+                                    listState.layoutInfo.viewportStartOffset
+                                ).coerceAtLeast(1) / 2f
+                            val distance = ((itemCenter - viewportCenter) / halfViewport)
+                                .coerceIn(-1f, 1f)
+                            rotationY = -distance * 10f
+                            val scale = 1f - abs(distance) * 0.055f
+                            scaleX = scale
+                            scaleY = scale
+                            cameraDistance = 10f * density
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Panel)
+                        .border(
+                            BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+                            RoundedCornerShape(12.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (item.cover.isNotBlank()) {
+                        AsyncImage(
+                            model = item.cover,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("▧", color = Color(0xFF555555), fontSize = 25.sp)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    item.title,
+                    color = MainText,
+                    fontSize = 11.sp,
+                    maxLines = 2,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptyContentRow() {
     val listState = rememberLazyListState()
     LazyRow(
