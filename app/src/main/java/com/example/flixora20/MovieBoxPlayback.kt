@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -247,7 +248,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
             val nextPlayer = ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .build()
-            val subtitleConfigs = subtitles.mapNotNull { subtitle ->
+            val subtitleConfigs = subtitles.mapIndexedNotNull { index, subtitle ->
                 val path = Uri.parse(subtitle.url).lastPathSegment.orEmpty().lowercase()
                 val mime = when {
                     path.endsWith(".vtt") -> "text/vtt"
@@ -258,11 +259,16 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
                     .setMimeType(mime)
                     .setLanguage(subtitle.label)
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .setSelectionFlags(if (index == 0) C.SELECTION_FLAG_DEFAULT else 0)
                     .build()
             }
-            val mediaItem = MediaItem.Builder()
-                .setUri(stream.url)
+            val mediaBuilder = MediaItem.Builder().setUri(stream.url)
+            when (stream.kind.lowercase()) {
+                "hls" -> mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                "dash" -> mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+                "mp4" -> mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
+            }
+            val mediaItem = mediaBuilder
                 .setSubtitleConfigurations(subtitleConfigs)
                 .build()
             nextPlayer.setMediaItem(mediaItem)
