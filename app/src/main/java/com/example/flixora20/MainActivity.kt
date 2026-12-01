@@ -428,7 +428,13 @@ private fun HomeScreen() {
                         val heroArtwork = heroItem.backdrop.ifBlank { heroItem.cover }
                         if (heroArtwork.isNotBlank()) {
                             AsyncImage(
-                                model = heroArtwork,
+                                model = ImageRequest.Builder(appContext)
+                                    .data(heroArtwork)
+                                    .size(if (heroItem.backdrop.isNotBlank()) 960 else 360, 540)
+                                    .crossfade(false)
+                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                    .build(),
                                 contentDescription = heroItem.title,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxWidth().align(Alignment.Center)
@@ -763,7 +769,13 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
                 ) {
                     if (item.cover.isNotBlank()) {
                         AsyncImage(
-                            model = item.cover,
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(item.cover)
+                                .size(360, 540)
+                                .crossfade(false)
+                                .diskCachePolicy(CachePolicy.ENABLED)
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .build(),
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
