@@ -211,10 +211,50 @@ private fun HomeScreen() {
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Featured artwork loading", color = MutedText, fontSize = 12.sp)
+                    if (heroItem != null) {
+                        val heroArtwork = heroItem.backdrop.ifBlank { heroItem.cover }
+                        if (heroArtwork.isNotBlank()) {
+                            AsyncImage(
+                                model = heroArtwork,
+                                contentDescription = heroItem.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Text("Artwork unavailable", color = MutedText, fontSize = 12.sp)
+                            }
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (feedError == null) "Loading featured content" else "Featured content unavailable",
+                                color = MutedText,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                if (heroItem != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        heroItem.title,
+                        color = MainText,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (heroItem.description.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            heroItem.description,
+                            color = MutedText,
+                            fontSize = 12.sp,
+                            maxLines = 2
+                        )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
