@@ -45,7 +45,7 @@ A completely new Native Android streaming app. This repository is independent of
 - Android Gradle Plugin 8.9.2
 - Kotlin 2.1.20
 - JDK 17
-- ARM64-only ABI filter for initial size measurements
+- ARM64 (arm64-v8a) and 32-bit ARM (armeabi-v7a) ABI support for Android phones
 - Release minification and resource shrinking enabled
 
 The initial screen is intentionally blank. UI implementation must follow the user's specification and any further visual instructions; no creative redesign is authorized.
