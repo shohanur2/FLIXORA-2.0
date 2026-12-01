@@ -132,6 +132,33 @@ object SparkBoxCoreRepository {
                 ?: throw IllegalStateException("MovieBox returned invalid search data")
         }
 
+    suspend fun searchItems(query: String, page: Int = 1, perPage: Int = 20): List<FlixoraMediaItem> {
+        val data = search(query, page, perPage)
+        val rawItems = data.optJSONArray("items") ?: JSONArray()
+        return buildList {
+            for (i in 0 until rawItems.length()) {
+                val item = rawItems.optJSONObject(i) ?: continue
+                add(
+                    FlixoraMediaItem(
+                        id = item.optString("id"),
+                        title = item.optString("title"),
+                        isSeries = item.optBoolean("isSeries"),
+                        detailPath = item.optString("detailPath"),
+                        cover = item.optString("cover"),
+                        backdrop = item.optString("backdrop"),
+                        rating = item.optString("rating"),
+                        year = item.optString("year"),
+                        genre = item.optString("genre"),
+                        country = item.optString("country"),
+                        description = item.optString("description"),
+                        durationMin = item.optInt("durationMin"),
+                        subjectType = item.optInt("subjectType")
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun detailRich(item: FlixoraMediaItem): JSONObject =
         withContext(Dispatchers.IO) {
             requireSuccess(SparkBoxNative.detailRich(item.toJson().toString()))
