@@ -139,6 +139,16 @@ private fun HomeScreen() {
         ?.items?.firstOrNull()
         ?: homeSections.firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull()
     val contentSections = homeSections.filter { !it.isBanner && it.items.isNotEmpty() }
+    val visibleSections = contentSections.filter { section ->
+        val title = section.title.lowercase()
+        when (selectedCategory) {
+            0 -> title.contains("movie") || section.items.any { !it.isSeries }
+            1 -> title.contains("anime") || section.items.any { it.genre.contains("anime", ignoreCase = true) }
+            2 -> title.contains("series") && !title.contains("anime") && !title.contains("drama")
+            3 -> title.contains("drama") || section.items.any { it.genre.contains("drama", ignoreCase = true) }
+            else -> title.contains("tv") || title.contains("show")
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -328,7 +338,7 @@ private fun HomeScreen() {
             SectionHeading("Live Sports")
             EmptyContentRow()
 
-            if (contentSections.isEmpty()) {
+            if (visibleSections.isEmpty()) {
                 if (feedError != null) {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -346,11 +356,14 @@ private fun HomeScreen() {
                         )
                     }
                 }
+                if (feedError == null && homeSections.isNotEmpty()) {
+                    Text("No ${categories[selectedCategory]} content found in the current MovieBox feed.", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                }
                 Spacer(Modifier.height(18.dp))
-                SectionHeading("Movies")
+                SectionHeading(categories[selectedCategory])
                 EmptyContentRow()
             } else {
-                contentSections.forEach { section ->
+                visibleSections.forEach { section ->
                     Spacer(Modifier.height(18.dp))
                     SectionHeading(section.title)
                     ContentRow(section.items) { selectedItem = it; showPlayer = false }
