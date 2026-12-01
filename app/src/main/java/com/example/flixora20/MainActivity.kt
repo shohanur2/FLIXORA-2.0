@@ -269,10 +269,24 @@ private fun HomeScreen() {
             SectionHeading("Live Sports")
             EmptyContentRow()
 
-            listOf("Movies", "Web Series", "Anime", "Drama", "TV Shows").forEach { title ->
+            if (contentSections.isEmpty()) {
+                if (feedError != null) {
+                    Text(
+                        "Content could not be loaded. Check your internet connection and try again.",
+                        color = MutedText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
                 Spacer(Modifier.height(18.dp))
-                SectionHeading(title)
+                SectionHeading("Movies")
                 EmptyContentRow()
+            } else {
+                contentSections.forEach { section ->
+                    Spacer(Modifier.height(18.dp))
+                    SectionHeading(section.title)
+                    ContentRow(section.items)
+                }
             }
         }
 
