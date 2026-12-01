@@ -17,7 +17,7 @@ class FlixoraApplication : Application(), ImageLoaderFactory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("flixora_artwork"))
-                    .maxSizeBytes(192L * 1024L * 1024L)
+                    .maxSizeBytes(512L * 1024L * 1024L)
                     .build()
             }
             .build()
