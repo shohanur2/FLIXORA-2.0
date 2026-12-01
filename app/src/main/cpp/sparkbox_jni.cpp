@@ -2,6 +2,8 @@
 #include <dlfcn.h>
 #include <mutex>
 #include <string>
+#include <vector>
+#include <cstdint>
 
 namespace {
 using CStringResult = char *;
@@ -29,23 +31,77 @@ T symbol(const char *name) {
 
 std::string toUtf8(JNIEnv *env, jstring value) {
     if (value == nullptr) return {};
-    const char *chars = env->GetStringUTFChars(value, nullptr);
+    const jchar *chars = env->GetStringChars(value, nullptr);
     if (chars == nullptr) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
+    const jsize length = env->GetStringLength(value);
+    std::string result;
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < length) {
+            const uint32_t low = chars[i + 1];
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
+                ++i;
+            }
+        }
+        if (cp <= 0x7F) result.push_back(static_cast<char>(cp));
+        else if (cp <= 0x7FF) {
+            result.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+            result.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else if (cp <= 0xFFFF) {
+            result.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+            result.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            result.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else {
+            result.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+            result.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+            result.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            result.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+    }
+    env->ReleaseStringChars(value, chars);
     return result;
 }
 
+jstring fromUtf8(JNIEnv *env, const char *value) {
+    if (value == nullptr) return nullptr;
+    const auto *bytes = reinterpret_cast<const unsigned char *>(value);
+    std::vector<jchar> utf16;
+    for (size_t i = 0; bytes[i] != 0;) {
+        uint32_t cp;
+        const unsigned char first = bytes[i++];
+        if (first < 0x80) cp = first;
+        else if ((first & 0xE0) == 0xC0 && bytes[i] != 0) {
+            cp = ((first & 0x1F) << 6) | (bytes[i++] & 0x3F);
+        } else if ((first & 0xF0) == 0xE0 && bytes[i] != 0 && bytes[i + 1] != 0) {
+            cp = ((first & 0x0F) << 12) | ((bytes[i] & 0x3F) << 6) | (bytes[i + 1] & 0x3F);
+            i += 2;
+        } else if ((first & 0xF8) == 0xF0 && bytes[i] != 0 && bytes[i + 1] != 0 && bytes[i + 2] != 0) {
+            cp = ((first & 0x07) << 18) | ((bytes[i] & 0x3F) << 12) | ((bytes[i + 1] & 0x3F) << 6) | (bytes[i + 2] & 0x3F);
+            i += 3;
+        } else {
+            cp = 0xFFFD;
+        }
+        if (cp <= 0xFFFF) utf16.push_back(static_cast<jchar>(cp));
+        else {
+            cp -= 0x10000;
+            utf16.push_back(static_cast<jchar>(0xD800 + (cp >> 10)));
+            utf16.push_back(static_cast<jchar>(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+}
+
 jstring errorJson(JNIEnv *env, const char *message) {
-    std::string json = "{\"ok\":false,\"error\":\"";
+    std::string json = "{\\"ok\\":false,\\"error\\":\\"";
     json += message;
-    json += "\"}";
+    json += "\\"}";
     return env->NewStringUTF(json.c_str());
 }
 
 jstring invoke(JNIEnv *env, CStringResult raw) {
     if (raw == nullptr) return errorJson(env, "SparkBoxCore returned an empty response");
-    jstring result = env->NewStringUTF(raw);
+    jstring result = fromUtf8(env, raw);
     if (auto freeFn = symbol<FreeFn>("sparkbox_free_string")) freeFn(raw);
     return result;
 }
