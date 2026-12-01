@@ -25,6 +25,8 @@ android {
             isMinifyEnabled = false
         }
         release {
+            // Temporary test signing so the release APK can be installed from GitHub Actions.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
