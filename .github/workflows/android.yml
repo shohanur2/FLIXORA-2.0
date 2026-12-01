@@ -70,19 +70,36 @@ jobs:
       - name: Build universal release APK
         run: gradle :app:assembleRelease
 
-      - name: Verify native libraries are packaged and have safe dependencies
+      - name: Verify native libraries and ELF dependencies
+        shell: bash
         run: |
+          set -euo pipefail
           APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
-          test -n "$APK"
-          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libsparkbox_ffi.so'
-          unzip -l "$APK" | grep -q 'lib/armeabi-v7a/libsparkbox_ffi.so'
-          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libflixora_jni.so'
-          JNI_LIB=$(find app/.cxx -name libflixora_jni.so -print -quit)
-          test -n "$JNI_LIB"
-          if readelf -d "$JNI_LIB" | grep -E 'NEEDED.*(/home/runner/|/app/src/main/)'; then
-            echo "JNI library contains a build-machine absolute dependency path"
+          if [[ -z "$APK" ]]; then
+            echo "Release APK was not produced"
             exit 1
           fi
+          echo "APK: $APK"
+          echo "Packaged native libraries:"
+          unzip -Z1 "$APK" | grep '^lib/' || true
+          for entry in \
+            lib/arm64-v8a/libsparkbox_ffi.so \
+            lib/armeabi-v7a/libsparkbox_ffi.so \
+            lib/arm64-v8a/libflixora_jni.so \
+            lib/armeabi-v7a/libflixora_jni.so; do
+            if ! unzip -Z1 "$APK" | grep -Fxq "$entry"; then
+              echo "Missing APK native entry: $entry"
+              exit 1
+            fi
+          done
+          echo "JNI ELF dynamic section:"
+          find app/.cxx app/build/intermediates -name libflixora_jni.so -print -quit | while read -r JNI_LIB; do
+            readelf -d "$JNI_LIB"
+            if readelf -d "$JNI_LIB" | grep -E 'NEEDED.*(/home/runner/|/app/src/main/)'; then
+              echo "JNI library contains a build-machine absolute dependency path"
+              exit 1
+            fi
+          done
           echo "APK native libraries verified"
           du -h "$APK"
 
