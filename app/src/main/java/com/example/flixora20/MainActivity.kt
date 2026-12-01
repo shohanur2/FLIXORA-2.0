@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +54,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 
 private val Background = Color(0xFF080808)
 private val Panel = Color(0xFF191919)
@@ -84,6 +87,25 @@ private fun HomeScreen() {
     var selectedCategory by remember { mutableIntStateOf(0) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
     var searchText by remember { mutableStateOf("") }
+    var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
+    var feedError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { SparkBoxCoreRepository.loadHome() }
+            .onSuccess {
+                homeSections = it
+                feedError = null
+            }
+            .onFailure {
+                feedError = it.message ?: "Unable to load content"
+            }
+    }
+
+    val heroItem = homeSections
+        .firstOrNull { it.isBanner && it.items.isNotEmpty() }
+        ?.items?.firstOrNull()
+        ?: homeSections.firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull()
+    val contentSections = homeSections.filter { !it.isBanner && it.items.isNotEmpty() }
 
     Column(
         modifier = Modifier
