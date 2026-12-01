@@ -42,6 +42,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,6 +100,11 @@ private fun HomeScreen() {
     var feedError by remember { mutableStateOf<String?>(null) }
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
     var showPlayer by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<FlixoraMediaItem>?>(null) }
+    var searchLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(Unit) {
         runCatching {
@@ -172,8 +183,23 @@ private fun HomeScreen() {
                         }
                         BasicTextField(
                             value = searchText,
-                            onValueChange = { searchText = it },
+                            onValueChange = { value ->
+                                searchText = value
+                                if (value.isBlank()) { searchResults = null; searchError = null }
+                            },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                keyboard?.hide()
+                                if (searchText.isNotBlank()) scope.launch {
+                                    searchLoading = true
+                                    searchError = null
+                                    runCatching { SparkBoxCoreRepository.searchItems(searchText) }
+                                        .onSuccess { searchResults = it }
+                                        .onFailure { searchError = it.message ?: "Search failed" }
+                                    searchLoading = false
+                                }
+                            }),
                             textStyle = androidx.compose.ui.text.TextStyle(
                                 color = MainText,
                                 fontSize = 14.sp
@@ -207,6 +233,18 @@ private fun HomeScreen() {
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
+                }
+            }
+
+                        if (searchText.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                SectionHeading("Search Results")
+                when {
+                    searchLoading -> Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    searchError != null -> Text(searchError.orEmpty(), color = Color(0xFFFFC857), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    searchResults != null && searchResults!!.isEmpty() -> Text("No results found", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    searchResults != null -> ContentRow(searchResults!!) { selectedItem = it; showPlayer = false }
+                    else -> Text("Press search to find movies and series", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
             }
 
