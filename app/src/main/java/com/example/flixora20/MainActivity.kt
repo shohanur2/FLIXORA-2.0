@@ -273,12 +273,21 @@ private fun HomeScreen() {
 
             if (contentSections.isEmpty()) {
                 if (feedError != null) {
-                    Text(
-                        "Content could not be loaded. Check your internet connection and try again.",
-                        color = MutedText,
-                        fontSize = 12.sp,
+                    Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                    ) {
+                        Text(
+                            "Content could not be loaded. Diagnostic details:",
+                            color = MutedText,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            feedError.orEmpty(),
+                            color = Color(0xFFFFC857),
+                            fontSize = 11.sp
+                        )
+                    }
                 }
                 Spacer(Modifier.height(18.dp))
                 SectionHeading("Movies")
