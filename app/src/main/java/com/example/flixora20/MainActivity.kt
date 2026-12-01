@@ -4,10 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,9 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import androidx.compose.ui.unit.sp
 
 private val Background = Color(0xFF080808)
@@ -192,28 +198,38 @@ private fun HomeScreen() {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xCC080808))
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             navigation.forEachIndexed { index, label ->
                 val selected = selectedNavigation == index
-                val bubbleSize by animateDpAsState(
-                    targetValue = if (selected) 48.dp else 38.dp,
-                    animationSpec = spring(),
-                    label = "navigationBubble"
+                val bubbleScale by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.88f,
+                    animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
+                    label = "navigationBubbleScale"
+                )
+                val labelAlpha by animateFloatAsState(
+                    targetValue = if (selected) 1f else 0.72f,
+                    animationSpec = spring(stiffness = 500f),
+                    label = "navigationLabelAlpha"
                 )
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
+                        .weight(1f)
+                        .clip(RoundedCornerShape(26.dp))
                         .clickable { selectedNavigation = index }
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(vertical = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(bubbleSize)
-                            .clip(CircleShape)
+                            .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = bubbleScale
+                                scaleY = bubbleScale
+                            }
+                            .clip(RoundedCornerShape(50))
                             .background(if (selected) Gold else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
@@ -231,7 +247,8 @@ private fun HomeScreen() {
                     Text(
                         label,
                         color = if (selected) Gold else MutedText,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        modifier = Modifier.graphicsLayer { alpha = labelAlpha }
                     )
                 }
             }
@@ -264,19 +281,43 @@ private fun SectionHeading(title: String) {
 
 @Composable
 private fun EmptyContentRow() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+    val listState = rememberLazyListState()
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 16.dp,
+            vertical = 10.dp
+        ),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        repeat(4) {
+        itemsIndexed(listOf(0, 1, 2, 3)) { index, _ ->
             Box(
                 modifier = Modifier
                     .width(104.dp)
                     .height(145.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .graphicsLayer {
+                        val item = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.index == index }
+                        if (item != null) {
+                            val itemCenter = item.offset + item.size / 2f
+                            val viewportCenter =
+                                (listState.layoutInfo.viewportStartOffset +
+                                    listState.layoutInfo.viewportEndOffset) / 2f
+                            val halfViewport = (
+                                listState.layoutInfo.viewportEndOffset -
+                                    listState.layoutInfo.viewportStartOffset
+                                ).coerceAtLeast(1) / 2f
+                            val distance = ((itemCenter - viewportCenter) / halfViewport)
+                                .coerceIn(-1f, 1f)
+                            rotationY = -distance * 10f
+                            val scale = 1f - abs(distance) * 0.055f
+                            scaleX = scale
+                            scaleY = scale
+                            cameraDistance = 10f * density
+                        }
+                    }
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Panel)
             )
         }
