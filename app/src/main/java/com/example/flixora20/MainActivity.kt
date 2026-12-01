@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,9 +48,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import androidx.compose.ui.unit.sp
 
-private val Background = Color(0xFF080808)
-private val Panel = Color(0xFF171717)
-private val Gold = Color(0xFFE2B64B)
+private val Background = Color(0xFF1E2761)
+private val Panel = Color(0xFF7A2048)
+private val Accent = Color(0xFF408EC6)
 private val MainText = Color(0xFFF5F5F5)
 private val MutedText = Color(0xFF999999)
 
@@ -78,6 +79,7 @@ private fun HomeScreen() {
         modifier = Modifier
             .fillMaxSize()
             .background(Background)
+            .statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
@@ -94,7 +96,7 @@ private fun HomeScreen() {
             ) {
                 Text(
                     text = "FLIXORA",
-                    color = Gold,
+                    color = Accent,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -140,7 +142,7 @@ private fun HomeScreen() {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(if (active) Gold else Panel)
+                            .background(if (active) Accent else Panel)
                             .clickable { selectedCategory = index }
                             .padding(horizontal = 15.dp, vertical = 10.dp)
                     ) {
@@ -170,7 +172,7 @@ private fun HomeScreen() {
                         .fillMaxWidth()
                         .height(150.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF222222)),
+                        .background(Accent),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("Featured content", color = MutedText, fontSize = 13.sp)
@@ -197,7 +199,7 @@ private fun HomeScreen() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xCC080808))
+                .background(Background.copy(alpha = 0.92f))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
@@ -230,7 +232,7 @@ private fun HomeScreen() {
                                 scaleY = bubbleScale
                             }
                             .clip(RoundedCornerShape(50))
-                            .background(if (selected) Gold else Color.Transparent),
+                            .background(if (selected) Accent else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -246,7 +248,7 @@ private fun HomeScreen() {
                     }
                     Text(
                         label,
-                        color = if (selected) Gold else MutedText,
+                        color = if (selected) Accent else MutedText,
                         fontSize = 11.sp,
                         modifier = Modifier.graphicsLayer { alpha = labelAlpha }
                     )
