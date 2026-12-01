@@ -190,7 +190,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     add(PlayerStream(link.optString("label"), url, link.optString("kind"), headers))
                 }
             }
-            if (parsed.isEmpty()) error("MovieBox returned no playable streams.")
+            if (parsed.isEmpty()) throw IllegalStateException("MovieBox returned no playable streams.")
             streams = parsed
             val rawSubs = result.optJSONArray("subtitles")
             subtitles = buildList {
@@ -289,7 +289,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 PlayerView(viewContext).apply {
                     useController = true
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    player = this@MovieBoxPlayerScreenPlayerHolder.player
+                    this.player = player
                 }
             },
             update = { it.player = player },
