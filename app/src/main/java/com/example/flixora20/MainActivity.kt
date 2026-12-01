@@ -114,7 +114,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         .distinctBy { it.first }
         .take(48)
         .toList()
-    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(15)
+    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(51)
     if (requests.isEmpty()) return
 
     val imageLoader = context.imageLoader
