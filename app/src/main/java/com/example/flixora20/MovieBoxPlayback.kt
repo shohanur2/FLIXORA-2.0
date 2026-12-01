@@ -261,7 +261,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     path.endsWith(".ttml") || path.endsWith(".xml") -> "application/ttml+xml"
                     path.endsWith(".srt") -> "application/x-subrip"
                     else -> null
-                } ?: return@mapNotNull null
+                } ?: return@mapIndexedNotNull null
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
                     .setMimeType(mime)
                     .setLanguage(subtitle.label)
