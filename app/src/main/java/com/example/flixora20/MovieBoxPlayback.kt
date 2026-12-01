@@ -161,6 +161,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var selectedSeason by remember(item.id) { mutableStateOf(1) }
     var selectedEpisode by remember(item.id) { mutableStateOf(1) }
     var selectedStream by remember(item.id) { mutableStateOf<PlayerStream?>(null) }
+    var streamRevision by remember(item.id) { mutableStateOf(0) }
     var playbackDetail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
@@ -204,6 +205,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 }
             }
             selectedStream = parsed.first()
+            streamRevision += 1
         } catch (e: Exception) {
             error = e.message ?: "Could not resolve MovieBox stream."
         } finally {
@@ -212,32 +214,36 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     }
 
     LaunchedEffect(item.id) {
-        if (item.isSeries) {
-            runCatching {
+        try {
+            if (item.isSeries) {
                 val result = SparkBoxCoreRepository.seasons(item.id)
                 val parsed = buildList {
                     for (i in 0 until result.length()) {
                         val season = result.optJSONObject(i) ?: continue
                         val se = season.optInt("se")
                         val eps = season.optJSONArray("episodes") ?: continue
-                        val numbers = buildList { for (j in 0 until eps.length()) {
-                            val n = eps.optInt(j)
-                            if (n > 0) add(n)
-                        } }
+                        val numbers = buildList {
+                            for (j in 0 until eps.length()) {
+                                val number = eps.optInt(j)
+                                if (number > 0) add(number)
+                            }
+                        }
                         if (se > 0 && numbers.isNotEmpty()) add(se to numbers)
                     }
                 }
+                if (parsed.isEmpty()) throw IllegalStateException("No playable seasons or episodes were returned.")
                 seasons = parsed
-                parsed.firstOrNull()?.let { first ->
-                    selectedSeason = first.first
-                    selectedEpisode = first.second.first()
-                }
-            }.onFailure { error = it.message }
+                selectedSeason = parsed.first().first
+                selectedEpisode = parsed.first().second.first()
+            }
+            resolve(selectedSeason, selectedEpisode)
+        } catch (failure: Exception) {
+            error = failure.message ?: "Could not load this MovieBox title."
+            loading = false
         }
-        resolve(selectedSeason, selectedEpisode)
     }
 
-    LaunchedEffect(selectedStream, subtitles, selectedSeason, selectedEpisode) {
+    LaunchedEffect(selectedStream, subtitles, streamRevision) {
         val stream = selectedStream ?: return@LaunchedEffect
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
