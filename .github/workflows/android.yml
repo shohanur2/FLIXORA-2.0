@@ -70,6 +70,22 @@ jobs:
       - name: Build universal release APK
         run: gradle :app:assembleRelease
 
+      - name: Verify native libraries are packaged and have safe dependencies
+        run: |
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$APK"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libsparkbox_ffi.so'
+          unzip -l "$APK" | grep -q 'lib/armeabi-v7a/libsparkbox_ffi.so'
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libflixora_jni.so'
+          JNI_LIB=$(find app/.cxx -name libflixora_jni.so -print -quit)
+          test -n "$JNI_LIB"
+          if readelf -d "$JNI_LIB" | grep -E 'NEEDED.*(/home/runner/|/app/src/main/)'; then
+            echo "JNI library contains a build-machine absolute dependency path"
+            exit 1
+          fi
+          echo "APK native libraries verified"
+          du -h "$APK"
+
       - name: Upload universal release APK
         uses: actions/upload-artifact@v4
         with:
