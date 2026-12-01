@@ -92,6 +92,8 @@ private fun HomeScreen() {
     var searchText by remember { mutableStateOf("") }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
+    var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
+    var showPlayer by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         runCatching {
@@ -105,6 +107,20 @@ private fun HomeScreen() {
             .onFailure {
                 feedError = it.message ?: "Unable to load content"
             }
+    }
+
+    if (selectedItem != null) {
+        val currentItem = selectedItem!!
+        if (showPlayer) {
+            MovieBoxPlayerScreen(item = currentItem, onBack = { showPlayer = false })
+        } else {
+            MovieBoxDetailsScreen(
+                item = currentItem,
+                onBack = { selectedItem = null },
+                onPlay = { showPlayer = true }
+            )
+        }
+        return
     }
 
     val heroItem = homeSections
@@ -264,9 +280,9 @@ private fun HomeScreen() {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HeroAction("▶  Watch", enabled = false)
+                    HeroAction("▶  Watch", enabled = heroItem != null) { heroItem?.let { selectedItem = it; showPlayer = true } }
                     HeroAction("＋  Save", enabled = false)
-                    HeroAction("ⓘ  Info", enabled = false)
+                    HeroAction("ⓘ  Info", enabled = heroItem != null) { heroItem?.let { selectedItem = it; showPlayer = false } }
                 }
             }
 
@@ -299,7 +315,7 @@ private fun HomeScreen() {
                 contentSections.forEach { section ->
                     Spacer(Modifier.height(18.dp))
                     SectionHeading(section.title)
-                    ContentRow(section.items)
+                    ContentRow(section.items) { selectedItem = it; showPlayer = false }
                 }
             }
         }
@@ -450,11 +466,12 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
 }
 
 @Composable
-private fun HeroAction(label: String, enabled: Boolean) {
+private fun HeroAction(label: String, enabled: Boolean, onClick: () -> Unit = {}) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
             .background(if (enabled) Accent else Color(0xFF303030))
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 9.dp)
     ) {
         Text(label, color = if (enabled) Background else MutedText, fontSize = 12.sp)
@@ -473,7 +490,7 @@ private fun SectionHeading(title: String) {
 }
 
 @Composable
-private fun ContentRow(items: List<FlixoraMediaItem>) {
+private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMediaItem) -> Unit) {
     val listState = rememberLazyListState()
     LazyRow(
         state = listState,
@@ -488,6 +505,7 @@ private fun ContentRow(items: List<FlixoraMediaItem>) {
             Column(
                 modifier = Modifier
                     .width(104.dp)
+                    .clickable { onItemClick(item) }
                     .graphicsLayer {
                         val visibleItem = listState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.index == index }
