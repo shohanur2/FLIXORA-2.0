@@ -93,9 +93,9 @@ jstring fromUtf8(JNIEnv *env, const char *value) {
 }
 
 jstring errorJson(JNIEnv *env, const char *message) {
-    std::string json = "{\\"ok\\":false,\\"error\\":\\"";
+    std::string json = R"({"ok":false,"error":")";
     json += message;
-    json += "\\"}";
+    json += R"("})";
     return env->NewStringUTF(json.c_str());
 }
 
