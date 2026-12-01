@@ -74,6 +74,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -340,13 +342,35 @@ private fun HomeScreen() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
+                        .aspectRatio(16f / 10f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Background)
                         .border(
                             BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
                             RoundedCornerShape(12.dp)
-                        ),
+                        )
+                        .pointerInput(heroItems.size) {
+                            var dragDistance = 0f
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (kotlin.math.abs(dragDistance) > 48f && heroItems.size > 1) {
+                                        heroIndex = if (dragDistance < 0f) {
+                                            (heroIndex + 1) % heroItems.size
+                                        } else {
+                                            (heroIndex - 1 + heroItems.size) % heroItems.size
+                                        }
+                                    }
+                                    dragDistance = 0f
+                                },
+                                onHorizontalDrag = { change, amount ->
+                                    change.consume()
+                                    dragDistance += amount
+                                }
+                            )
+                        }
+                        .clickable(enabled = heroItem != null) {
+                            heroItem?.let { selectedItem = it; showPlayer = false }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     if (heroItem != null) {
@@ -355,8 +379,8 @@ private fun HomeScreen() {
                             AsyncImage(
                                 model = heroArtwork,
                                 contentDescription = heroItem.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().align(Alignment.Center)
                             )
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -373,6 +397,27 @@ private fun HomeScreen() {
                                 if (feedError == null) "Discover something to watch" else "Featured content unavailable",
                                 color = MutedText,
                                 fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                if (heroItems.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        heroItems.forEachIndexed { index, _ ->
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (index == heroIndex) Accent else Color(0xFF666666))
+                                    .width(if (index == heroIndex) 18.dp else 6.dp)
+                                    .height(6.dp)
+                                    .clickable { heroIndex = index }
                             )
                         }
                     }
