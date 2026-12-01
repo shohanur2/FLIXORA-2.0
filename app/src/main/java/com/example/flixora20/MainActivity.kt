@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
 private fun HomeScreen() {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     val navigation = listOf("Home", "Browse", "Schedule", "Me")
-    var selectedCategory by remember { mutableIntStateOf(0) }
+    var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
     var searchText by remember { mutableStateOf("") }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
@@ -210,7 +210,7 @@ private fun HomeScreen() {
     val heroItem = heroItems.getOrNull(heroIndex)
     val visibleSections = contentSections.filter { section ->
         val title = section.title.lowercase()
-        when (selectedCategory) {
+        if (selectedCategory < 0) true else when (selectedCategory) {
             0 -> title.contains("movie") || section.items.any { !it.isSeries }
             1 -> title.contains("anime") || section.items.any { it.genre.contains("anime", ignoreCase = true) }
             2 -> title.contains("series") && !title.contains("anime") && !title.contains("drama")
@@ -302,7 +302,7 @@ private fun HomeScreen() {
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(if (active) Accent else Panel)
-                            .clickable { selectedCategory = index }
+                            .clickable { selectedCategory = if (selectedCategory == index) -1 else index }
                             .padding(horizontal = 15.dp, vertical = 10.dp)
                     ) {
                         Text(
@@ -426,10 +426,10 @@ private fun HomeScreen() {
                     }
                 }
                 if (feedError == null && homeSections.isNotEmpty()) {
-                    Text("No ${categories[selectedCategory]} content found in the current MovieBox feed.", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    Text("No ${(categories.getOrNull(selectedCategory) ?: "Home")} content found in the current MovieBox feed.", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 Spacer(Modifier.height(18.dp))
-                SectionHeading(categories[selectedCategory])
+                SectionHeading(categories.getOrNull(selectedCategory) ?: "Content")
                 EmptyContentRow()
             } else {
                 visibleSections.forEach { section ->
