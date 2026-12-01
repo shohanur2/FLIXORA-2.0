@@ -390,7 +390,7 @@ private fun EmptyContentRow() {
             Box(
                 modifier = Modifier
                     .width(104.dp)
-                    .height(145.dp)
+                    .aspectRatio(2f / 3f)
                     .graphicsLayer {
                         val item = listState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.index == index }
