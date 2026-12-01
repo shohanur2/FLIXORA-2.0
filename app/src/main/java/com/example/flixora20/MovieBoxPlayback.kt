@@ -236,7 +236,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         resolve(selectedSeason, selectedEpisode)
     }
 
-    LaunchedEffect(selectedStream, subtitles) {
+    LaunchedEffect(selectedStream, subtitles, selectedSeason, selectedEpisode) {
         val stream = selectedStream ?: return@LaunchedEffect
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
@@ -268,13 +268,13 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
             nextPlayer.setMediaItem(mediaItem)
             nextPlayer.prepare()
             nextPlayer.playWhenReady = true
-            player?.release()
             player = nextPlayer
         }.onFailure { error = it.message ?: "Player could not start." }
     }
 
-    DisposableEffect(Unit) {
-        onDispose { player?.release(); player = null }
+    DisposableEffect(player) {
+        val activePlayer = player
+        onDispose { activePlayer?.release() }
     }
 
     Column(Modifier.fillMaxSize().background(PlayerBackground)) {
