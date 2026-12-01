@@ -2,6 +2,7 @@ package com.example.flixora20.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class FlixoraMediaItem(
@@ -18,7 +19,23 @@ data class FlixoraMediaItem(
     val description: String,
     val durationMin: Int,
     val subjectType: Int
-)
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("title", title)
+        put("isSeries", isSeries)
+        put("detailPath", detailPath)
+        put("cover", cover)
+        put("backdrop", backdrop)
+        put("rating", rating)
+        put("year", year)
+        put("genre", genre)
+        put("country", country)
+        put("description", description)
+        put("durationMin", durationMin)
+        put("subjectType", subjectType)
+    }
+}
 
 data class FlixoraHomeSection(
     val title: String,
@@ -28,15 +45,22 @@ data class FlixoraHomeSection(
 )
 
 object SparkBoxCoreRepository {
-    suspend fun loadHome(): List<FlixoraHomeSection> = withContext(Dispatchers.IO) {
-        val envelope = JSONObject(SparkBoxNative.home())
+    private fun requireSuccess(raw: String): JSONObject {
+        val envelope = JSONObject(raw)
         if (!envelope.optBoolean("ok")) {
             throw IllegalStateException(
-                envelope.optString("error", "Unable to load MovieBox home feed")
+                envelope.optString("error", "MovieBox request failed")
             )
         }
+        return envelope
+    }
 
-        val data = envelope.optJSONArray("data")
+    suspend fun setSafeContentFilter() = withContext(Dispatchers.IO) {
+        requireSuccess(SparkBoxNative.setBlockAdult(true))
+    }
+
+    suspend fun loadHome(): List<FlixoraHomeSection> = withContext(Dispatchers.IO) {
+        val data = requireSuccess(SparkBoxNative.home()).optJSONArray("data")
             ?: throw IllegalStateException("MovieBox returned an invalid home feed")
 
         buildList {
@@ -77,5 +101,45 @@ object SparkBoxCoreRepository {
                 )
             }
         }
+    }
+
+    suspend fun search(query: String, page: Int = 1, perPage: Int = 20): JSONObject =
+        withContext(Dispatchers.IO) {
+            requireSuccess(SparkBoxNative.search(query.trim(), page, perPage))
+                .optJSONObject("data")
+                ?: throw IllegalStateException("MovieBox returned invalid search data")
+        }
+
+    suspend fun detailRich(item: FlixoraMediaItem): JSONObject =
+        withContext(Dispatchers.IO) {
+            requireSuccess(SparkBoxNative.detailRich(item.toJson().toString()))
+                .optJSONObject("data")
+                ?: throw IllegalStateException("MovieBox returned invalid details")
+        }
+
+    suspend fun playDetail(item: FlixoraMediaItem): JSONObject =
+        withContext(Dispatchers.IO) {
+            requireSuccess(SparkBoxNative.playDetail(item.toJson().toString()))
+                .optJSONObject("data")
+                ?: throw IllegalStateException("MovieBox returned invalid playback details")
+        }
+
+    suspend fun seasons(subjectId: String): JSONArray =
+        withContext(Dispatchers.IO) {
+            requireSuccess(SparkBoxNative.seasons(subjectId))
+                .optJSONArray("data")
+                ?: throw IllegalStateException("MovieBox returned invalid seasons")
+        }
+
+    suspend fun streams(
+        detail: JSONObject,
+        season: Int = 0,
+        episode: Int = 0,
+        isSeries: Boolean
+    ): JSONObject = withContext(Dispatchers.IO) {
+        requireSuccess(
+            SparkBoxNative.streams(detail.toString(), season, episode, isSeries)
+        ).optJSONObject("data")
+            ?: throw IllegalStateException("MovieBox returned invalid stream data")
     }
 }
