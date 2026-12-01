@@ -67,45 +67,45 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build universal release APK
+      - name: Build per-ABI release APKs
         run: gradle :app:assembleRelease
 
-      - name: Verify native libraries and ELF dependencies
+      - name: Verify per-ABI native libraries and ELF dependencies
         shell: bash
         run: |
           set -euo pipefail
-          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
-          if [[ -z "$APK" ]]; then
-            echo "Release APK was not produced"
+          shopt -s nullglob
+          APKS=(app/build/outputs/apk/release/*.apk)
+          if (( ${#APKS[@]} != 2 )); then
+            echo "Expected two ABI APKs, found ${#APKS[@]}"
+            printf '%s\n' "${APKS[@]}"
             exit 1
           fi
-          echo "APK: $APK"
-          echo "Packaged native libraries:"
-          unzip -Z1 "$APK" | grep '^lib/' || true
-          for entry in \
-            lib/arm64-v8a/libsparkbox_ffi.so \
-            lib/armeabi-v7a/libsparkbox_ffi.so \
-            lib/arm64-v8a/libflixora_jni.so \
-            lib/armeabi-v7a/libflixora_jni.so; do
-            if ! unzip -Z1 "$APK" | grep -Fxq "$entry"; then
-              echo "Missing APK native entry: $entry"
-              exit 1
-            fi
+          for APK in "${APKS[@]}"; do
+            echo "Checking $APK"
+            if [[ "$APK" == *arm64-v8a* ]]; then ABI=arm64-v8a; else ABI=armeabi-v7a; fi
+            for LIB in libsparkbox_ffi.so libflixora_jni.so; do
+              ENTRY="lib/$ABI/$LIB"
+              if ! unzip -Z1 "$APK" | grep -Fxq "$ENTRY"; then
+                echo "Missing APK native entry: $ENTRY"
+                exit 1
+              fi
+            done
+            du -h "$APK"
           done
-          echo "JNI ELF dynamic section:"
-          find app/.cxx app/build/intermediates -name libflixora_jni.so -print -quit | while read -r JNI_LIB; do
+          echo "JNI ELF dynamic sections:"
+          while IFS= read -r JNI_LIB; do
             readelf -d "$JNI_LIB"
             if readelf -d "$JNI_LIB" | grep -E 'NEEDED.*(/home/runner/|/app/src/main/)'; then
               echo "JNI library contains a build-machine absolute dependency path"
               exit 1
             fi
-          done
-          echo "APK native libraries verified"
-          du -h "$APK"
+          done < <(find app -name libflixora_jni.so -type f)
+          echo "Per-ABI APK native libraries verified"
 
       - name: Upload universal release APK
         uses: actions/upload-artifact@v4
         with:
-          name: flixora-2.0-universal-release
+          name: flixora-2.0-abi-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
