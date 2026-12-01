@@ -4,6 +4,7 @@ import com.example.flixora20.data.FlixoraHomeSection
 import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateDpAsState
@@ -49,6 +50,15 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,6 +87,35 @@ private val Panel = Color(0xFF191919)
 private val Accent = Color(0xFFFFFFFF)
 private val MainText = Color(0xFFFFFFFF)
 private val MutedText = Color(0xFF9A9A9A)
+
+private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraHomeSection>) {
+    val requests = sections.flatMap { section ->
+        section.items.flatMap { item ->
+            buildList {
+                if (item.cover.isNotBlank()) add(item.cover to (360 to 540))
+                if (item.backdrop.isNotBlank()) add(item.backdrop to (960 to 540))
+            }
+        }
+    }.distinctBy { it.first }.take(160)
+
+    val imageLoader = context.imageLoader
+    val permits = Semaphore(4)
+    coroutineScope {
+        requests.map { (url, dimensions) ->
+            async(Dispatchers.IO) {
+                permits.withPermit {
+                    val request = ImageRequest.Builder(context)
+                        .data(url)
+                        .size(dimensions.first, dimensions.second)
+                        .diskCachePolicy(CachePolicy.ENABLED)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .build()
+                    runCatching { imageLoader.execute(request) }
+                }
+            }
+        }.awaitAll()
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,6 +153,7 @@ private fun HomeScreen() {
         if (cached.isNotEmpty()) {
             homeSections = cached
             feedError = null
+            launch { preloadHomeArtwork(appContext, cached) }
         }
         runCatching {
             SparkBoxCoreRepository.setSafeContentFilter()
@@ -122,6 +162,7 @@ private fun HomeScreen() {
             .onSuccess {
                 homeSections = it
                 feedError = null
+                launch { preloadHomeArtwork(appContext, it) }
             }
             .onFailure {
                 if (homeSections.isEmpty()) {
@@ -329,7 +370,7 @@ private fun HomeScreen() {
                             Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                if (feedError == null) "Loading featured content" else "Featured content unavailable",
+                                if (feedError == null) "Discover something to watch" else "Featured content unavailable",
                                 color = MutedText,
                                 fontSize = 12.sp
                             )
