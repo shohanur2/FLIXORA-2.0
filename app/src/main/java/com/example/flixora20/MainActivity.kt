@@ -92,24 +92,52 @@ private val MainText = Color(0xFFFFFFFF)
 private val MutedText = Color(0xFF9A9A9A)
 
 private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraHomeSection>) {
-    val requests = sections.flatMap { section ->
-        section.items.flatMap { item ->
-            buildList {
-                if (item.cover.isNotBlank()) add(item.cover to (360 to 540))
-                if (item.backdrop.isNotBlank()) add(item.backdrop to (960 to 540))
-            }
-        }
-    }.distinctBy { it.first }.take(160)
+    val contentSections = sections.filter { !it.isBanner && it.items.isNotEmpty() }
+    val featuredSections = contentSections.filter { section ->
+        section.ranked || listOf("trending", "popular", "featured", "hot", "top")
+            .any { section.title.contains(it, ignoreCase = true) }
+    }
+    val heroItems = buildList {
+        sections.filter { it.isBanner }.forEach { addAll(it.items) }
+        featuredSections.forEach { addAll(it.items) }
+        contentSections.forEach { addAll(it.items) }
+    }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() || it.cover.isNotBlank() }
+
+    val heroRequests = heroItems.take(3).map { item ->
+        if (item.backdrop.isNotBlank()) item.backdrop to (960 to 540)
+        else item.cover to (360 to 540)
+    }
+    val posterRequests = contentSections.asSequence()
+        .flatMap { it.items.asSequence() }
+        .filter { it.cover.isNotBlank() }
+        .map { it.cover to (360 to 540) }
+        .distinctBy { it.first }
+        .take(12)
+        .toList()
+    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(15)
+    if (requests.isEmpty()) return
 
     val imageLoader = context.imageLoader
-    val permits = Semaphore(4)
+    val (firstUrl, firstSize) = requests.first()
+    val priorityHero = ImageRequest.Builder(context)
+        .data(firstUrl)
+        .size(firstSize.first, firstSize.second)
+        .priority(coil.request.Priority.HIGH)
+        .diskCachePolicy(CachePolicy.ENABLED)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .build()
+    runCatching { imageLoader.execute(priorityHero) }
+
+    val remaining = requests.drop(1)
+    val permits = Semaphore(2)
     coroutineScope {
-        requests.map { (url, dimensions) ->
+        remaining.map { (url, dimensions) ->
             async(Dispatchers.IO) {
                 permits.withPermit {
                     val request = ImageRequest.Builder(context)
                         .data(url)
                         .size(dimensions.first, dimensions.second)
+                        .priority(coil.request.Priority.LOW)
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .build()
@@ -367,7 +395,7 @@ private fun HomeScreen() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 10f)
+                        .aspectRatio(16f / 9f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Background)
                         .border(
