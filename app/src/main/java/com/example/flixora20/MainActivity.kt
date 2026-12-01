@@ -172,10 +172,10 @@ private fun HomeScreen() {
                         .fillMaxWidth()
                         .height(150.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Accent),
+                        .background(Background),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Featured content", color = MutedText, fontSize = 13.sp)
+                    Text("Featured poster loading", color = MutedText, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -263,7 +263,7 @@ private fun HeroAction(label: String, enabled: Boolean) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(if (enabled) Gold else Color(0xFF303030))
+            .background(if (enabled) Accent else Color(0xFF303030))
             .padding(horizontal = 13.dp, vertical = 9.dp)
     ) {
         Text(label, color = if (enabled) Background else MutedText, fontSize = 12.sp)
@@ -320,8 +320,11 @@ private fun EmptyContentRow() {
                         }
                     }
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Panel)
-            )
+                    .background(Background),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Poster loading", color = MutedText, fontSize = 10.sp)
+            }
         }
     }
 }
