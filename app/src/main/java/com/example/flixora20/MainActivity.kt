@@ -94,7 +94,10 @@ private fun HomeScreen() {
     var feedError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        runCatching { SparkBoxCoreRepository.loadHome() }
+        runCatching {
+            SparkBoxCoreRepository.setSafeContentFilter()
+            SparkBoxCoreRepository.loadHome()
+        }
             .onSuccess {
                 homeSections = it
                 feedError = null
