@@ -112,7 +112,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         .filter { it.cover.isNotBlank() }
         .map { it.cover to (360 to 540) }
         .distinctBy { it.first }
-        .take(12)
+        .take(48)
         .toList()
     val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(15)
     if (requests.isEmpty()) return
@@ -128,7 +128,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
     runCatching { imageLoader.execute(priorityHero) }
 
     val remaining = requests.drop(1)
-    val permits = Semaphore(2)
+    val permits = Semaphore(6)
     coroutineScope {
         remaining.map { (url, dimensions) ->
             async(Dispatchers.IO) {
@@ -436,8 +436,8 @@ private fun HomeScreen() {
                                     .memoryCachePolicy(CachePolicy.ENABLED)
                                     .build(),
                                 contentDescription = heroItem.title,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().align(Alignment.Center)
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
