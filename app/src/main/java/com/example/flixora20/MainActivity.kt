@@ -382,8 +382,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                     selectedItem = next
                     selectedComingSoon = isComingSoonItem(next)
                     showPlayer = false
-                },
-                isOnline = hasValidatedInternet
+                }
             )
         } else if (showPlayer) {
             MovieBoxPlayerScreen(
@@ -393,7 +392,8 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                     selectedItem = next
                     selectedComingSoon = isComingSoonItem(next)
                     showPlayer = false
-                }
+                },
+                isOnline = hasValidatedInternet
             )
         } else {
             MovieBoxDetailsScreen(
