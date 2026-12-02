@@ -71,6 +71,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -874,27 +876,33 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                         Text(if (showResourcePanel) "Close  ×" else "Change  ⌄", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     if (showResourcePanel) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(top = 8.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF111111))
-                                .border(BorderStroke(1.dp, gold.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
-                                .padding(12.dp)
+                        Dialog(
+                            onDismissRequest = { showResourcePanel = false },
+                            properties = DialogProperties(usePlatformDefaultWidth = false)
                         ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("SELECT RESOURCE", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                                Text("‹ Back", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.clickable { showResourcePanel = false }.padding(4.dp))
-                            }
-                            streams.distinctBy { playerLanguageName(it.label, item.language) }.forEach { stream ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        selectedStream = stream
-                                        showResourcePanel = false
-                                    }.padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(playerLanguageName(stream.label, item.language), color = PlayerText, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    if (selectedStream == stream) Text("✓", color = gold, fontWeight = FontWeight.Bold)
+                            Column(
+                                Modifier.fillMaxWidth(0.86f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xF0121212))
+                                    .border(BorderStroke(1.2.dp, gold.copy(alpha = 0.82f)), RoundedCornerShape(6.dp))
+                                    .padding(16.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("AUDIO RESOURCES", color = gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                    Text("‹ Back", color = PlayerMuted, fontSize = 12.sp, modifier = Modifier.clickable { showResourcePanel = false }.padding(4.dp), fontFamily = PlayerRoboto)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                streams.distinctBy { playerLanguageName(it.label, item.language) }.forEach { stream ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            selectedStream = stream
+                                            showResourcePanel = false
+                                        }.padding(vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(playerLanguageName(stream.label, item.language), color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                        if (selectedStream == stream) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
+                                    }
                                 }
                             }
                         }
