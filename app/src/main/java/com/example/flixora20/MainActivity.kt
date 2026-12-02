@@ -1245,74 +1245,77 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
 
         when (label) {
             "OTT" -> {
+                val outerTv = Path().apply {
+                    moveTo(21f * sx, 6f * sy)
+                    lineTo(13.41f * sx, 6f * sy)
+                    lineTo(16.7f * sx, 2.71f * sy)
+                    lineTo(16f * sx, 2f * sy)
+                    lineTo(12f * sx, 6f * sy)
+                    lineTo(8f * sx, 2f * sy)
+                    lineTo(7.29f * sx, 2.71f * sy)
+                    lineTo(10.59f * sx, 6f * sy)
+                    lineTo(3f * sx, 6f * sy)
+                    cubicTo(1.9f * sx, 6f * sy, 1f * sx, 6.9f * sy, 1f * sx, 8f * sy)
+                    lineTo(1f * sx, 19f * sy)
+                    cubicTo(1f * sx, 20.1f * sy, 1.9f * sx, 21f * sy, 3f * sx, 21f * sy)
+                    lineTo(21f * sx, 21f * sy)
+                    cubicTo(22.1f * sx, 21f * sy, 23f * sx, 20.1f * sy, 23f * sx, 19f * sy)
+                    lineTo(23f * sx, 8f * sy)
+                    cubicTo(23f * sx, 6.9f * sy, 22.1f * sx, 6f * sy, 21f * sx, 6f * sy)
+                    close()
+                }
+                val screen = Path().apply {
+                    moveTo(21f * sx, 19f * sy)
+                    lineTo(3f * sx, 19f * sy)
+                    lineTo(3f * sx, 8f * sy)
+                    lineTo(21f * sx, 8f * sy)
+                    close()
+                }
                 if (selected) {
-                    val tv = Path().apply {
-                        moveTo(13.41f * sx, 6f * sy)
-                        lineTo(16.7f * sx, 2.71f * sy)
-                        lineTo(16f * sx, 2f * sy)
-                        lineTo(12f * sx, 6f * sy)
-                        lineTo(8f * sx, 2f * sy)
-                        lineTo(7.29f * sx, 2.71f * sy)
-                        lineTo(10.59f * sx, 6f * sy)
-                        lineTo(3f * sx, 6f * sy)
-                        cubicTo(1.9f * sx, 6f * sy, 1f * sx, 6.9f * sy, 1f * sx, 8f * sy)
-                        lineTo(1f * sx, 19f * sy)
-                        cubicTo(1f * sx, 20.1f * sy, 1.9f * sx, 21f * sy, 3f * sx, 21f * sy)
-                        lineTo(21f * sx, 21f * sy)
-                        cubicTo(22.1f * sx, 21f * sy, 23f * sx, 20.1f * sy, 23f * sx, 19f * sy)
-                        lineTo(23f * sx, 8f * sy)
-                        cubicTo(23f * sx, 6.9f * sy, 22.1f * sx, 6f * sy, 21f * sx, 6f * sy)
-                        close()
-                    }
-                    drawPath(tv, iconColor)
+                    drawPath(outerTv, iconColor)
+                    drawPath(screen, backgroundColor)
                 } else {
-                    val tv = Path().apply {
-                        moveTo(13.41f * sx, 6f * sy)
-                        lineTo(16.7f * sx, 2.71f * sy)
-                        lineTo(16f * sx, 2f * sy)
-                        lineTo(12f * sx, 6f * sy)
-                        lineTo(8f * sx, 2f * sy)
-                        lineTo(7.29f * sx, 2.71f * sy)
-                        lineTo(10.59f * sx, 6f * sy)
-                        lineTo(3f * sx, 6f * sy)
-                        cubicTo(1.9f * sx, 6f * sy, 1f * sx, 6.9f * sy, 1f * sx, 8f * sy)
-                        lineTo(1f * sx, 19f * sy)
-                        cubicTo(1f * sx, 20.1f * sy, 1.9f * sx, 21f * sy, 3f * sx, 21f * sy)
-                        lineTo(21f * sx, 21f * sy)
-                        cubicTo(22.1f * sx, 21f * sy, 23f * sx, 20.1f * sy, 23f * sx, 19f * sy)
-                        lineTo(23f * sx, 8f * sy)
-                        cubicTo(23f * sx, 6.9f * sy, 22.1f * sx, 6f * sy, 21f * sx, 6f * sy)
-                        close()
-                    }
-                    drawPath(tv, iconColor, style = line)
-                    drawLine(iconColor, point(3f, 8f), point(21f, 8f), strokeWidth = 1.5.dp.toPx())
-                    drawLine(iconColor, point(3f, 19f), point(21f, 19f), strokeWidth = 1.5.dp.toPx())
+                    drawPath(outerTv, iconColor, style = line)
+                    drawPath(screen, iconColor, style = line)
                 }
             }
             "Library" -> {
+                val backSheet = Path().apply {
+                    moveTo(4f * sx, 6f * sy)
+                    lineTo(2f * sx, 6f * sy)
+                    lineTo(2f * sx, 20f * sy)
+                    cubicTo(2f * sx, 21.1f * sy, 2.9f * sx, 22f * sy, 4f * sx, 22f * sy)
+                    lineTo(18f * sx, 22f * sy)
+                    lineTo(18f * sx, 20f * sy)
+                    lineTo(4f * sx, 20f * sy)
+                    close()
+                }
+                val frontSheet = Path().apply {
+                    moveTo(8f * sx, 2f * sy)
+                    lineTo(20f * sx, 2f * sy)
+                    cubicTo(21.1f * sx, 2f * sy, 22f * sx, 2.9f * sy, 22f * sx, 4f * sy)
+                    lineTo(22f * sx, 16f * sy)
+                    cubicTo(22f * sx, 17.1f * sy, 21.1f * sx, 18f * sy, 20f * sx, 18f * sy)
+                    lineTo(8f * sx, 18f * sy)
+                    cubicTo(6.9f * sx, 18f * sy, 6f * sx, 17.1f * sy, 6f * sx, 16f * sy)
+                    lineTo(6f * sx, 4f * sy)
+                    cubicTo(6f * sx, 2.9f * sy, 6.9f * sx, 2f * sy, 8f * sx, 2f * sy)
+                    close()
+                }
+                val play = Path().apply {
+                    moveTo(11f * sx, 6f * sy)
+                    lineTo(17f * sx, 10f * sy)
+                    lineTo(11f * sx, 14f * sy)
+                    close()
+                }
                 if (selected) {
-                    drawRect(iconColor, topLeft = point(2f, 6f), size = androidx.compose.ui.geometry.Size(16f * sx, 16f * sy))
-                    drawRect(iconColor, topLeft = point(6f, 2f), size = androidx.compose.ui.geometry.Size(16f * sx, 16f * sy))
-                    val play = Path().apply {
-                        moveTo(11f * sx, 6f * sy)
-                        lineTo(17f * sx, 10f * sy)
-                        lineTo(11f * sx, 14f * sy)
-                        close()
-                    }
+                    drawPath(backSheet, iconColor)
+                    drawPath(frontSheet, iconColor)
                     drawPath(play, backgroundColor)
                 } else {
-                    drawLine(iconColor, point(4f, 6f), point(2f, 6f), strokeWidth = 1.9.dp.toPx())
-                    drawLine(iconColor, point(2f, 6f), point(2f, 19f), strokeWidth = 1.9.dp.toPx())
-                    drawLine(iconColor, point(2f, 19f), point(4f, 21f), strokeWidth = 1.9.dp.toPx())
-                    drawLine(iconColor, point(4f, 21f), point(18f, 21f), strokeWidth = 1.9.dp.toPx())
-                    drawRect(iconColor, topLeft = point(6f, 2f), size = androidx.compose.ui.geometry.Size(16f * sx, 16f * sy), style = line)
-                    val play = Path().apply {
-                        moveTo(11f * sx, 6f * sy)
-                        lineTo(17f * sx, 10f * sy)
-                        lineTo(11f * sx, 14f * sy)
-                        close()
-                    }
-                    drawPath(play, iconColor, style = line)
+                    drawPath(backSheet, iconColor, style = line)
+                    drawPath(frontSheet, iconColor, style = line)
+                    drawPath(play, iconColor)
                 }
             }
             else -> {
