@@ -349,7 +349,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     PlayerView(vc).apply {
                         useController = false
                         resizeMode = fitMode
-                        player = this@MovieBoxPlayerScreen.player
+                        this.player = player
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                     }
                 }, update = { it.player = player; it.resizeMode = fitMode }, modifier = Modifier.fillMaxSize())
