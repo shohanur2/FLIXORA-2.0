@@ -323,7 +323,15 @@ private fun HomeScreen() {
                 }
             )
         } else if (showPlayer) {
-            MovieBoxPlayerScreen(item = currentItem, onBack = { showPlayer = false })
+            MovieBoxPlayerScreen(
+                item = currentItem,
+                onBack = { showPlayer = false },
+                onItemClick = { next ->
+                    selectedItem = next
+                    selectedComingSoon = isComingSoonItem(next)
+                    showPlayer = false
+                }
+            )
         } else {
             MovieBoxDetailsScreen(
                 item = currentItem,
