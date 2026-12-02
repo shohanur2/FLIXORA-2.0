@@ -197,7 +197,7 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
+fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var streams by remember(item.id) { mutableStateOf<List<PlayerStream>>(emptyList()) }
@@ -385,6 +385,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(null) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
+    var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
@@ -414,6 +415,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         showSubtitlePanel = false
         showSettingsPanel = false
         showResourcePanel = false
+        showAllEpisodesPanel = false
     }
     val handlePlayerBack = {
         when {
@@ -938,7 +940,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SelectorChip("All", selectedEpisode == 0) { selectedEpisode = 0 }
+                        SelectorChip("All", false) { showAllEpisodesPanel = true }
                         seasons.forEach { season ->
                             SelectorChip(
                                 "Season " + season.first.toString().padStart(2, '0'),
@@ -949,25 +951,62 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             }
                         }
                     }
-                    val visibleEpisodes = if (selectedEpisode == 0) {
-                        seasons.flatMap { season -> season.second.map { season.first to it } }
-                    } else {
-                        seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
-                            .map { selectedSeason to it }
-                    }
+                    val visibleEpisodes = seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
+                        .map { selectedSeason to it }
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         visibleEpisodes.forEach { pair ->
                             SelectorChip(
-                                if (selectedEpisode == 0) "S" + pair.first + " · " + pair.second.toString().padStart(2, '0')
-                                else pair.second.toString().padStart(2, '0'),
+                                pair.second.toString().padStart(2, '0'),
                                 selectedSeason == pair.first && selectedEpisode == pair.second
                             ) {
                                 selectedSeason = pair.first
                                 selectedEpisode = pair.second
                                 scope.launch { resolve(selectedSeason, selectedEpisode) }
+                            }
+                        }
+                    }
+                }
+
+                if (showAllEpisodesPanel) {
+                    Dialog(
+                        onDismissRequest = { showAllEpisodesPanel = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth(0.88f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xF0121212))
+                                .border(BorderStroke(1.2.dp, gold.copy(alpha = 0.84f)), RoundedCornerShape(8.dp))
+                                .padding(16.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("ALL EPISODES", color = gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                Text("‹ Back", color = PlayerMuted, fontSize = 12.sp, modifier = Modifier.clickable { showAllEpisodesPanel = false }.padding(4.dp), fontFamily = PlayerRoboto)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                seasons.forEach { season ->
+                                    Text("SEASON " + season.first.toString().padStart(2, '0'), color = gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp), fontFamily = PlayerRoboto)
+                                    season.second.forEach { episode ->
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    selectedSeason = season.first
+                                                    selectedEpisode = episode
+                                                    showAllEpisodesPanel = false
+                                                    scope.launch { resolve(season.first, episode) }
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Episode " + episode.toString().padStart(2, '0'), color = PlayerText, fontSize = 13.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                            if (selectedSeason == season.first && selectedEpisode == episode) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -983,7 +1022,10 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
                         recommendedItems.forEach { related ->
-                            Column(Modifier.width(112.dp)) {
+                            Column(
+                                Modifier.width(112.dp).clip(RoundedCornerShape(10.dp))
+                                    .clickable { onItemClick(related) }
+                            ) {
                                 coil.compose.AsyncImage(
                                     model = related.cover.ifBlank { related.backdrop },
                                     contentDescription = related.title,
