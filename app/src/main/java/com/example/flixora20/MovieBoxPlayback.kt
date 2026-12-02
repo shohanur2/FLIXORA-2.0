@@ -650,11 +650,17 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     Column(
                         Modifier.align(Alignment.BottomEnd)
                             .padding(end = 14.dp, bottom = if (isLandscape) 86.dp else 48.dp)
-                            .width(235.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(Color(0xD9161616))
+                            .width(250.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xF0141414))
+                            .border(BorderStroke(1.dp, gold.copy(alpha = 0.72f)), RoundedCornerShape(12.dp))
                             .padding(14.dp)
                     ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("‹ Back", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.clickable { closePanels() }.padding(end = 8.dp))
+                            Spacer(Modifier.weight(1f))
+                            Text("×", color = gold, fontSize = 18.sp, modifier = Modifier.clickable { closePanels() }.padding(horizontal = 4.dp))
+                        }
                         when {
                             showSettingsPanel -> {
                                 Text("PLAYER SETTINGS", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
@@ -841,15 +847,46 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 Spacer(Modifier.height(18.dp))
                 Text("Resources", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 if (streams.isNotEmpty()) {
+                    val currentResource = selectedStream ?: streams.first()
                     Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Modifier.fillMaxWidth().padding(top = 9.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(PlayerPanel)
+                            .border(BorderStroke(1.dp, gold.copy(alpha = 0.55f)), RoundedCornerShape(12.dp))
+                            .clickable { showResourcePanel = !showResourcePanel }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        streams.forEach { stream ->
-                            SelectorChip(
-                                stream.label.ifBlank { stream.kind.uppercase() },
-                                selectedStream == stream
-                            ) { selectedStream = stream }
+                        Column(Modifier.weight(1f)) {
+                            Text(playerLanguageName(currentResource.label, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                            Text("Current audio resource", color = PlayerMuted, fontSize = 10.sp, fontFamily = PlayerRoboto)
+                        }
+                        Text(if (showResourcePanel) "Close  ×" else "Change  ⌄", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (showResourcePanel) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 8.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF111111))
+                                .border(BorderStroke(1.dp, gold.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
+                                .padding(12.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("SELECT RESOURCE", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                                Text("‹ Back", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.clickable { showResourcePanel = false }.padding(4.dp))
+                            }
+                            streams.distinctBy { playerLanguageName(it.label, item.language) }.forEach { stream ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        selectedStream = stream
+                                        showResourcePanel = false
+                                    }.padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(playerLanguageName(stream.label, item.language), color = PlayerText, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    if (selectedStream == stream) Text("✓", color = gold, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 } else {
@@ -904,22 +941,30 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 }
 
                 Spacer(Modifier.height(22.dp))
-                Text("For You", color = PlayerText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    "Related Movies",
-                    color = PlayerText,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 14.dp)
-                )
-                Text("Recommended titles", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
-                Text(
-                    "Recommended for You",
-                    color = PlayerText,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 18.dp)
-                )
+                Text("Recommended for You", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
+                if (recommendedItems.isEmpty()) {
+                    Text("More titles will appear here when available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    ) {
+                        recommendedItems.forEach { related ->
+                            Column(Modifier.width(112.dp)) {
+                                coil.compose.AsyncImage(
+                                    model = related.cover.ifBlank { related.backdrop },
+                                    contentDescription = related.title,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(158.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(BorderStroke(1.dp, Color(0x44D6AD55)), RoundedCornerShape(10.dp))
+                                )
+                                Text(related.title, color = PlayerText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
+                                Text(related.year, color = PlayerMuted, fontSize = 10.sp, fontFamily = PlayerRoboto)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
