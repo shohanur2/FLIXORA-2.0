@@ -375,6 +375,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(null) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
+    var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
     var playbackSpeed by remember(item.id) { mutableStateOf(1f) }
@@ -408,6 +409,10 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         when {
             showLanguagePanel || showQualityPanel || showSubtitlePanel || showSettingsPanel || showResourcePanel -> closePanels()
             isLandscape -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            !returnedToPlayerSection -> {
+                player?.pause()
+                returnedToPlayerSection = true
+            }
             else -> onBack()
         }
     }
