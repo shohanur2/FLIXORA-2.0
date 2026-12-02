@@ -20,7 +20,9 @@ data class FlixoraMediaItem(
     val country: String,
     val description: String,
     val durationMin: Int,
-    val subjectType: Int
+    val subjectType: Int,
+    val language: String = "",
+    val sourceSection: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -96,6 +98,22 @@ object SparkBoxCoreRepository {
         retry(2) { requireSuccess(SparkBoxNative.setBlockAdult(true)) }
     }
 
+    private fun readLanguage(item: JSONObject): String {
+        val raw = item.opt("language") ?: item.opt("languages") ?:
+            item.opt("audioLanguage") ?: item.opt("audio_language") ?: item.opt("lang")
+        return when (raw) {
+            is JSONArray -> buildList {
+                for (i in 0 until raw.length()) {
+                    val value = raw.optString(i).trim()
+                    if (value.isNotBlank()) add(value)
+                }
+            }.distinct().joinToString(", ")
+            is JSONObject -> raw.optString("name", raw.optString("label"))
+            null -> ""
+            else -> raw.toString().trim().takeUnless { it == "null" }.orEmpty()
+        }
+    }
+
     private fun parseHome(raw: String): List<FlixoraHomeSection> {
         val data = requireSuccess(raw).optJSONArray("data")
             ?: throw IllegalStateException("MovieBox returned an invalid home feed")
@@ -124,7 +142,9 @@ object SparkBoxCoreRepository {
                                     country = item.optString("country"),
                                     description = item.optString("description"),
                                     durationMin = item.optInt("durationMin"),
-                                    subjectType = item.optInt("subjectType")
+                                    subjectType = item.optInt("subjectType"),
+                                    language = readLanguage(item),
+                                    sourceSection = section.optString("title")
                                 )
                             )
                         }
@@ -195,7 +215,9 @@ object SparkBoxCoreRepository {
                             country = item.optString("country"),
                             description = item.optString("description"),
                             durationMin = item.optInt("durationMin"),
-                            subjectType = item.optInt("subjectType")
+                            subjectType = item.optInt("subjectType"),
+                            language = readLanguage(item),
+                            sourceSection = item.optString("sourceSection")
                         )
                     )
                 }
@@ -223,7 +245,9 @@ object SparkBoxCoreRepository {
                         country = item.optString("country"),
                         description = item.optString("description"),
                         durationMin = item.optInt("durationMin"),
-                        subjectType = item.optInt("subjectType")
+                        subjectType = item.optInt("subjectType"),
+                        language = readLanguage(item),
+                        sourceSection = item.optString("sourceSection")
                     )
                 )
             }
