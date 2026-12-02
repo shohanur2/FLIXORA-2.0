@@ -92,6 +92,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import java.util.Calendar
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
@@ -193,7 +194,7 @@ private fun HomeScreen() {
                 searchLoading = false
                 keyboard?.hide()
             }
-            selectedBrowseCategory != null -> selectedBrowseCategory = null
+            selectedBrowseCategory != null -> { selectedBrowseCategory = null; selectedNavigation = 0 }
             selectedCategory >= 0 -> selectedCategory = -1
             navigationHistory.isNotEmpty() -> {
                 selectedNavigation = navigationHistory.removeAt(navigationHistory.lastIndex)
@@ -244,7 +245,7 @@ private fun HomeScreen() {
         BrowseSectorScreen(
             sections = homeSections,
             initialCategory = selectedBrowseCategory!!,
-            onBack = { selectedBrowseCategory = null },
+            onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
             onItemClick = { selectedBrowseCategory = null; selectedItem = it; showPlayer = false }
         )
         return
@@ -529,6 +530,7 @@ private fun HomeScreen() {
                     ContentRow(section.items) { selectedItem = it; showPlayer = false }
                     if (section.title.contains("trending", ignoreCase = true)) {
                         BrowseCategoryStrip(sections = homeSections) {
+                            selectedNavigation = 1
                             selectedBrowseCategory = it
                         }
                     }
@@ -579,6 +581,7 @@ private fun HomeScreen() {
                             if (selectedNavigation != index) {
                                 navigationHistory.add(selectedNavigation)
                                 selectedNavigation = index
+                                if (label == "Browse") selectedBrowseCategory = "All"
                             }
                         }
                         .padding(vertical = 1.dp),
@@ -825,7 +828,6 @@ private fun BrowseSectorScreen(
     var language by remember { mutableStateOf("All") }
     var sortBy by remember { mutableStateOf("Popular") }
     var minimumRating by remember { mutableStateOf("All") }
-    var moreMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
 
@@ -861,7 +863,10 @@ private fun BrowseSectorScreen(
         allItems.map { it.country.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     }
     val years = remember(allItems) {
-        allItems.map { it.year.trim() }.filter { it.isNotBlank() }.distinct().sortedDescending()
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val availableYears = allItems.mapNotNull { it.year.trim().toIntOrNull() }.toSet()
+        ((currentYear downTo 1900).toList() + availableYears)
+            .distinct().sortedDescending().map(Int::toString)
     }
     val languages = remember(allItems) {
         allItems.flatMap { it.language.split(",", "/", "|", ";") }.map { it.trim() }
@@ -902,39 +907,6 @@ private fun BrowseSectorScreen(
             Column(Modifier.weight(1f)) {
                 Text("Browse", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("Discover movies, anime and series", color = MutedText, fontSize = 11.sp)
-            }
-            Box {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(Panel)
-                    .clickable { moreMenu = true }, contentAlignment = Alignment.Center) {
-                    Text("⋮", color = MainText, fontSize = 24.sp)
-                }
-                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    Text("LANGUAGE", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    if (languages.isEmpty()) {
-                        DropdownMenuItem(text = { Text("Language data unavailable") }, enabled = false, onClick = {})
-                    } else {
-                        (listOf("All") + languages).forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = {
-                                language = option; moreMenu = false
-                            })
-                        }
-                    }
-                    Text("SORT BY", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    listOf("Popular", "Rating", "Newest", "Oldest", "A-Z").forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = {
-                            sortBy = option; moreMenu = false
-                        })
-                    }
-                    Text("MINIMUM RATING", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    listOf("All", "5", "6", "7", "8", "9").forEach { option ->
-                        DropdownMenuItem(text = { Text(option) }, onClick = {
-                            minimumRating = option; moreMenu = false
-                        })
-                    }
-                }
             }
         }
 
@@ -982,6 +954,11 @@ private fun BrowseSectorScreen(
             BrowseFilterDropdown("Genre", genre, genres) { genre = it }
             BrowseFilterDropdown("Country", country, countries) { country = it }
             BrowseFilterDropdown("Year", year, years) { year = it }
+            if (languages.isNotEmpty()) {
+                BrowseFilterDropdown("Language", language, languages) { language = it }
+            }
+            BrowseFilterDropdown("Sort", sortBy, listOf("Popular", "Rating", "Newest", "Oldest", "A-Z")) { sortBy = it }
+            BrowseFilterDropdown("Rating", minimumRating, listOf("5", "6", "7", "8", "9")) { minimumRating = it }
         }
 
         LazyVerticalGrid(
