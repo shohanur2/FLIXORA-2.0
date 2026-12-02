@@ -242,11 +242,6 @@ private fun HomeScreen() {
         animationSpec = tween(durationMillis = 4800),
         label = "flixoraHeroZoom"
     )
-    LaunchedEffect(heroIndex) {
-        heroZoomTarget = 1f
-        delay(350)
-        heroZoomTarget = 1.12f
-    }
     val navigateToSector: (Int) -> Unit = { index ->
         selectedNavigation = index.coerceIn(0, 3)
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
@@ -415,6 +410,11 @@ private fun HomeScreen() {
         }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() }
     }
     var heroIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(heroIndex) {
+        heroZoomTarget = 1f
+        delay(350)
+        heroZoomTarget = 1.12f
+    }
     LaunchedEffect(heroItems.size) {
         heroIndex = 0
         if (heroItems.size > 1) {
