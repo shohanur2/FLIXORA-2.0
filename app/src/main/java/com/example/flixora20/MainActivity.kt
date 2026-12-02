@@ -238,6 +238,7 @@ private fun HomeScreen() {
     if (selectedCategory >= 0) {
         CategoryScreen(
             category = categories[selectedCategory],
+            sections = homeSections,
             onBack = { selectedCategory = -1 },
             onItemClick = { selectedItem = it; showPlayer = false }
         )
@@ -621,62 +622,32 @@ private fun HomeScreen() {
 @Composable
 private fun CategoryScreen(
     category: String,
+    sections: List<FlixoraHomeSection>,
     onBack: () -> Unit,
     onItemClick: (FlixoraMediaItem) -> Unit
 ) {
     val context = LocalContext.current.applicationContext
     val gridState = rememberLazyGridState()
-    var categoryItems by remember(category) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
-    var page by remember(category) { mutableIntStateOf(1) }
-    var hasMore by remember(category) { mutableStateOf(true) }
-    var loading by remember(category) { mutableStateOf(false) }
-    var loadError by remember(category) { mutableStateOf<String?>(null) }
-
-    fun matches(item: FlixoraMediaItem): Boolean {
-        val genre = item.genre.lowercase()
-        return when (category) {
-            "Movies" -> item.subjectType == 1 || (!item.isSeries && item.subjectType != 6)
-            "Anime" -> genre.contains("anime") || genre.contains("animation")
-            "Web Series" -> item.subjectType == 2 && !genre.contains("anime") && !genre.contains("drama")
-            "Drama" -> genre.contains("drama")
-            "TV Shows" -> item.subjectType == 6
-            else -> false
-        }
-    }
-
-    suspend fun loadPage(nextPage: Int, replace: Boolean) {
-        if (loading || (!hasMore && !replace)) return
-        loading = true
-        loadError = null
-        runCatching { SparkBoxCoreRepository.categoryPage(nextPage, 30) }
-            .onSuccess { (results, more) ->
-                val matching = results.filter(::matches)
-                categoryItems = if (replace) matching.distinctBy { it.id }
-                    else (categoryItems + matching).distinctBy { it.id }
-                page = nextPage
-                hasMore = more && results.isNotEmpty()
-            }
-            .onFailure { loadError = it.message ?: "Could not load $category" }
-        loading = false
-    }
-
-    LaunchedEffect(category) {
-        categoryItems = emptyList()
-        page = 1
-        hasMore = true
-        loadPage(1, true)
-    }
-
-    LaunchedEffect(gridState, categoryItems.size, hasMore, loading) {
-        if (!loading && hasMore && categoryItems.isNotEmpty()) {
-            snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                .distinctUntilChanged()
-                .collect { lastVisible ->
-                    if (lastVisible >= categoryItems.size - 7 && !loading && hasMore) {
-                        loadPage(page + 1, false)
-                    }
+    val categoryItems = remember(category, sections) {
+        sections.asSequence()
+            .filter { !it.isBanner && it.items.isNotEmpty() }
+            .filter { section ->
+                val title = section.title.lowercase()
+                when (category) {
+                    "Movies" -> title.contains("movie") || section.items.any { !it.isSeries }
+                    "Anime" -> title.contains("anime") ||
+                        section.items.any { it.genre.contains("anime", ignoreCase = true) }
+                    "Web Series" -> title.contains("series") &&
+                        !title.contains("anime") && !title.contains("drama")
+                    "Drama" -> title.contains("drama") ||
+                        section.items.any { it.genre.contains("drama", ignoreCase = true) }
+                    "TV Shows" -> title.contains("tv") || title.contains("show")
+                    else -> false
                 }
-        }
+            }
+            .flatMap { it.items.asSequence() }
+            .distinctBy { it.id }
+            .toList()
     }
 
     Column(
@@ -732,22 +703,10 @@ private fun CategoryScreen(
                         fontWeight = FontWeight.Medium)
                 }
             }
-            if (loading) {
+            if (categoryItems.isEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Text("Loading more…", color = MutedText, fontSize = 12.sp,
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-            }
-            if (loadError != null && categoryItems.isEmpty()) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Text(loadError.orEmpty(), color = Color(0xFFFFC857), fontSize = 12.sp,
-                        modifier = Modifier.fillMaxWidth().padding(18.dp))
-                }
-            }
-            if (!loading && categoryItems.isEmpty() && loadError == null) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Text("No $category content found", color = MutedText, fontSize = 13.sp,
+                    Text("No $category content found in the current MovieBox home feed",
+                        color = MutedText, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
