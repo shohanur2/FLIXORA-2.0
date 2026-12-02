@@ -22,7 +22,8 @@ data class FlixoraMediaItem(
     val durationMin: Int,
     val subjectType: Int,
     val language: String = "",
-    val sourceSection: String = ""
+    val sourceSection: String = "",
+    val releaseDate: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -38,6 +39,7 @@ data class FlixoraMediaItem(
         put("description", description)
         put("durationMin", durationMin)
         put("subjectType", subjectType)
+        put("releaseDate", releaseDate)
     }
 }
 
@@ -144,7 +146,9 @@ object SparkBoxCoreRepository {
                                     durationMin = item.optInt("durationMin"),
                                     subjectType = item.optInt("subjectType"),
                                     language = readLanguage(item),
-                                    sourceSection = section.optString("title")
+                                    sourceSection = section.optString("title"),
+                                    releaseDate = listOf("releaseDate", "release_date", "premiereDate", "premiere_date", "releaseDateText")
+                                        .firstNotNullOfOrNull { key -> item.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
                                 )
                             )
                         }
