@@ -696,7 +696,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     modifier = Modifier.padding(top = 3.dp, bottom = 10.dp)
                 )
                 if (showInfo && item.description.isNotBlank()) {
-                    Text(item.description, color = PlayerMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(item.description, color = PlayerMuted, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
                 }
 
@@ -814,9 +814,15 @@ private fun PlayerControlPill(glyph:String,label:String,onClick:()->Unit) {
 }
 @Composable
 private fun PlayerAction(glyph:String,label:String,accent:Color) {
-    Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.clip(RoundedCornerShape(12.dp))
-        .background(Color(0xFF171717)).padding(horizontal=13.dp,vertical=9.dp)) {
-        Text(glyph,color=accent,fontSize=19.sp); Text(label,color=Color.White,fontSize=9.sp)
+    Row(
+        modifier = Modifier.clip(CircleShape)
+            .background(Color(0xFF292929))
+            .padding(horizontal = 15.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text(glyph, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 private fun playerTime(ms:Long):String {
