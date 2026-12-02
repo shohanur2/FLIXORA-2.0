@@ -1220,7 +1220,7 @@ private fun OriginalBottomNavItem(
             modifier = Modifier.size(22.dp),
             contentAlignment = Alignment.Center
         ) {
-            NavigationGlyph(label = iconLabel, selected = selected)
+            OriginalNavigationGlyph(label = iconLabel, selected = selected)
         }
         Spacer(Modifier.height(2.dp))
         Text(
@@ -1234,7 +1234,7 @@ private fun OriginalBottomNavItem(
 }
 
 @Composable
-private fun NavigationGlyph(label: String, selected: Boolean) {
+private fun OriginalNavigationGlyph(label: String, selected: Boolean) {
     val iconColor = if (selected) NavigationGold else NavigationInactive
     val backgroundColor = NavigationPanel
     Canvas(Modifier.size(22.dp)) {
