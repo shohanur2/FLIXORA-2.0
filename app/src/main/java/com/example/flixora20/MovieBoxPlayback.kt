@@ -90,6 +90,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private val PlayerRoboto = FontFamily.SansSerif
+private const val PLAYER_ERROR_MESSAGE = "FLIXORA\nWe couldn't load this video right now.\nPlease try again in a moment."
 
 private val PlayerBackground = Color(0xFF080808)
 private val PlayerPanel = Color(0xFF191919)
@@ -281,7 +282,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
             selectedStream = parsed.first()
             streamRevision += 1
         } catch (e: Exception) {
-            error = e.message ?: "Could not resolve MovieBox stream."
+            android.util.Log.e("FLIXORA_PLAYER", "Stream resolution failed", e)
+            error = PLAYER_ERROR_MESSAGE
         } finally {
             loading = false
         }
@@ -327,7 +329,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
             }
             resolve(selectedSeason, selectedEpisode)
         } catch (failure: Exception) {
-            error = failure.message ?: "Could not load this MovieBox title."
+            android.util.Log.e("FLIXORA_PLAYER", "Title or season information failed to load", failure)
+            error = PLAYER_ERROR_MESSAGE
             loading = false
         }
     }
@@ -371,7 +374,10 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
             nextPlayer.prepare()
             nextPlayer.playWhenReady = true
             player = nextPlayer
-        }.onFailure { error = it.message ?: "Player could not start." }
+        }.onFailure { failure ->
+            android.util.Log.e("FLIXORA_PLAYER", "Media player initialization failed", failure)
+            error = PLAYER_ERROR_MESSAGE
+        }
     }
 
     DisposableEffect(player) {
