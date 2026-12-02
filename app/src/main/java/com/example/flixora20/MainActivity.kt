@@ -1041,8 +1041,10 @@ private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Un
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
             .shadow(18.dp, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp))
-            .background(Brush.verticalGradient(colors = listOf(Color(0xD92B2B2B), Color(0xCC111111), Color(0xE6090909))))
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)), RoundedCornerShape(32.dp))
+            .background(Brush.verticalGradient(colors = listOf(Color(0x38FFFFFF), Color(0x18FFFFFF), Color(0x30FFFFFF))))
+            .border(BorderStroke(1.dp, Brush.linearGradient(colors = listOf(
+                Color.White.copy(alpha = 0.58f), Color(0x66D6B35C), Color.White.copy(alpha = 0.26f)
+            ))), RoundedCornerShape(32.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
     ) {
