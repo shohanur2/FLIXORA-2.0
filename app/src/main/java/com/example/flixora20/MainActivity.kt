@@ -236,15 +236,17 @@ private fun HomeScreen() {
         ),
         label = "flixoraLogoPulseValue"
     )
-    val heroZoom by navPulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.085f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6500),
-            repeatMode = RepeatMode.Reverse
-        ),
+    var heroZoomTarget by remember { mutableStateOf(1f) }
+    val heroZoom by animateFloatAsState(
+        targetValue = heroZoomTarget,
+        animationSpec = tween(durationMillis = 4800),
         label = "flixoraHeroZoom"
     )
+    LaunchedEffect(heroIndex) {
+        heroZoomTarget = 1f
+        delay(350)
+        heroZoomTarget = 1.12f
+    }
     val navigateToSector: (Int) -> Unit = { index ->
         selectedNavigation = index.coerceIn(0, 3)
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
@@ -545,10 +547,12 @@ private fun HomeScreen() {
                             .background(
                                 Brush.verticalGradient(
                                     colorStops = arrayOf(
-                                        0.00f to Color.Black.copy(alpha = 0.02f),
-                                        0.38f to Color.Black.copy(alpha = 0.06f),
-                                        0.62f to Color.Black.copy(alpha = 0.48f),
-                                        0.82f to Color.Black.copy(alpha = 0.86f),
+                                        0.00f to Color.Black.copy(alpha = 0.00f),
+                                        0.34f to Color.Black.copy(alpha = 0.02f),
+                                        0.48f to Color.Black.copy(alpha = 0.18f),
+                                        0.62f to Color.Black.copy(alpha = 0.58f),
+                                        0.76f to Color.Black.copy(alpha = 0.90f),
+                                        0.88f to Color.Black.copy(alpha = 0.98f),
                                         1.00f to Color.Black
                                     )
                                 )
@@ -602,12 +606,14 @@ private fun HomeScreen() {
                                     color = Color.White.copy(alpha = 0.94f),
                                     fontSize = 12.sp,
                                     lineHeight = 18.sp,
-                                    maxLines = 2,
+                                    maxLines = 3,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
+                            } else {
+                                Spacer(Modifier.height(14.dp))
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.height(18.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -621,29 +627,45 @@ private fun HomeScreen() {
                                             selectedComingSoon = isComingSoonItem(heroItem)
                                             showPlayer = !selectedComingSoon
                                         }
-                                        .padding(horizontal = 28.dp, vertical = 15.dp),
+                                        .padding(horizontal = 20.dp, vertical = 11.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         "▶   Watch now",
                                         color = Color.Black,
-                                        fontSize = 14.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
                                 Box(
                                     Modifier
-                                        .size(54.dp)
-                                        .border(1.4.dp, Color.White.copy(alpha = 0.78f), CircleShape)
+                                        .size(40.dp)
+                                        .border(1.2.dp, Color.White.copy(alpha = 0.82f), CircleShape)
                                         .clip(CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("♧", color = Color.White, fontSize = 27.sp)
+                                    Canvas(Modifier.size(16.dp)) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val bookmark = Path().apply {
+                                            moveTo(w * 0.2f, h * 0.08f)
+                                            lineTo(w * 0.8f, h * 0.08f)
+                                            lineTo(w * 0.8f, h * 0.92f)
+                                            lineTo(w * 0.5f, h * 0.70f)
+                                            lineTo(w * 0.2f, h * 0.92f)
+                                            close()
+                                        }
+                                        drawPath(
+                                            bookmark,
+                                            color = Color.White,
+                                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                                        )
+                                    }
                                 }
                                 Box(
                                     Modifier
-                                        .size(54.dp)
-                                        .border(1.4.dp, Color.White.copy(alpha = 0.78f), CircleShape)
+                                        .size(40.dp)
+                                        .border(1.2.dp, Color.White.copy(alpha = 0.82f), CircleShape)
                                         .clip(CircleShape)
                                         .clickable {
                                             selectedItem = heroItem
@@ -652,7 +674,7 @@ private fun HomeScreen() {
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("ⓘ", color = Color.White, fontSize = 25.sp)
+                                    Text("ⓘ", color = Color.White, fontSize = 19.sp)
                                 }
                             }
                         }
