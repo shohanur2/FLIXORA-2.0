@@ -274,12 +274,19 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     }
 
     LaunchedEffect(item.id) {
-        recommendedItems = runCatching {
-            val query = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            val byGenre = if (query.isNotBlank()) SparkBoxCoreRepository.searchItems(query, 1, 24) else emptyList()
-            val related = byGenre.filter { it.id != item.id }
-            if (related.size >= 4) related else (related + SparkBoxCoreRepository.searchItems(item.title, 1, 24).filter { it.id != item.id }).distinctBy { it.id }
-        }.getOrDefault(emptyList()).take(12)
+        val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        val byGenre = if (genreQuery.isNotBlank()) {
+            runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 24) }.getOrDefault(emptyList())
+        } else emptyList()
+        val byTitle = runCatching {
+            SparkBoxCoreRepository.searchItems(item.title, 1, 24)
+        }.getOrDefault(emptyList())
+        recommendedItems = (byGenre + byTitle)
+            .asSequence()
+            .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
+            .distinctBy { it.id }
+            .take(12)
+            .toList()
         try {
             if (item.isSeries) {
                 val result = SparkBoxCoreRepository.seasons(item.id)
@@ -1037,7 +1044,7 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
         )
         return entries.firstOrNull { e -> e.first.any { value == it || value.startsWith("$it ") || value.contains(" $it ") || value.contains("($it)") } }?.second
     }
-    return match(raw) ?: match(fallback) ?: raw.trim().takeIf { it.isNotBlank() && !it.contains("original", true) }?.replaceFirstChar { it.uppercase() } ?: "Audio"
+    return match(raw) ?: match(fallback) ?: "Audio"
 }
 
 private fun playerQualityLabel(stream: PlayerStream):String {
