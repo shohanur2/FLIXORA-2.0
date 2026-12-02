@@ -300,7 +300,11 @@ private fun HomeScreen() {
         SearchScreen(
             sections = homeSections,
             searchText = searchText,
-            onSearchTextChange = { searchText = it },
+            onSearchTextChange = { value ->
+                searchText = value
+                searchResults = null
+                searchError = null
+            },
             searchResults = searchResults,
             searchLoading = searchLoading,
             searchError = searchError,
@@ -652,7 +656,7 @@ private fun CategoryScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = gridState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp
             ),
