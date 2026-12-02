@@ -199,7 +199,7 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit) {
+fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var streams by remember(item.id) { mutableStateOf<List<PlayerStream>>(emptyList()) }
@@ -217,6 +217,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
     var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
+    var recommendationsLoading by remember(item.id) { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val activity = context as? Activity
@@ -289,19 +290,41 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
         }
     }
 
+    suspend fun loadRecommendations() {
+        if (recommendationsLoading) return
+        recommendationsLoading = true
+        try {
+            val fromHome = runCatching { SparkBoxCoreRepository.loadHome().flatMap { it.items } }.getOrDefault(emptyList())
+            val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            val byGenre = if (genreQuery.isNotBlank()) {
+                runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 30) }.getOrDefault(emptyList())
+            } else emptyList()
+            val byTitle = runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
+            recommendedItems = (fromHome + byGenre + byTitle)
+                .asSequence()
+                .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
+                .distinctBy { it.id }
+                .take(12)
+                .toList()
+        } finally {
+            recommendationsLoading = false
+        }
+    }
+
     LaunchedEffect(item.id) {
-        val fromHome = runCatching { SparkBoxCoreRepository.loadHome().flatMap { it.items } }.getOrDefault(emptyList())
-        val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        val byGenre = if (genreQuery.isNotBlank()) {
-            runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 30) }.getOrDefault(emptyList())
-        } else emptyList()
-        val byTitle = runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
-        recommendedItems = (fromHome + byGenre + byTitle)
-            .asSequence()
-            .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
-            .distinctBy { it.id }
-            .take(12)
-            .toList()
+        loadRecommendations()
+    }
+
+    // When connectivity returns, retry any stream request that failed offline and
+    // reload recommendations that could not be fetched while disconnected.
+    LaunchedEffect(isOnline, item.id) {
+        if (!isOnline) return@LaunchedEffect
+        if (!loading && (error != null || streams.isEmpty())) {
+            resolve(selectedSeason, selectedEpisode)
+        }
+        if (recommendedItems.isEmpty()) {
+            loadRecommendations()
+        }
     }
 
     LaunchedEffect(item.id) {
