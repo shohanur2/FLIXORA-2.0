@@ -101,6 +101,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.blur
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -482,8 +483,9 @@ private fun HomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(560.dp)
+                    .height(520.dp)
                     .background(Background)
+                    .clipToBounds()
                     .pointerInput(heroItems.size) {
                         var dragDistance = 0f
                         detectHorizontalDragGestures(
