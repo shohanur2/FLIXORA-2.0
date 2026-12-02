@@ -1,6 +1,11 @@
 package com.example.flixora20
 
 import android.net.Uri
+import android.content.Context
+import android.content.Intent
+import android.app.DownloadManager
+import android.os.Environment
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Slider
@@ -9,7 +14,10 @@ import android.os.Build
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.app.Activity
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
@@ -66,14 +79,7 @@ import com.example.flixora20.data.SparkBoxCoreRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private val OpenSansFont = FontFamily(
-    Font(R.font.open_sans_variable, FontWeight.W300),
-    Font(R.font.open_sans_variable, FontWeight.W400),
-    Font(R.font.open_sans_variable, FontWeight.W500),
-    Font(R.font.open_sans_variable, FontWeight.W600),
-    Font(R.font.open_sans_variable, FontWeight.W700),
-    Font(R.font.open_sans_variable, FontWeight.W800)
-)
+private val PlayerRoboto = FontFamily.SansSerif
 
 private val PlayerBackground = Color(0xFF080808)
 private val PlayerPanel = Color(0xFF191919)
@@ -121,7 +127,7 @@ fun MovieBoxDetailsScreen(
                     .padding(horizontal = 12.dp, vertical = 12.dp)
             )
             Spacer(Modifier.weight(1f))
-            Text("FLIXORA", color = PlayerText, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont, modifier = Modifier.padding(end = 4.dp))
+            Text("FLIXORA", color = PlayerText, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto, modifier = Modifier.padding(end = 4.dp))
         }
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
@@ -136,7 +142,7 @@ fun MovieBoxDetailsScreen(
             )
         }
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Text(item.title, color = PlayerText, fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+            Text(item.title, color = PlayerText, fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
             Spacer(Modifier.height(8.dp))
             Text(
                 listOf(item.year, item.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }, if (item.isSeries) "Series" else "Movie")
@@ -309,8 +315,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 } ?: return@mapIndexedNotNull null
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
                     .setMimeType(mime)
-                    .setLanguage(subtitle.label)
-                    .setSelectionFlags(if (index == 0) C.SELECTION_FLAG_DEFAULT else 0)
+                    .setLanguage(subtitleLanguageCode(subtitle.label))
+                    .setSelectionFlags(0)
                     .build()
             }
             val mediaBuilder = MediaItem.Builder().setUri(stream.url)
@@ -337,11 +343,30 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var showLanguagePanel by remember(item.id) { mutableStateOf(false) }
     var showQualityPanel by remember(item.id) { mutableStateOf(false) }
     var showSubtitlePanel by remember(item.id) { mutableStateOf(false) }
+    var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
+    var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(null) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
+    val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
+    var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
     var playbackSpeed by remember(item.id) { mutableStateOf(1f) }
     var fitMode by remember(item.id) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val gold = Color(0xFFD6AD55)
-    val glass = Color(0x7A000000)
+    val glass = Color(0x99090909)
+
+    DisposableEffect(activity) {
+        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+
+    LaunchedEffect(player, selectedSubtitle) {
+        val active = player ?: return@LaunchedEffect
+        val parameters = active.trackSelectionParameters.buildUpon()
+        if (selectedSubtitle == null) parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        else {
+            parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            parameters.setPreferredTextLanguage(subtitleLanguageCode(selectedSubtitle!!))
+        }
+        active.trackSelectionParameters = parameters.build()
+    }
 
     Column(Modifier.fillMaxSize().background(PlayerBackground)) {
         BoxWithConstraints(
@@ -387,7 +412,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIconButton("‹", Color.White, glass, onBack)
+                        PlayerIconButton("back", Color.White, glass, onBack)
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -421,15 +446,15 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                     player?.setPlaybackSpeed(playbackSpeed)
                                 }.padding(horizontal = 8.dp, vertical = 7.dp)
                         )
-                        if (streams.isNotEmpty()) {
-                            PlayerIconButton("♫", gold, glass, {
-                                showLanguagePanel = !showLanguagePanel
-                                showQualityPanel = false
-                                showSubtitlePanel = false
-                            })
-                        }
-                        PlayerIconButton("⚙", Color.White, glass, {
+                        PlayerIconButton("audio", gold, glass, {
                             showLanguagePanel = !showLanguagePanel
+                            showQualityPanel = false
+                            showSubtitlePanel = false
+                            showSettingsPanel = false
+                        })
+                        PlayerIconButton("settings", Color.White, glass, {
+                            showSettingsPanel = !showSettingsPanel
+                            showLanguagePanel = false
                             showQualityPanel = false
                             showSubtitlePanel = false
                         })
@@ -454,18 +479,18 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             PlayerIconButton(
-                                "↶10", Color.White, glass,
+                                "rewind", Color.White, glass,
                                 { player?.let { it.seekTo((it.currentPosition - 10000L).coerceAtLeast(0L)) } }
                             )
                             Spacer(Modifier.width(22.dp))
                             PlayerIconButton(
-                                if (playing) "Ⅱ" else "▶", gold, glass,
+                                if (playing) "pause" else "play", gold, glass,
                                 { player?.let { if (it.isPlaying) it.pause() else it.play() } },
                                 true
                             )
                             Spacer(Modifier.width(22.dp))
                             PlayerIconButton(
-                                "↷10", Color.White, glass,
+                                "forward", Color.White, glass,
                                 { player?.let { it.seekTo((it.currentPosition + 10000L).coerceAtMost(it.duration.coerceAtLeast(0L))) } }
                             )
                         }
@@ -486,24 +511,33 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            Slider(
-                                value = if (playbackDuration > 0L)
-                                    playbackPosition.toFloat().coerceIn(0f, playbackDuration.toFloat())
-                                else 0f,
-                                onValueChange = {
-                                    playbackPosition = it.toLong()
-                                    if (playbackDuration > 0L) player?.seekTo(it.toLong())
-                                },
-                                valueRange = 0f..playbackDuration.coerceAtLeast(1L).toFloat(),
-                                modifier = Modifier.weight(1f).padding(horizontal = 7.dp).height(25.dp),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = gold,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.34f),
-                                    activeTickColor = Color.Transparent,
-                                    inactiveTickColor = Color.Transparent
-                                )
-                            )
+                            Canvas(
+                                Modifier.weight(1f).padding(horizontal = 9.dp).height(22.dp)
+                                    .pointerInput(playbackDuration) {
+                                        detectTapGestures { point ->
+                                            if (playbackDuration > 0L) {
+                                                val target = ((point.x / size.width).coerceIn(0f, 1f) * playbackDuration).toLong()
+                                                playbackPosition = target
+                                                player?.seekTo(target)
+                                            }
+                                        }
+                                    }
+                                    .pointerInput(playbackDuration) {
+                                        detectDragGestures { change, _ ->
+                                            if (playbackDuration > 0L) {
+                                                val target = ((change.position.x / size.width).coerceIn(0f, 1f) * playbackDuration).toLong()
+                                                playbackPosition = target
+                                                player?.seekTo(target)
+                                            }
+                                        }
+                                    }
+                            ) {
+                                val y = size.height / 2f
+                                val progress = if (playbackDuration > 0L) (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f) else 0f
+                                drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), cap = StrokeCap.Round)
+                                drawLine(gold, Offset(0f, y), Offset(size.width * progress, y), 2.2.dp.toPx(), cap = StrokeCap.Round)
+                                drawCircle(Color.White, 4.dp.toPx(), Offset(size.width * progress, y))
+                            }
                             Text(
                                 playerTime(playbackDuration),
                                 color = Color.White,
@@ -523,7 +557,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             )
                             if (item.isSeries) {
                                 PlayerIconButton(
-                                    "|◀", Color.White, glass,
+                                    "previous", Color.White, glass,
                                     {
                                         val eps = seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
                                         val index = eps.indexOf(selectedEpisode)
@@ -534,7 +568,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                     }
                                 )
                                 PlayerIconButton(
-                                    "▶|", Color.White, glass,
+                                    "next", Color.White, glass,
                                     {
                                         val eps = seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
                                         val index = eps.indexOf(selectedEpisode)
@@ -547,35 +581,35 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             }
                             Spacer(Modifier.weight(1f))
                             if (!isLandscape) {
-                                PlayerIconButton("▣", gold, glass, {
+                                PlayerIconButton("pip", gold, glass, {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
                                     }
                                 })
                             } else {
-                                PlayerControlPill("▣", "Fit") {
+                                PlayerControlPill("fit", "Fit") {
                                     fitMode = when (fitMode) {
                                         AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                                         else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                                     }
                                 }
-                                PlayerControlPill("CC", "Subtitles") {
+                                PlayerControlPill("subtitle", "Subtitles") {
                                     showSubtitlePanel = !showSubtitlePanel
                                     showLanguagePanel = false
                                     showQualityPanel = false
                                 }
                             }
-                            PlayerIconButton(if (isLandscape) "⛶" else "⛶", Color.White, glass, {
+                            PlayerIconButton("fullscreen", Color.White, glass, {
                                 activity?.requestedOrientation =
-                                    if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                                     else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             })
                         }
                     }
                 }
 
-                if (showLanguagePanel || showQualityPanel || showSubtitlePanel) {
+                if (showLanguagePanel || showQualityPanel || showSubtitlePanel || showSettingsPanel) {
                     Column(
                         Modifier.align(Alignment.BottomEnd)
                             .padding(end = 14.dp, bottom = if (isLandscape) 86.dp else 48.dp)
@@ -585,6 +619,33 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             .padding(14.dp)
                     ) {
                         when {
+                            showSettingsPanel -> {
+                                Text("PLAYER SETTINGS", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("PLAYBACK SPEED", color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 7.dp)) {
+                                    listOf(1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                        SelectorChip("${speed}x", playbackSpeed == speed) {
+                                            playbackSpeed = speed
+                                            player?.setPlaybackSpeed(speed)
+                                        }
+                                    }
+                                }
+                                Text("VIDEO FIT", color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 7.dp)) {
+                                    val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, AspectRatioFrameLayout.RESIZE_MODE_FILL)
+                                    listOf("Fit", "Zoom", "Fill").forEachIndexed { index, label ->
+                                        SelectorChip(label, fitMode == modes[index]) { fitMode = modes[index] }
+                                    }
+                                }
+                                Text("VIDEO QUALITY", color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 12.dp))
+                                streams.forEach { stream ->
+                                    Row(Modifier.fillMaxWidth().clickable { selectedStream = stream; showSettingsPanel = false }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(playerLanguageName(stream.label), color = Color.White, fontSize = 12.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        if (selectedStream == stream) Text("✓", color = gold)
+                                    }
+                                }
+                            }
                             showLanguagePanel -> {
                                 Text("AUDIO LANGUAGE", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                                 if (streams.isEmpty()) {
@@ -595,7 +656,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                             .padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(stream.label.ifBlank { stream.kind.uppercase() }, color = Color.White, fontSize = 12.sp)
+                                        Text(playerLanguageName(stream.label), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
                                     }
@@ -619,16 +680,20 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             }
                             else -> {
                                 Text("SUBTITLES", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                                Text("Off", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                Row(Modifier.fillMaxWidth().clickable { selectedSubtitle = null; showSubtitlePanel = false }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Off", color = Color.White, fontSize = 12.sp)
+                                    Spacer(Modifier.weight(1f))
+                                    if (selectedSubtitle == null) Text("✓", color = gold)
+                                }
                                 if (subtitles.isEmpty()) {
                                     Text("No subtitle tracks available", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 } else subtitles.forEach { subtitle ->
-                                    Text(
-                                        subtitle.label,
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.padding(top = 7.dp)
-                                    )
+                                    val language = playerLanguageName(subtitle.label)
+                                    Row(Modifier.fillMaxWidth().clickable { selectedSubtitle = subtitle.label; showSubtitlePanel = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(language, color = Color.White, fontSize = 12.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        if (selectedSubtitle == subtitle.label) Text("✓", color = gold)
+                                    }
                                 }
                             }
                         }
@@ -665,7 +730,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                         color = PlayerText,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        fontFamily = OpenSansFont,
+                        fontFamily = PlayerRoboto,
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
@@ -704,10 +769,34 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    PlayerAction("＋", "Add to list", gold)
-                    PlayerAction("↗", "Share", gold)
-                    PlayerAction("⇩", "Download", gold)
-                    PlayerAction("▤", "View downloads", gold)
+                    PlayerAction(if (isSaved) "saved" else "add", if (isSaved) "Remove from list" else "Add to list", gold) {
+                        val ids = preferences.getStringSet("my_list", emptySet())?.toMutableSet() ?: mutableSetOf()
+                        if (isSaved) ids.remove(item.id) else ids.add(item.id)
+                        preferences.edit().putStringSet("my_list", ids).apply()
+                        isSaved = !isSaved
+                        Toast.makeText(context, if (isSaved) "Added to My List" else "Removed from My List", Toast.LENGTH_SHORT).show()
+                    }
+                    PlayerAction("share", "Share", gold) {
+                        val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, item.title); putExtra(Intent.EXTRA_TEXT, item.title) }
+                        context.startActivity(Intent.createChooser(share, "Share ${item.title}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    PlayerAction("download", "Download", gold) {
+                        val stream = selectedStream
+                        if (stream == null) Toast.makeText(context, "No download source available", Toast.LENGTH_SHORT).show()
+                        else runCatching {
+                            val request = DownloadManager.Request(Uri.parse(stream.url))
+                                .setTitle(item.title).setDescription("FLIXORA download")
+                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, item.title.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".mp4")
+                            stream.headers.forEach { (key, value) -> request.addRequestHeader(key, value) }
+                            (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                        }.onSuccess { Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(context, it.message ?: "Download could not start", Toast.LENGTH_LONG).show() }
+                    }
+                    PlayerAction("downloads", "View downloads", gold) {
+                        runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure { Toast.makeText(context, "Downloads screen unavailable", Toast.LENGTH_SHORT).show() }
+                    }
                 }
 
                 Spacer(Modifier.height(18.dp))
@@ -800,30 +889,71 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
 
 @Composable
 private fun PlayerIconButton(glyph: String, accent: Color, surface: Color, onClick: () -> Unit, large: Boolean = false) {
-    Box(Modifier.padding(horizontal=3.dp).clip(CircleShape).background(surface).clickable(onClick=onClick)
-        .padding(if(large) 15.dp else 9.dp),contentAlignment=Alignment.Center) {
-        Text(glyph,color=accent,fontSize=if(large)24.sp else 17.sp,fontWeight=FontWeight.SemiBold)
+    Box(Modifier.padding(horizontal = 3.dp).size(if (large) 58.dp else 42.dp).clip(CircleShape).background(surface).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        PlayerGlyph(glyph, accent, if (large) 29.dp else 21.dp)
+    }
+}
+@Composable
+private fun PlayerGlyph(name: String, color: Color, iconSize: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val sx = size.width / 24f; val sy = size.height / 24f
+            fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
+            val sw = 1.9.dp.toPx()
+            when (name) {
+                "rewind", "forward" -> {
+                    val rev = name == "rewind"
+                    drawArc(color, if (rev) 205f else -25f, 250f, false, Offset(3f*sx,3f*sy), Size(18f*sx,18f*sy), style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = StrokeCap.Round))
+                    val arrow = Path().apply { if (rev) { moveTo(3f*sx,8f*sy); lineTo(3f*sx,3f*sy); lineTo(8f*sx,4f*sy) } else { moveTo(21f*sx,8f*sy); lineTo(21f*sx,3f*sy); lineTo(16f*sx,4f*sy) } }
+                    drawPath(arrow,color,style=androidx.compose.ui.graphics.drawscope.Stroke(sw,cap=StrokeCap.Round))
+                }
+                "play" -> drawPath(Path().apply { moveTo(7f*sx,4f*sy); lineTo(19f*sx,12f*sy); lineTo(7f*sx,20f*sy); close() },color)
+                "pause" -> { drawRoundRect(color,Offset(6f*sx,4f*sy),Size(4f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)); drawRoundRect(color,Offset(14f*sx,4f*sy),Size(4f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)) }
+                "fullscreen" -> { listOf(Triple(4f to 9f,4f to 4f,9f to 4f),Triple(15f to 4f,20f to 4f,20f to 9f),Triple(4f to 15f,4f to 20f,9f to 20f),Triple(15f to 20f,20f to 20f,20f to 15f)).forEach { (a,b,c) -> drawLine(color,p(a.first,a.second),p(b.first,b.second),sw,cap=StrokeCap.Round); drawLine(color,p(b.first,b.second),p(c.first,c.second),sw,cap=StrokeCap.Round) } }
+                "subtitle" -> { drawRoundRect(color,Offset(2f*sx,4f*sy),Size(20f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(3f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawLine(color,p(6f,10f),p(11f,10f),sw); drawLine(color,p(13f,10f),p(18f,10f),sw); drawLine(color,p(6f,14f),p(10f,14f),sw); drawLine(color,p(14f,14f),p(18f,14f),sw) }
+                "audio" -> { drawPath(Path().apply { moveTo(3f*sx,9f*sy); lineTo(7f*sx,9f*sy); lineTo(12f*sx,5f*sy); lineTo(12f*sx,19f*sy); lineTo(7f*sx,15f*sy); lineTo(3f*sx,15f*sy); close() },color); drawArc(color,-50f,100f,false,Offset(9f*sx,6f*sy),Size(12f*sx,12f*sy),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)) }
+                "settings" -> { drawCircle(color,7f*sx,p(12f,12f),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawCircle(color,2f*sx,p(12f,12f)); for(i in 0..7){val angle=i*Math.PI/4; drawLine(color,p((12+8*kotlin.math.cos(angle)).toFloat(),(12+8*kotlin.math.sin(angle)).toFloat()),p((12+10*kotlin.math.cos(angle)).toFloat(),(12+10*kotlin.math.sin(angle)).toFloat()),sw,cap=StrokeCap.Round)} }
+                "pip" -> { drawRoundRect(color,Offset(2f*sx,4f*sy),Size(20f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(2f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawRoundRect(color,Offset(11f*sx,11f*sy),Size(8f*sx,6f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)) }
+                "fit" -> { drawRoundRect(color,Offset(2f*sx,5f*sy),Size(20f*sx,14f*sy),androidx.compose.ui.geometry.CornerRadius(2f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawLine(color,p(5f,12f),p(19f,12f),sw) }
+                "back" -> { drawLine(color,p(19f,12f),p(5f,12f),sw,cap=StrokeCap.Round); drawLine(color,p(5f,12f),p(12f,5f),sw,cap=StrokeCap.Round); drawLine(color,p(5f,12f),p(12f,19f),sw,cap=StrokeCap.Round) }
+                "previous", "next" -> { val rev=name=="previous"; drawLine(color,p(if(rev)18f else 6f,4f),p(if(rev)18f else 6f,20f),sw); val path=Path().apply { if(rev){moveTo(15f*sx,5f*sy);lineTo(6f*sx,12f*sy);lineTo(15f*sx,19f*sy)}else{moveTo(9f*sx,5f*sy);lineTo(18f*sx,12f*sy);lineTo(9f*sx,19f*sy)};close() }; drawPath(path,color) }
+                "add", "saved" -> { drawRoundRect(color,Offset(3f*sx,3f*sy),Size(18f*sx,18f*sy),androidx.compose.ui.geometry.CornerRadius(3f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawLine(color,p(12f,7f),p(12f,17f),sw); drawLine(color,p(7f,12f),p(17f,12f),sw) }
+                "share" -> { drawCircle(color,2.5f*sx,p(6f,12f)); drawCircle(color,2.5f*sx,p(18f,5f)); drawCircle(color,2.5f*sx,p(18f,19f)); drawLine(color,p(8f,11f),p(16f,6f),sw); drawLine(color,p(8f,13f),p(16f,18f),sw) }
+                "download", "downloads" -> { drawLine(color,p(12f,3f),p(12f,15f),sw,cap=StrokeCap.Round); drawLine(color,p(7f,10f),p(12f,15f),sw,cap=StrokeCap.Round); drawLine(color,p(17f,10f),p(12f,15f),sw,cap=StrokeCap.Round); drawLine(color,p(4f,20f),p(20f,20f),sw,cap=StrokeCap.Round) }
+                else -> drawCircle(color,7f*sx,p(12f,12f),style=androidx.compose.ui.graphics.drawscope.Stroke(sw))
+            }
+        }
+        if (name == "rewind" || name == "forward") Text("10",color=color,fontSize=7.sp,fontWeight=FontWeight.Bold)
     }
 }
 @Composable
 private fun PlayerControlPill(glyph:String,label:String,onClick:()->Unit) {
-    Row(Modifier.padding(start=7.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xAA111111))
-        .clickable(onClick=onClick).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(glyph,color=Color(0xFFD6AD55),fontSize=13.sp); Spacer(Modifier.width(5.dp)); Text(label,color=Color.White,fontSize=10.sp)
+    Row(Modifier.padding(start=7.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xAA111111)).clickable(onClick=onClick).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+        PlayerGlyph(glyph,Color(0xFFD6AD55),18.dp); Spacer(Modifier.width(5.dp)); Text(label,color=Color.White,fontSize=10.sp)
     }
 }
 @Composable
-private fun PlayerAction(glyph:String,label:String,accent:Color) {
-    Row(
-        modifier = Modifier.clip(CircleShape)
-            .background(Color(0xFF292929))
-            .padding(horizontal = 15.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Text(glyph, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+private fun PlayerAction(glyph:String,label:String,accent:Color,onClick:()->Unit) {
+    Row(Modifier.clip(RoundedCornerShape(22.dp)).background(Color(0xFF202020)).clickable(onClick=onClick).padding(horizontal=15.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        PlayerGlyph(glyph,accent,18.dp)
+        Text(label,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Medium,maxLines=1)
     }
+}
+private fun playerLanguageName(raw:String):String {
+    val value=raw.trim().lowercase()
+    val entries=listOf(
+        listOf("hindi","hin","hi") to "Hindi",listOf("bangla","bengali","ben","bn") to "Bangla",
+        listOf("english","eng","en") to "English",listOf("urdu","urd","ur") to "Urdu",
+        listOf("korean","kor","ko") to "Korean",listOf("japanese","jpn","ja") to "Japanese",
+        listOf("chinese","chi","zho","zh") to "Chinese",listOf("tamil","tam","ta") to "Tamil",
+        listOf("telugu","tel","te") to "Telugu",listOf("arabic","ara","ar") to "Arabic",
+        listOf("spanish","spa","es") to "Spanish",listOf("french","fra","fr") to "French"
+    )
+    return entries.firstOrNull { e -> e.first.any { value==it || value.startsWith("$it ") || value.contains(" $it ") } }?.second
+        ?: raw.trim().takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() } ?: "Original audio"
+}
+private fun subtitleLanguageCode(label:String):String=when(playerLanguageName(label)) {
+    "Hindi"->"hi";"Bangla"->"bn";"English"->"en";"Urdu"->"ur";"Korean"->"ko";"Japanese"->"ja";"Chinese"->"zh";"Tamil"->"ta";"Telugu"->"te";"Arabic"->"ar";"Spanish"->"es";"French"->"fr";else->label.take(3).lowercase()
 }
 private fun playerTime(ms:Long):String {
     val t=ms.coerceAtLeast(0L)/1000L
