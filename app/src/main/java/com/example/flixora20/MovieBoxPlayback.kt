@@ -1,6 +1,14 @@
 package com.example.flixora20
 
 import android.net.Uri
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Slider
+import android.app.PictureInPictureParams
+import android.os.Build
+import android.content.res.Configuration
+import android.content.pm.ActivityInfo
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -184,6 +192,23 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
+    var playbackPosition by remember(item.id) { mutableStateOf(0L) }
+    var playbackDuration by remember(item.id) { mutableStateOf(0L) }
+    var playing by remember(item.id) { mutableStateOf(true) }
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val activity = context as? Activity
+
+    LaunchedEffect(player) {
+        while (true) {
+            player?.let { active ->
+                playbackPosition = active.currentPosition.coerceAtLeast(0L)
+                playbackDuration = active.duration.takeIf { it > 0L } ?: 0L
+                playing = active.isPlaying
+            }
+            kotlinx.coroutines.delay(350)
+        }
+    }
 
     suspend fun resolve(season: Int, episode: Int) {
         loading = true
@@ -316,17 +341,79 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Text("FLIXORA PLAYER", color = PlayerText, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
         }
-        AndroidView(
-            factory = { viewContext ->
-                PlayerView(viewContext).apply {
-                    useController = true
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    this.player = player
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            AndroidView(
+                factory = { viewContext ->
+                    PlayerView(viewContext).apply {
+                        useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        this.player = player
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxSize()
+            )
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("‹  Back", color = Color.White,
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black.copy(alpha = 0.22f))
+                            .clickable(onClick = onBack)
+                            .padding(horizontal = 12.dp, vertical = 8.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (loading) Text("Loading…", color = Color.White, fontSize = 11.sp)
                 }
-            },
-            update = { it.player = player },
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-        )
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 20.sp,
+                            modifier = Modifier.clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.20f))
+                                .clickable { player?.let { active -> if (active.isPlaying) active.pause() else active.play() } }
+                                .padding(horizontal = 12.dp, vertical = 7.dp))
+                        Slider(
+                            value = if (playbackDuration > 0L) playbackPosition.toFloat().coerceIn(0f, playbackDuration.toFloat()) else 0f,
+                            onValueChange = { value ->
+                                playbackPosition = value.toLong()
+                                if (playbackDuration > 0L) player?.seekTo(value.toLong())
+                            },
+                            valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat()),
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.White.copy(alpha = 0.92f),
+                                inactiveTrackColor = Color.White.copy(alpha = 0.28f),
+                                activeTickColor = Color.Transparent,
+                                inactiveTickColor = Color.Transparent
+                            )
+                        )
+                        Text("${playbackPosition / 60000}:${((playbackPosition / 1000) % 60).toString().padStart(2, '0')}",
+                            color = Color.White, fontSize = 10.sp)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        Text("PiP", color = Color.White, fontSize = 11.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                                .background(Color.Black.copy(alpha = 0.20f))
+                                .clickable {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                                    }
+                                }.padding(horizontal = 12.dp, vertical = 7.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isLandscape) "Portrait" else "Landscape", color = Color.White, fontSize = 11.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                                .background(Color.Black.copy(alpha = 0.20f))
+                                .clickable {
+                                    activity?.requestedOrientation = if (isLandscape)
+                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                }.padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                }
+            }
+        }
         Column(Modifier.fillMaxWidth().weight(1f).padding(16.dp)) {
             Text(item.title, color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
             Spacer(Modifier.height(5.dp))
