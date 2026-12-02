@@ -846,8 +846,12 @@ private fun BrowseSectorScreen(
         }
     }
 
-    val allItems = remember(homeItems, remoteResults) {
-        (homeItems + remoteResults).distinctBy { it.id }
+    val allItems = remember(homeItems, remoteResults, activeType, query) {
+        // Search results do not carry a source-section label. Keep them in the
+        // unfiltered All view only so unknown anime/drama items cannot leak
+        // into a specific media-type sector.
+        val queryItems = if (activeType == "All" && query.isNotBlank()) remoteResults else emptyList()
+        (homeItems + queryItems).distinctBy { it.id }
     }
     val genres = remember(allItems) {
         allItems.flatMap { it.genre.split(",", "/", "|", ";") }.map { it.trim() }
