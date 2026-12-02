@@ -103,7 +103,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         contentSections.forEach { addAll(it.items) }
     }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() || it.cover.isNotBlank() }
 
-    val heroRequests = heroItems.take(3).map { item ->
+    val heroRequests = heroItems.take(1).map { item ->
         if (item.backdrop.isNotBlank()) item.backdrop to (960 to 540)
         else item.cover to (360 to 540)
     }
@@ -112,9 +112,9 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         .filter { it.cover.isNotBlank() }
         .map { it.cover to (360 to 540) }
         .distinctBy { it.first }
-        .take(48)
+        .take(8)
         .toList()
-    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(51)
+    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(9)
     if (requests.isEmpty()) return
 
     val imageLoader = context.imageLoader
@@ -128,7 +128,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
     runCatching { imageLoader.execute(priorityHero) }
 
     val remaining = requests.drop(1)
-    val permits = Semaphore(6)
+    val permits = Semaphore(3)
     coroutineScope {
         remaining.map { (url, dimensions) ->
             async(Dispatchers.IO) {
