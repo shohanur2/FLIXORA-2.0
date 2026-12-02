@@ -413,15 +413,15 @@ private fun HomeScreen() {
         }
     }
 
+    Box(Modifier.fillMaxSize().background(Background)) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
             .statusBarsPadding()
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 12.dp)
@@ -625,8 +625,13 @@ private fun HomeScreen() {
             }
         }
 
-        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
-
+    }
+        BottomNavigationBar(
+            selectedNavigation = selectedNavigation,
+            pulse = navPulse,
+            onNavigate = navigateToSector,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 
@@ -1057,147 +1062,29 @@ private fun BrowseSectorScreen(
 
 
 @Composable
-private fun BottomNavigationBar(selectedNavigation: Int, pulse: Float, onNavigate: (Int) -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(NavigationPanel)
+private fun BottomNavigationBar(
+    selectedNavigation: Int,
+    pulse: Float,
+    onNavigate: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth(0.92f)
+            .padding(bottom = 22.dp)
             .navigationBarsPadding()
+            .height(62.dp)
+            .clip(RoundedCornerShape(32.dp))
+            .background(Color.White.copy(alpha = 0.075f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(32.dp))
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(70.dp)
-                .drawBehind {
-                    drawLine(
-                        color = NavigationDivider,
-                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                        end = androidx.compose.ui.geometry.Offset(size.width, 0f),
-                        strokeWidth = 0.5.dp.toPx()
-                    )
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OriginalBottomNavItem(
-                modifier = Modifier.weight(1f),
-                selected = selectedNavigation == 1,
-                label = "Browser",
-                iconLabel = "OTT",
-                onClick = { onNavigate(1) }
-            )
-            // Keep the original History position empty so the FLIXORA Home button
-            // remains at the exact center position used by the original five-slot bar.
-            Spacer(Modifier.weight(1f))
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(70.dp)
-                        .clip(RoundedCornerShape(34.dp))
-                        .clickable { onNavigate(0) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .graphicsLayer {
-                                val scale = 1f + pulse * 0.065f
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .shadow(
-                                elevation = (if (selectedNavigation == 0) 12f + pulse * 10f else 7f + pulse * 5f).dp,
-                                shape = CircleShape,
-                                ambientColor = NavigationGoldLight.copy(
-                                    alpha = if (selectedNavigation == 0) 0.28f + pulse * 0.30f
-                                    else 0.14f + pulse * 0.12f
-                                ),
-                                spotColor = NavigationGoldLight.copy(
-                                    alpha = if (selectedNavigation == 0) 0.28f + pulse * 0.30f
-                                    else 0.14f + pulse * 0.12f
-                                )
-                            )
-                            .clip(CircleShape)
-                            .background(NavigationPanel)
-                            .border(
-                                width = 2.7.dp,
-                                color = NavigationGoldLight,
-                                shape = CircleShape
-                            )
-                            .padding(3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.flixora_logo),
-                            contentDescription = "FLIXORA Home",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize().padding(7.dp)
-                        )
-                        if (selectedNavigation == 0) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .drawBehind {
-                                        drawRect(
-                                            brush = Brush.linearGradient(
-                                                colorStops = arrayOf(
-                                                    0.0f to Color.Transparent,
-                                                    0.38f to Color.White.copy(alpha = 0.02f),
-                                                    0.52f to Color.White.copy(alpha = 0.30f),
-                                                    1.0f to Color.Transparent
-                                                ),
-                                                start = androidx.compose.ui.geometry.Offset(
-                                                    size.width * (-1.2f + pulse * 2.4f),
-                                                    -size.height
-                                                ),
-                                                end = androidx.compose.ui.geometry.Offset(
-                                                    size.width * (0.2f + pulse * 2.4f),
-                                                    size.height
-                                                )
-                                            )
-                                        )
-                                    }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        "Flixora",
-                        color = NavigationGoldLight,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 10.5.sp,
-                        lineHeight = 10.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.05.sp,
-                        style = androidx.compose.ui.text.TextStyle(
-                            shadow = androidx.compose.ui.graphics.Shadow(
-                                color = NavigationGold.copy(alpha = 0.55f),
-                                blurRadius = 4f
-                            )
-                        )
-                    )
-                }
-            }
-            OriginalBottomNavItem(
-                modifier = Modifier.weight(1f),
-                selected = selectedNavigation == 2,
-                label = "Saved",
-                iconLabel = "Library",
-                onClick = { onNavigate(2) }
-            )
-            OriginalBottomNavItem(
-                modifier = Modifier.weight(1f),
-                selected = selectedNavigation == 3,
-                label = "Me",
-                iconLabel = "Profile",
-                onClick = { onNavigate(3) }
-            )
-        }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Me", "Profile") { onNavigate(3) }
     }
 }
 
@@ -1245,6 +1132,33 @@ private fun OriginalNavigationGlyph(label: String, selected: Boolean) {
         val line = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
 
         when (label) {
+            "Home" -> {
+                val house = Path().apply {
+                    moveTo(2f * sx, 11f * sy)
+                    lineTo(12f * sx, 3f * sy)
+                    lineTo(22f * sx, 11f * sy)
+                    moveTo(5f * sx, 10f * sy)
+                    lineTo(5f * sx, 21f * sy)
+                    lineTo(19f * sx, 21f * sy)
+                    lineTo(19f * sx, 10f * sy)
+                }
+                if (selected) {
+                    val filledHouse = Path().apply {
+                        moveTo(12f * sx, 3f * sy)
+                        lineTo(1f * sx, 12f * sy)
+                        lineTo(4f * sx, 12f * sy)
+                        lineTo(4f * sx, 22f * sy)
+                        lineTo(20f * sx, 22f * sy)
+                        lineTo(20f * sx, 12f * sy)
+                        lineTo(23f * sx, 12f * sy)
+                        close()
+                    }
+                    drawPath(filledHouse, iconColor)
+                    drawRect(backgroundColor, topLeft = point(10f, 15f), size = androidx.compose.ui.geometry.Size(4f * sx, 7f * sy))
+                } else {
+                    drawPath(house, iconColor, style = line)
+                }
+            }
             "OTT" -> {
                 val outerTv = Path().apply {
                     moveTo(21f * sx, 6f * sy)
