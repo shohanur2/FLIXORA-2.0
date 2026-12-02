@@ -1085,18 +1085,30 @@ private fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var history by remember { mutableStateOf<List<String>>(emptyList()) }
     var showResultsPage by remember { mutableStateOf(false) }
+    var remoteSuggestions by remember { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
     val allItems = remember(sections) {
         sections.filter { !it.isBanner }.flatMap { section ->
             section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
         }.distinctBy { it.id }
     }
-    val recommendedItems = remember(allItems, searchText) {
+    LaunchedEffect(searchText, showResultsPage) {
+        val query = searchText.trim()
+        if (showResultsPage || query.length < 2) {
+            remoteSuggestions = emptyList()
+        } else {
+            delay(350)
+            runCatching { SparkBoxCoreRepository.searchItems(query, 1, 10) }
+                .onSuccess { remoteSuggestions = it }
+                .onFailure { remoteSuggestions = emptyList() }
+        }
+    }
+    val recommendedItems = remember(allItems, searchText, remoteSuggestions) {
         if (searchText.isBlank()) {
             val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
                 it.sourceSection.contains("popular", true) || it.sourceSection.contains("featured", true) }
             (trending + allItems).distinctBy { it.id }.take(12)
-        } else allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) }
-            .distinctBy { it.id }.take(10)
+        } else (allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) } +
+            remoteSuggestions).distinctBy { it.id }.take(10)
     }
     val recommendedSearches = remember(allItems) {
         val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
