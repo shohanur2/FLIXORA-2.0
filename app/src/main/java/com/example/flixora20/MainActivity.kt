@@ -1102,7 +1102,6 @@ private fun BottomNavigationBar(selectedNavigation: Int, pulse: Float, onNavigat
                                 scaleX = scale
                                 scaleY = scale
                             }
-                            .clip(CircleShape)
                             .shadow(
                                 elevation = (if (selectedNavigation == 0) 12f + pulse * 10f else 7f + pulse * 5f).dp,
                                 shape = CircleShape,
@@ -1115,6 +1114,7 @@ private fun BottomNavigationBar(selectedNavigation: Int, pulse: Float, onNavigat
                                     else 0.14f + pulse * 0.12f
                                 )
                             )
+                            .clip(CircleShape)
                             .background(Panel)
                             .border(
                                 width = 2.7.dp,
@@ -1494,6 +1494,7 @@ private fun TwoRowPosterRail(
 @Composable
 private fun NavigationGlyph(label: String, selected: Boolean) {
     val iconColor = if (selected) Accent else MutedText
+    val cutoutColor = Background
     Canvas(Modifier.size(24.dp)) {
         val sx = size.width / 24f
         val sy = size.height / 24f
@@ -1506,8 +1507,11 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
                     topLeft = p(2.5f, 5f),
                     size = androidx.compose.ui.geometry.Size(19f * sx, 13.5f * sy),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * sx, 2.5f * sy),
-                    style = stroke
+                    style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke
                 )
+                if (selected) {
+                    drawLine(cutoutColor, p(8f, 12f), p(16f, 12f), strokeWidth = 1.5.dp.toPx())
+                }
                 drawLine(iconColor, p(8f, 18.5f), p(16f, 18.5f), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(iconColor, p(10f, 18.5f), p(9f, 21f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(iconColor, p(14f, 18.5f), p(15f, 21f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
@@ -1515,25 +1519,47 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
                 drawLine(iconColor, p(16f, 5f), p(19f, 2.5f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
             }
             "Saved" -> {
-                val bookmark = Path().apply {
-                    moveTo(6f * sx, 3f * sy)
-                    lineTo(18f * sx, 3f * sy)
-                    lineTo(18f * sx, 21f * sy)
-                    lineTo(12f * sx, 17f * sy)
-                    lineTo(6f * sx, 21f * sy)
+                drawRoundRect(
+                    iconColor,
+                    topLeft = p(4f, 4f),
+                    size = androidx.compose.ui.geometry.Size(16f * sx, 16f * sy),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * sx, 2f * sy),
+                    style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke
+                )
+                drawRoundRect(
+                    if (selected) cutoutColor else iconColor,
+                    topLeft = p(1.5f, 7f),
+                    size = androidx.compose.ui.geometry.Size(3f * sx, 11f * sy),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1f * sx, 1f * sy),
+                    style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke
+                )
+                val play = Path().apply {
+                    moveTo(10f * sx, 8f * sy)
+                    lineTo(16f * sx, 12f * sy)
+                    lineTo(10f * sx, 16f * sy)
                     close()
                 }
-                drawPath(bookmark, iconColor, style = stroke)
-                drawLine(iconColor, p(9f, 8f), p(15f, 8f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                drawPath(play, if (selected) cutoutColor else iconColor)
             }
             else -> {
-                drawCircle(iconColor, 4f * sx, p(12f, 7.5f), style = stroke)
-                val shoulders = Path().apply {
-                    moveTo(4f * sx, 20f * sy)
-                    cubicTo(4.5f * sx, 15.5f * sy, 8f * sx, 13.5f * sy, 12f * sx, 13.5f * sy)
-                    cubicTo(16f * sx, 13.5f * sy, 19.5f * sx, 15.5f * sy, 20f * sx, 20f * sy)
+                if (selected) {
+                    drawCircle(iconColor, 4f * sx, p(12f, 7.5f))
+                    val shoulders = Path().apply {
+                        moveTo(4f * sx, 20f * sy)
+                        cubicTo(4.5f * sx, 15.5f * sy, 8f * sx, 13.5f * sy, 12f * sx, 13.5f * sy)
+                        cubicTo(16f * sx, 13.5f * sy, 19.5f * sx, 15.5f * sy, 20f * sx, 20f * sy)
+                        close()
+                    }
+                    drawPath(shoulders, iconColor)
+                } else {
+                    drawCircle(iconColor, 4f * sx, p(12f, 7.5f), style = stroke)
+                    val shoulders = Path().apply {
+                        moveTo(4f * sx, 20f * sy)
+                        cubicTo(4.5f * sx, 15.5f * sy, 8f * sx, 13.5f * sy, 12f * sx, 13.5f * sy)
+                        cubicTo(16f * sx, 13.5f * sy, 19.5f * sx, 15.5f * sy, 20f * sx, 20f * sy)
+                    }
+                    drawPath(shoulders, iconColor, style = stroke)
                 }
-                drawPath(shoulders, iconColor, style = stroke)
             }
         }
     }
