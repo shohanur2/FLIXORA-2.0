@@ -1064,7 +1064,7 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
 }
 
 private fun playerQualityLabel(stream: PlayerStream):String {
-    val source = stream.label + " " + Uri.parse(stream.url).lastPathSegment.orEmpty()
+    val source = stream.quality + " " + stream.label + " " + Uri.parse(stream.url).lastPathSegment.orEmpty()
     val resolution = Regex("(?i)\\b(2160|1440|1080|720|576|480|360)\\s*p?\\b").find(source)?.groupValues?.getOrNull(1)
     if (resolution != null) return resolution + "p"
     if (Regex("(?i)\\b4k\\b").containsMatchIn(source)) return "2160p"
