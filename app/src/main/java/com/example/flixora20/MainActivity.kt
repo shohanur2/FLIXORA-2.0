@@ -151,9 +151,9 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         sections.filter { it.isBanner }.forEach { addAll(it.items) }
         featuredSections.forEach { addAll(it.items) }
         contentSections.forEach { addAll(it.items) }
-    }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() }
+    }.distinctBy { it.id }.filter { it.cover.isNotBlank() || it.backdrop.isNotBlank() }
 
-    // Hero carousel uses landscape backdrops only; portrait covers stay in poster rows.
+    // Hero carousel follows the reference's full-height portrait artwork.
     val heroRequests = heroItems.take(3).map { item ->
         item.cover.ifBlank { item.backdrop } to (720 to 960)
     }
