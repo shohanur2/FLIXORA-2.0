@@ -799,56 +799,6 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
 
 @Composable
 private fun EmptyContentRow() {
-    val listState = rememberLazyListState()
-    LazyRow(
-        state = listState,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            horizontal = 16.dp,
-            vertical = 10.dp
-        ),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        itemsIndexed(listOf(0, 1, 2, 3)) { index, _ ->
-            Box(
-                modifier = Modifier
-                    .width(104.dp)
-                    .aspectRatio(2f / 3f)
-                    .graphicsLayer {
-                        val item = listState.layoutInfo.visibleItemsInfo
-                            .firstOrNull { it.index == index }
-                        if (item != null) {
-                            val itemCenter = item.offset + item.size / 2f
-                            val viewportCenter =
-                                (listState.layoutInfo.viewportStartOffset +
-                                    listState.layoutInfo.viewportEndOffset) / 2f
-                            val halfViewport = (
-                                listState.layoutInfo.viewportEndOffset -
-                                    listState.layoutInfo.viewportStartOffset
-                                ).coerceAtLeast(1) / 2f
-                            val distance = ((itemCenter - viewportCenter) / halfViewport)
-                                .coerceIn(-1f, 1f)
-                            rotationY = -distance * 10f
-                            val scale = 1f - abs(distance) * 0.055f
-                            scaleX = scale
-                            scaleY = scale
-                            cameraDistance = 10f * density
-                        }
-                    }
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Panel)
-                    .border(
-                        BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
-                        RoundedCornerShape(12.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("▧", color = Color(0xFF555555), fontSize = 25.sp)
-                    Spacer(Modifier.height(5.dp))
-                    Spacer(Modifier.height(1.dp))
-                }
-            }
-        }
-    }
+    // Do not render fake dark poster cards while real Home content is unavailable.
+    Spacer(Modifier.height(8.dp))
 }
