@@ -81,6 +81,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -161,6 +164,7 @@ private fun HomeScreen() {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     val navigation = listOf("Home", "Browse", "Schedule", "Me")
     var selectedCategory by remember { mutableIntStateOf(-1) }
+    var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
     val navigationHistory = remember { mutableListOf<Int>() }
     var searchText by remember { mutableStateOf("") }
@@ -177,7 +181,7 @@ private fun HomeScreen() {
 
     BackHandler(
         enabled = showPlayer || selectedItem != null || searchText.isNotBlank() ||
-            selectedCategory >= 0 || navigationHistory.isNotEmpty() || selectedNavigation != 0
+            selectedCategory >= 0 || selectedBrowseCategory != null || navigationHistory.isNotEmpty() || selectedNavigation != 0
     ) {
         when {
             showPlayer -> showPlayer = false
@@ -189,6 +193,7 @@ private fun HomeScreen() {
                 searchLoading = false
                 keyboard?.hide()
             }
+            selectedBrowseCategory != null -> selectedBrowseCategory = null
             selectedCategory >= 0 -> selectedCategory = -1
             navigationHistory.isNotEmpty() -> {
                 selectedNavigation = navigationHistory.removeAt(navigationHistory.lastIndex)
@@ -232,6 +237,16 @@ private fun HomeScreen() {
                 onPlay = { showPlayer = true }
             )
         }
+        return
+    }
+
+    if (selectedBrowseCategory != null) {
+        BrowseSectorScreen(
+            sections = homeSections,
+            initialCategory = selectedBrowseCategory!!,
+            onBack = { selectedBrowseCategory = null },
+            onItemClick = { selectedBrowseCategory = null; selectedItem = it; showPlayer = false }
+        )
         return
     }
 
@@ -344,32 +359,6 @@ private fun HomeScreen() {
                                 fontSize = 14.sp
                             ),
                             modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                categories.forEachIndexed { index, category ->
-                    val active = selectedCategory == index
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (active) Accent else Panel)
-                            .clickable { selectedCategory = index }
-                            .padding(horizontal = 15.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            category,
-                            color = if (active) Background else MainText,
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
@@ -538,6 +527,11 @@ private fun HomeScreen() {
                     Spacer(Modifier.height(18.dp))
                     SectionHeading(section.title)
                     ContentRow(section.items) { selectedItem = it; showPlayer = false }
+                    if (section.title.contains("trending", ignoreCase = true)) {
+                        BrowseCategoryStrip(sections = homeSections) {
+                            selectedBrowseCategory = it
+                        }
+                    }
                 }
             }
         }
@@ -675,7 +669,6 @@ private fun CategoryScreen(
                 Text(category, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text("Browse all $category", color = MutedText, fontSize = 12.sp)
             }
-            Text(categoryItems.size.toString(), color = MutedText, fontSize = 12.sp)
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
@@ -722,6 +715,323 @@ private fun CategoryScreen(
         }
     }
 }
+
+
+private fun browseKind(item: FlixoraMediaItem): String {
+    val section = item.sourceSection.lowercase()
+    val genre = item.genre.lowercase()
+    val anime = section.contains("anime") || genre.contains("anime") || genre.contains("animation")
+    val drama = section.contains("drama") || genre.contains("drama")
+    return when {
+        anime -> "Anime"
+        drama -> "Drama"
+        item.subjectType == 1 || (item.subjectType == 0 && !item.isSeries) -> "Movies"
+        item.subjectType == 2 || (item.subjectType == 0 && item.isSeries) -> "Web Series"
+        item.subjectType == 6 -> "TV Shows"
+        else -> "Other"
+    }
+}
+
+@Composable
+private fun BrowseCategoryStrip(
+    sections: List<FlixoraHomeSection>,
+    onSelect: (String) -> Unit
+) {
+    val items = remember(sections) {
+        sections.filter { !it.isBanner }.flatMap { section ->
+            section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
+        }.distinctBy { it.id }
+    }
+    val choices = listOf(
+        "All" to "All",
+        "All Movies" to "Movies",
+        "All Drama" to "Drama",
+        "All Anime" to "Anime",
+        "All Web Series" to "Web Series"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        choices.forEach { (label, type) ->
+            val poster = when (type) {
+                "All" -> items.firstOrNull()
+                else -> items.firstOrNull { browseKind(it) == type }
+            } ?: items.firstOrNull()
+            Box(
+                modifier = Modifier.width(112.dp).height(58.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Panel)
+                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), RoundedCornerShape(13.dp))
+                    .clickable { onSelect(type) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (poster != null && poster.cover.isNotBlank()) {
+                    AsyncImage(
+                        model = poster.cover,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().blur(16.dp).graphicsLayer { alpha = 0.82f }
+                    )
+                }
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.52f)))
+                Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseFilterDropdown(
+    label: String,
+    selected: String,
+    options: List<String>,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember(label) { mutableStateOf(false) }
+    Box {
+        Box(
+            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Panel)
+                .clickable { expanded = true }.padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Text(if (selected == "All") label else "$label: $selected",
+                color = MainText, fontSize = 11.sp, maxLines = 1)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            (listOf("All") + options.filter { it.isNotBlank() && it != "All" }.distinct().sorted()).forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = { onSelect(option); expanded = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseSectorScreen(
+    sections: List<FlixoraHomeSection>,
+    initialCategory: String,
+    onBack: () -> Unit,
+    onItemClick: (FlixoraMediaItem) -> Unit
+) {
+    var activeType by remember(initialCategory) { mutableStateOf(initialCategory) }
+    var query by remember { mutableStateOf("") }
+    var remoteResults by remember { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
+    var genre by remember { mutableStateOf("All") }
+    var country by remember { mutableStateOf("All") }
+    var year by remember { mutableStateOf("All") }
+    var language by remember { mutableStateOf("All") }
+    var sortBy by remember { mutableStateOf("Popular") }
+    var minimumRating by remember { mutableStateOf("All") }
+    var moreMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val gridState = rememberLazyGridState()
+
+    val homeItems = remember(sections) {
+        sections.filter { !it.isBanner }.flatMap { section ->
+            section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
+        }.distinctBy { it.id }
+    }
+
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            remoteResults = emptyList()
+        } else {
+            delay(450)
+            runCatching { SparkBoxCoreRepository.searchItems(query.trim(), 1, 60) }
+                .onSuccess { remoteResults = it }
+                .onFailure { remoteResults = emptyList() }
+        }
+    }
+
+    val allItems = remember(homeItems, remoteResults) {
+        (homeItems + remoteResults).distinctBy { it.id }
+    }
+    val genres = remember(allItems) {
+        allItems.flatMap { it.genre.split(",", "/", "|", ";") }.map { it.trim() }
+            .filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val countries = remember(allItems) {
+        allItems.map { it.country.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val years = remember(allItems) {
+        allItems.map { it.year.trim() }.filter { it.isNotBlank() }.distinct().sortedDescending()
+    }
+    val languages = remember(allItems) {
+        allItems.flatMap { it.language.split(",", "/", "|", ";") }.map { it.trim() }
+            .filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val filtered = remember(allItems, activeType, query, genre, country, year, language, minimumRating, sortBy) {
+        val matches = allItems.filter { item ->
+            val kind = browseKind(item)
+            val genreParts = item.genre.split(",", "/", "|", ";").map { it.trim() }
+            val languageParts = item.language.split(",", "/", "|", ";").map { it.trim() }
+            (activeType == "All" || kind == activeType) &&
+                (query.isBlank() || item.title.contains(query, ignoreCase = true)) &&
+                (genre == "All" || genreParts.any { it.equals(genre, ignoreCase = true) }) &&
+                (country == "All" || item.country.equals(country, ignoreCase = true)) &&
+                (year == "All" || item.year == year) &&
+                (language == "All" || languageParts.any { it.equals(language, ignoreCase = true) }) &&
+                (minimumRating == "All" || (item.rating.toDoubleOrNull() ?: 0.0) >= (minimumRating.toDoubleOrNull() ?: 0.0))
+        }
+        when (sortBy) {
+            "Rating" -> matches.sortedByDescending { it.rating.toDoubleOrNull() ?: 0.0 }
+            "Newest" -> matches.sortedByDescending { it.year.toIntOrNull() ?: 0 }
+            "Oldest" -> matches.sortedBy { it.year.toIntOrNull() ?: Int.MAX_VALUE }
+            "A-Z" -> matches.sortedBy { it.title.lowercase() }
+            else -> matches
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Panel).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) { Text("‹", color = MainText, fontSize = 30.sp) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Browse", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Discover movies, anime and series", color = MutedText, fontSize = 11.sp)
+            }
+            Box {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Panel)
+                    .clickable { moreMenu = true }, contentAlignment = Alignment.Center) {
+                    Text("⋮", color = MainText, fontSize = 24.sp)
+                }
+                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    Text("LANGUAGE", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    if (languages.isEmpty()) {
+                        DropdownMenuItem(text = { Text("Language data unavailable") }, enabled = false, onClick = {})
+                    } else {
+                        (listOf("All") + languages).forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = {
+                                language = option; moreMenu = false
+                            })
+                        }
+                    }
+                    Text("SORT BY", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    listOf("Popular", "Rating", "Newest", "Oldest", "A-Z").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            sortBy = option; moreMenu = false
+                        })
+                    }
+                    Text("MINIMUM RATING", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    listOf("All", "5", "6", "7", "8", "9").forEach { option ->
+                        DropdownMenuItem(text = { Text(option) }, onClick = {
+                            minimumRating = option; moreMenu = false
+                        })
+                    }
+                }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(44.dp)
+                .clip(RoundedCornerShape(22.dp)).background(Panel).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("⌕", color = MutedText, fontSize = 20.sp)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isBlank()) Text("Search movies, anime, series...", color = MutedText, fontSize = 13.sp)
+                BasicTextField(
+                    value = query, onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 13.sp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotBlank()) {
+                Text("×", color = MainText, modifier = Modifier.clickable { query = "" }, fontSize = 18.sp)
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("All", "Movies", "Drama", "Anime", "Web Series").forEach { type ->
+                val selected = activeType == type
+                Box(Modifier.clip(RoundedCornerShape(18.dp))
+                    .background(if (selected) Accent else Panel)
+                    .clickable { activeType = type }
+                    .padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Text(type, color = if (selected) Background else MainText, fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            BrowseFilterDropdown("Genre", genre, genres) { genre = it }
+            BrowseFilterDropdown("Country", country, countries) { country = it }
+            BrowseFilterDropdown("Year", year, years) { year = it }
+        }
+
+        Text(
+            "\${filtered.size} results",
+            color = MutedText,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            gridItems(filtered, key = { it.id }) { item ->
+                Column(Modifier.fillMaxWidth().clickable { onItemClick(item) }) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(12.dp)).background(Panel),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (item.cover.isNotBlank()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context).data(item.cover).size(360, 540)
+                                    .crossfade(false).diskCachePolicy(CachePolicy.ENABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED).build(),
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else Text("▧", color = MutedText, fontSize = 24.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(item.title, color = MainText, fontSize = 11.sp, maxLines = 2,
+                        fontWeight = FontWeight.Medium)
+                }
+            }
+            if (filtered.isEmpty()) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text("No matching content found in the available MovieBox feed",
+                        color = MutedText, fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun NavigationGlyph(label: String, selected: Boolean) {
