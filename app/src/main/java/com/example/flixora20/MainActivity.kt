@@ -1124,8 +1124,8 @@ private fun OriginalBottomNavItem(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val bubbleScale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else if (selected) 1.045f else 1f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+        targetValue = if (pressed) 0.76f else if (selected) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = 0.28f, stiffness = 320f),
         label = "navigationBubbleScale"
     )
     Column(
@@ -1137,7 +1137,10 @@ private fun OriginalBottomNavItem(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = androidx.compose.material.ripple.rememberRipple(
+                    bounded = true,
+                    color = NavigationGold
+                ),
                 onClick = onClick
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1308,14 +1311,15 @@ private fun NavigationSectorScreen(
     pulse: Float,
     onNavigate: (Int) -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Background)
-            .statusBarsPadding()
     ) {
         Box(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1329,7 +1333,8 @@ private fun NavigationSectorScreen(
         BottomNavigationBar(
             selectedNavigation = selectedNavigation,
             pulse = pulse,
-            onNavigate = onNavigate
+            onNavigate = onNavigate,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
 }
