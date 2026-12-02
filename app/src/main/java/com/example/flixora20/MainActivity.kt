@@ -3,6 +3,7 @@ package com.example.flixora20
 import com.example.flixora20.data.FlixoraHomeSection
 import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
+import com.example.flixora20.data.ComingSoonRequestRepository
 import android.os.Bundle
 import android.content.Context
 import androidx.activity.ComponentActivity
@@ -190,6 +191,7 @@ private fun HomeScreen() {
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
+    var selectedComingSoon by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<FlixoraMediaItem>?>(null) }
     var searchLoading by remember { mutableStateOf(false) }
@@ -204,7 +206,7 @@ private fun HomeScreen() {
     ) {
         when {
             showPlayer -> showPlayer = false
-            selectedItem != null -> selectedItem = null
+            selectedItem != null -> { selectedItem = null; selectedComingSoon = false }
             searchText.isNotBlank() -> {
                 searchText = ""
                 searchResults = null
@@ -247,12 +249,28 @@ private fun HomeScreen() {
 
     if (selectedItem != null) {
         val currentItem = selectedItem!!
-        if (showPlayer) {
+        if (selectedComingSoon) {
+            val recommendations = remember(homeSections, currentItem.id) {
+                homeSections.filter { !it.isBanner }.flatMap { it.items }
+                    .distinctBy { it.id }
+                    .filter { it.id != currentItem.id && !isComingSoonItem(it) }
+            }
+            ComingSoonScreen(
+                item = currentItem,
+                recommendations = recommendations,
+                onBack = { selectedItem = null; selectedComingSoon = false },
+                onItemClick = { next ->
+                    selectedItem = next
+                    selectedComingSoon = isComingSoonItem(next)
+                    showPlayer = false
+                }
+            )
+        } else if (showPlayer) {
             MovieBoxPlayerScreen(item = currentItem, onBack = { showPlayer = false })
         } else {
             MovieBoxDetailsScreen(
                 item = currentItem,
-                onBack = { selectedItem = null },
+                onBack = { selectedItem = null; selectedComingSoon = false },
                 onPlay = { showPlayer = true }
             )
         }
@@ -264,7 +282,7 @@ private fun HomeScreen() {
             sections = homeSections,
             initialCategory = selectedBrowseCategory!!,
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
-            onItemClick = { selectedBrowseCategory = null; selectedItem = it; showPlayer = false }
+            onItemClick = { selectedBrowseCategory = null; selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
         )
         return
     }
@@ -274,7 +292,7 @@ private fun HomeScreen() {
             category = categories[selectedCategory],
             sections = homeSections,
             onBack = { selectedCategory = -1 },
-            onItemClick = { selectedItem = it; showPlayer = false }
+            onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
         )
         return
     }
@@ -392,7 +410,10 @@ private fun HomeScreen() {
                     searchLoading -> Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                     searchError != null -> Text(searchError.orEmpty(), color = Color(0xFFFFC857), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                     searchResults != null && searchResults!!.isEmpty() -> Text("No results found", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-                    searchResults != null -> ContentRow(searchResults!!) { selectedItem = it; showPlayer = false }
+                    searchResults != null -> ContentRow(searchResults!!, onComingSoonBell = { item ->
+                        scope.launch { runCatching { ComingSoonRequestRepository.submit(appContext, item.id) } }
+                        selectedItem = item; selectedComingSoon = true; showPlayer = false
+                    }) { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
                     else -> Text("Press search to find movies and series", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
             }
@@ -437,7 +458,7 @@ private fun HomeScreen() {
                             )
                         }
                         .clickable(enabled = heroItem != null) {
-                            heroItem?.let { selectedItem = it; showPlayer = false }
+                            heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -510,7 +531,7 @@ private fun HomeScreen() {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HeroAction("▶  Watch", enabled = heroItem != null) { heroItem?.let { selectedItem = it; showPlayer = true } }
+                    HeroAction("▶  Watch", enabled = heroItem != null) { heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = !selectedComingSoon } }
                     HeroAction("＋  Save", enabled = false)
                     HeroAction("ⓘ  Info", enabled = heroItem != null) { heroItem?.let { selectedItem = it; showPlayer = false } }
                 }
@@ -548,7 +569,10 @@ private fun HomeScreen() {
                 visibleSections.forEach { section ->
                     Spacer(Modifier.height(18.dp))
                     SectionHeading(section.title)
-                    ContentRow(section.items) { selectedItem = it; showPlayer = false }
+                    ContentRow(section.items, onComingSoonBell = { item ->
+                        scope.launch { runCatching { ComingSoonRequestRepository.submit(appContext, item.id) } }
+                        selectedItem = item; selectedComingSoon = true; showPlayer = false
+                    }) { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
                     if (section.title.equals("Trending Now", ignoreCase = true)) {
                         BrowseCategoryStrip(sections = homeSections) {
                             selectedNavigation = 1
@@ -1161,7 +1185,11 @@ private fun SectionHeading(title: String) {
 }
 
 @Composable
-private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMediaItem) -> Unit) {
+private fun ContentRow(
+    items: List<FlixoraMediaItem>,
+    onComingSoonBell: ((FlixoraMediaItem) -> Unit)? = null,
+    onItemClick: (FlixoraMediaItem) -> Unit
+) {
     val listState = rememberLazyListState()
     LazyRow(
         state = listState,
@@ -1203,11 +1231,11 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                         .background(Panel)
                         .border(
                             BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
-                            RoundedCornerShape(12.dp)
+                            RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1227,11 +1255,11 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
                     } else {
                         Text("▧", color = Color(0xFF555555), fontSize = 25.sp)
                     }
-                    if (item.sourceSection.contains("coming soon", ignoreCase = true) ||
-                        item.sourceSection.contains("upcoming", ignoreCase = true)) {
+                    if (isComingSoonItem(item)) {
                         Column(modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
                             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xCC171717))
+                                .clickable { onComingSoonBell?.invoke(item) }
                                 .padding(horizontal = 5.dp, vertical = 3.dp)) { Text("🔔", fontSize = 11.sp) }
                             if (item.releaseDate.isNotBlank()) {
                                 Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xCC171717))
@@ -1242,10 +1270,9 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(bottomStart = 5.dp, bottomEnd = 5.dp))
+                        .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
                         .background(Color(0xFF292929))
                         .padding(horizontal = 5.dp, vertical = 4.dp),
                     contentAlignment = Alignment.CenterStart
@@ -1256,6 +1283,152 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
                 }
             }
         }
+    }
+
+}
+
+private fun isComingSoonItem(item: FlixoraMediaItem): Boolean =
+    item.sourceSection.contains("coming soon", ignoreCase = true) ||
+        item.sourceSection.contains("upcoming", ignoreCase = true)
+
+@Composable
+private fun ComingSoonScreen(
+    item: FlixoraMediaItem,
+    recommendations: List<FlixoraMediaItem>,
+    onBack: () -> Unit,
+    onItemClick: (FlixoraMediaItem) -> Unit
+) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var requestCount by remember(item.id) { mutableIntStateOf(0) }
+    var requested by remember(item.id) { mutableStateOf(false) }
+    var loading by remember(item.id) { mutableStateOf(true) }
+    var sending by remember(item.id) { mutableStateOf(false) }
+    var requestError by remember(item.id) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(item.id) {
+        loading = true
+        runCatching { ComingSoonRequestRepository.getStatus(context, item.id) }
+            .onSuccess {
+                requestCount = it.requestCount.toInt()
+                requested = it.requested
+            }
+            .onFailure { requestError = it.message ?: "Could not load request status" }
+        loading = false
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Background)
+            .statusBarsPadding().verticalScroll(rememberScrollState())
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("‹  Back", color = MainText,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 10.dp))
+            Spacer(Modifier.weight(1f))
+            Text("FLIXORA", color = Accent, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Panel)
+        ) {
+            AsyncImage(
+                model = item.backdrop.ifBlank { item.cover },
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = item.cover,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.width(88.dp).aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.title, color = MainText, fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    listOf(
+                        item.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                        when (item.subjectType) {
+                            1 -> "Movie"
+                            2 -> "Web Series"
+                            3 -> "Drama"
+                            4 -> "Anime"
+                            6 -> "TV Show"
+                            else -> if (item.isSeries) "Series" else "Movie"
+                        }
+                    ).filterNotNull().joinToString("  •  "),
+                    color = MutedText, fontSize = 12.sp
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .border(BorderStroke(1.dp, Color(0xFFD6AD55)), RoundedCornerShape(14.dp))
+                .padding(16.dp)
+        ) {
+            Text("Coming soon", color = Color(0xFFD6AD55),
+                fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+            Spacer(Modifier.height(10.dp))
+            Text("Tap Give Me it to tell us how much you want it.",
+                color = MainText, fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("We will find it for you asap:)",
+                color = MutedText, fontSize = 13.sp)
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (requested) Color(0xFF38332A) else Color(0xFFD6AD55))
+                    .clickable(enabled = !sending) {
+                        scope.launch {
+                            sending = true
+                            requestError = null
+                            runCatching { ComingSoonRequestRepository.submit(context, item.id) }
+                                .onSuccess {
+                                    requestCount = it.requestCount.toInt()
+                                    requested = it.requested
+                                }
+                                .onFailure { requestError = it.message ?: "Request could not be sent" }
+                            sending = false
+                        }
+                    }.padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    when {
+                        sending -> "Sending…"
+                        requested -> "Requested ✓"
+                        else -> "Give Me It"
+                    },
+                    color = if (requested) Color(0xFFD6AD55) else Color(0xFF080808),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (loading) "Loading requests…" else "$requestCount people requested this",
+                color = MutedText, fontSize = 11.sp
+            )
+            requestError?.let {
+                Text(it, color = Color(0xFFFF8A80), fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        SectionHeading("For You")
+        ContentRow(recommendations, onItemClick = onItemClick)
+        Spacer(Modifier.height(24.dp))
     }
 }
 
