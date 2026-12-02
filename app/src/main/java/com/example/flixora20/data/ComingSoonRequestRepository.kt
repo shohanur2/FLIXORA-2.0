@@ -48,7 +48,6 @@ object ComingSoonRequestRepository {
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
-            connection.setRequestProperty("Authorization", "Bearer $SUPABASE_PUBLISHABLE_KEY")
             val body = JSONObject()
                 .put("p_media_id", mediaId)
                 .put("p_device_id", installationId(context))
