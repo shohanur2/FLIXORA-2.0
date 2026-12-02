@@ -24,6 +24,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +64,9 @@ import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -214,6 +220,15 @@ private fun HomeScreen() {
             }
     }
 
+    if (selectedCategory >= 0) {
+        CategoryScreen(
+            category = categories[selectedCategory],
+            onBack = { selectedCategory = -1 },
+            onItemClick = { selectedItem = it; showPlayer = false }
+        )
+        return
+    }
+
     if (selectedItem != null) {
         val currentItem = selectedItem!!
         if (showPlayer) {
@@ -345,7 +360,7 @@ private fun HomeScreen() {
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(if (active) Accent else Panel)
-                            .clickable { selectedCategory = if (selectedCategory == index) -1 else index }
+                            .clickable { selectedCategory = index }
                             .padding(horizontal = 15.dp, vertical = 10.dp)
                     ) {
                         Text(
@@ -596,6 +611,144 @@ private fun HomeScreen() {
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier.graphicsLayer { alpha = labelAlpha }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryScreen(
+    category: String,
+    onBack: () -> Unit,
+    onItemClick: (FlixoraMediaItem) -> Unit
+) {
+    val context = LocalContext.current.applicationContext
+    val gridState = rememberLazyGridState()
+    var categoryItems by remember(category) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
+    var page by remember(category) { mutableIntStateOf(1) }
+    var hasMore by remember(category) { mutableStateOf(true) }
+    var loading by remember(category) { mutableStateOf(false) }
+    var loadError by remember(category) { mutableStateOf<String?>(null) }
+
+    fun matches(item: FlixoraMediaItem): Boolean {
+        val genre = item.genre.lowercase()
+        return when (category) {
+            "Movies" -> item.subjectType == 1 || (!item.isSeries && item.subjectType != 6)
+            "Anime" -> genre.contains("anime") || genre.contains("animation")
+            "Web Series" -> item.subjectType == 2 && !genre.contains("anime") && !genre.contains("drama")
+            "Drama" -> genre.contains("drama")
+            "TV Shows" -> item.subjectType == 6
+            else -> false
+        }
+    }
+
+    suspend fun loadPage(nextPage: Int, replace: Boolean) {
+        if (loading || (!hasMore && !replace)) return
+        loading = true
+        loadError = null
+        runCatching { SparkBoxCoreRepository.categoryPage(nextPage, 30) }
+            .onSuccess { (results, more) ->
+                val matching = results.filter(::matches)
+                categoryItems = if (replace) matching.distinctBy { it.id }
+                    else (categoryItems + matching).distinctBy { it.id }
+                page = nextPage
+                hasMore = more && results.isNotEmpty()
+            }
+            .onFailure { loadError = it.message ?: "Could not load $category" }
+        loading = false
+    }
+
+    LaunchedEffect(category) {
+        categoryItems = emptyList()
+        page = 1
+        hasMore = true
+        loadPage(1, true)
+    }
+
+    LaunchedEffect(gridState, categoryItems.size, hasMore, loading) {
+        if (!loading && hasMore && categoryItems.isNotEmpty()) {
+            snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                .distinctUntilChanged()
+                .collect { lastVisible ->
+                    if (lastVisible >= categoryItems.size - 7 && !loading && hasMore) {
+                        loadPage(page + 1, false)
+                    }
+                }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(Background).statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(Panel)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center
+            ) { Text("‹", color = MainText, fontSize = 30.sp) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Browse all $category", color = MutedText, fontSize = 12.sp)
+            }
+            Text(categoryItems.size.toString(), color = MutedText, fontSize = 12.sp)
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            gridItems(categoryItems, key = { it.id }) { item ->
+                Column(Modifier.fillMaxWidth().clickable { onItemClick(item) }) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                            .clip(RoundedCornerShape(12.dp)).background(Panel),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (item.cover.isNotBlank()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context).data(item.cover)
+                                    .size(360, 540).crossfade(false)
+                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED).build(),
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else Text("▧", color = MutedText, fontSize = 24.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(item.title, color = MainText, fontSize = 11.sp, maxLines = 2,
+                        fontWeight = FontWeight.Medium)
+                }
+            }
+            if (loading) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text("Loading more…", color = MutedText, fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            if (loadError != null && categoryItems.isEmpty()) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text(loadError.orEmpty(), color = Color(0xFFFFC857), fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth().padding(18.dp))
+                }
+            }
+            if (!loading && categoryItems.isEmpty() && loadError == null) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text("No $category content found", color = MutedText, fontSize = 13.sp,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
