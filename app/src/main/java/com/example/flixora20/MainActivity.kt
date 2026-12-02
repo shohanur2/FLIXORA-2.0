@@ -254,8 +254,9 @@ private fun HomeScreen() {
         val currentItem = selectedItem!!
         if (selectedComingSoon) {
             val recommendations = remember(homeSections, currentItem.id) {
-                homeSections.filter { !it.isBanner }.flatMap { it.items }
-                    .distinctBy { it.id }
+                homeSections.filter { !it.isBanner }.flatMap { section ->
+                    section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
+                }.distinctBy { it.id }
                     .filter { it.id != currentItem.id && !isComingSoonItem(it) }
             }
             ComingSoonScreen(
