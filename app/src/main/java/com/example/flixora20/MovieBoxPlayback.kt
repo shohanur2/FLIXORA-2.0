@@ -494,7 +494,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             showSubtitlePanel = false
                         })
                         if (isLandscape) {
-                            PlayerControlPill("fit", selectedStream?.let { playerLanguageName(it.label) } ?: "HD") {
+                            PlayerControlPill("fit", selectedStream?.let { playerQualityLabel(it) } ?: "HD") {
                                 showQualityPanel = !showQualityPanel
                                 showLanguagePanel = false
                                 showSubtitlePanel = false
@@ -683,7 +683,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                 Text("VIDEO QUALITY", color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 12.dp))
                                 streams.forEach { stream ->
                                     Row(Modifier.fillMaxWidth().clickable { selectedStream = stream; showSettingsPanel = false }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(playerLanguageName(stream.label), color = Color.White, fontSize = 12.sp)
+                                        Text(playerQualityLabel(stream), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
                                     }
@@ -692,14 +692,14 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             showLanguagePanel -> {
                                 Text("AUDIO LANGUAGE", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                                 if (streams.isEmpty()) {
-                                    Text("Original audio", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                    Text(playerLanguageName("", item.language), color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                                 } else streams.forEach { stream ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable { selectedStream = stream; showLanguagePanel = false }
                                             .padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(playerLanguageName(stream.label), color = Color.White, fontSize = 12.sp)
+                                        Text(playerLanguageName(stream.label, item.language), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
                                     }
@@ -715,7 +715,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                         }.padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(stream.label.ifBlank { stream.kind.uppercase() }, color = Color.White, fontSize = 12.sp)
+                                        Text(playerQualityLabel(stream), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
                                     }
@@ -1024,18 +1024,28 @@ private fun PlayerAction(glyph:String,label:String,accent:Color,onClick:()->Unit
         Text(label,color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Medium,maxLines=1)
     }
 }
-private fun playerLanguageName(raw:String):String {
-    val value=raw.trim().lowercase()
-    val entries=listOf(
-        listOf("hindi","hin","hi") to "Hindi",listOf("bangla","bengali","ben","bn") to "Bangla",
-        listOf("english","eng","en") to "English",listOf("urdu","urd","ur") to "Urdu",
-        listOf("korean","kor","ko") to "Korean",listOf("japanese","jpn","ja") to "Japanese",
-        listOf("chinese","chi","zho","zh") to "Chinese",listOf("tamil","tam","ta") to "Tamil",
-        listOf("telugu","tel","te") to "Telugu",listOf("arabic","ara","ar") to "Arabic",
-        listOf("spanish","spa","es") to "Spanish",listOf("french","fra","fr") to "French"
-    )
-    return entries.firstOrNull { e -> e.first.any { value==it || value.startsWith("$it ") || value.contains(" $it ") } }?.second
-        ?: raw.trim().takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() } ?: "Original audio"
+private fun playerLanguageName(raw:String, fallback:String = ""):String {
+    fun match(source:String):String? {
+        val value = source.trim().lowercase()
+        val entries = listOf(
+            listOf("hindi","hin","hi") to "Hindi", listOf("bangla","bengali","ben","bn") to "Bangla",
+            listOf("english","eng","en") to "English", listOf("urdu","urd","ur") to "Urdu",
+            listOf("korean","kor","ko") to "Korean", listOf("japanese","jpn","ja") to "Japanese",
+            listOf("chinese","chi","zho","zh") to "Chinese", listOf("tamil","tam","ta") to "Tamil",
+            listOf("telugu","tel","te") to "Telugu", listOf("arabic","ara","ar") to "Arabic",
+            listOf("spanish","spa","es") to "Spanish", listOf("french","fra","fr") to "French"
+        )
+        return entries.firstOrNull { e -> e.first.any { value == it || value.startsWith("$it ") || value.contains(" $it ") || value.contains("($it)") } }?.second
+    }
+    return match(raw) ?: match(fallback) ?: raw.trim().takeIf { it.isNotBlank() && !it.contains("original", true) }?.replaceFirstChar { it.uppercase() } ?: "Audio"
+}
+
+private fun playerQualityLabel(stream: PlayerStream):String {
+    val source = stream.label + " " + Uri.parse(stream.url).lastPathSegment.orEmpty()
+    val resolution = Regex("(?i)\\b(2160|1440|1080|720|576|480|360)\\s*p?\\b").find(source)?.groupValues?.getOrNull(1)
+    if (resolution != null) return resolution + "p"
+    if (Regex("(?i)\\b4k\\b").containsMatchIn(source)) return "2160p"
+    return "Auto"
 }
 private fun subtitleLanguageCode(label:String):String=when(playerLanguageName(label)) {
     "Hindi"->"hi";"Bangla"->"bn";"English"->"en";"Urdu"->"ur";"Korean"->"ko";"Japanese"->"ja";"Chinese"->"zh";"Tamil"->"ta";"Telugu"->"te";"Arabic"->"ar";"Spanish"->"es";"French"->"fr";else->label.take(3).lowercase()
