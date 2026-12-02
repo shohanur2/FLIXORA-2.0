@@ -101,11 +101,11 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         sections.filter { it.isBanner }.forEach { addAll(it.items) }
         featuredSections.forEach { addAll(it.items) }
         contentSections.forEach { addAll(it.items) }
-    }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() || it.cover.isNotBlank() }
+    }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() }
 
+    // Hero carousel uses landscape backdrops only; portrait covers stay in poster rows.
     val heroRequests = heroItems.take(3).map { item ->
-        if (item.backdrop.isNotBlank()) item.backdrop to (960 to 540)
-        else item.cover to (360 to 540)
+        item.backdrop to (960 to 540)
     }
     val posterRequests = contentSections.asSequence()
         .flatMap { it.items.asSequence() }
@@ -238,7 +238,7 @@ private fun HomeScreen() {
             homeSections.filter { it.isBanner }.forEach { addAll(it.items) }
             featuredSections.forEach { addAll(it.items) }
             contentSections.forEach { addAll(it.items) }
-        }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() || it.cover.isNotBlank() }
+        }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() }
     }
     var heroIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(heroItems.size) {
@@ -415,32 +415,20 @@ private fun HomeScreen() {
                     contentAlignment = Alignment.Center
                 ) {
                     if (heroItem != null) {
-                        val heroArtwork = heroItem.backdrop.ifBlank { heroItem.cover }
-                        if (heroArtwork.isNotBlank()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(appContext)
-                                    .data(heroArtwork)
-                                    .size(if (heroItem.backdrop.isNotBlank()) 960 else 360, 540)
-                                    .crossfade(false)
-                                    .diskCachePolicy(CachePolicy.ENABLED)
-                                    .memoryCachePolicy(CachePolicy.ENABLED)
-                                    .build(),
-                                contentDescription = heroItem.title,
-                                contentScale = if (heroItem.backdrop.isNotBlank()) {
-                                    ContentScale.Crop
-                                } else {
-                                    ContentScale.Fit
-                                },
-                                alignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
-                                Spacer(Modifier.height(6.dp))
-                                Text("Artwork unavailable", color = MutedText, fontSize = 12.sp)
-                            }
-                        }
+                        AsyncImage(
+                            model = ImageRequest.Builder(appContext)
+                                .data(heroItem.backdrop)
+                                .size(960, 540)
+                                .crossfade(false)
+                                .diskCachePolicy(CachePolicy.ENABLED)
+                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                .build(),
+                            contentDescription = heroItem.title,
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        )
+
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
