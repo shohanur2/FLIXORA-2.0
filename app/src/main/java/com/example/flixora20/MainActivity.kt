@@ -72,6 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,11 +91,23 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import java.util.Calendar
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+
+private val RobotoFont = FontFamily.SansSerif
+private val OpenSansFont = FontFamily(
+    Font(R.font.open_sans_variable, FontWeight.W300),
+    Font(R.font.open_sans_variable, FontWeight.W400),
+    Font(R.font.open_sans_variable, FontWeight.W500),
+    Font(R.font.open_sans_variable, FontWeight.W600),
+    Font(R.font.open_sans_variable, FontWeight.W700),
+    Font(R.font.open_sans_variable, FontWeight.W800)
+)
 
 private val Background = Color(0xFF080808)
 private val Panel = Color(0xFF191919)
@@ -153,7 +166,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Background) {
-                    HomeScreen()
+                    CompositionLocalProvider(
+                        androidx.compose.material3.LocalTextStyle provides
+                            androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RobotoFont)
+                    ) {
+                        HomeScreen()
+                    }
                 }
             }
         }
@@ -318,7 +336,8 @@ private fun HomeScreen() {
                     text = "FLIXORA",
                     color = Accent,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = OpenSansFont
                 )
                 Spacer(Modifier.width(12.dp))
                 Row(
@@ -357,7 +376,8 @@ private fun HomeScreen() {
                             }),
                             textStyle = androidx.compose.ui.text.TextStyle(
                                 color = MainText,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                fontFamily = RobotoFont
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -475,7 +495,8 @@ private fun HomeScreen() {
                         heroItem.title,
                         color = MainText,
                         fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = OpenSansFont
                     )
                     if (heroItem.description.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
@@ -669,7 +690,7 @@ private fun CategoryScreen(
             ) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(category, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(category, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
                 Text("Browse all $category", color = MutedText, fontSize = 12.sp)
             }
         }
@@ -704,7 +725,7 @@ private fun CategoryScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(item.title, color = MainText, fontSize = 11.sp, maxLines = 2,
-                        fontWeight = FontWeight.Medium)
+                        fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
                 }
             }
             if (categoryItems.isEmpty()) {
@@ -905,7 +926,7 @@ private fun BrowseSectorScreen(
             ) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Browse", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Browse", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
                 Text("Discover movies, anime and series", color = MutedText, fontSize = 11.sp)
             }
         }
@@ -922,7 +943,7 @@ private fun BrowseSectorScreen(
                 BasicTextField(
                     value = query, onValueChange = { query = it },
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 13.sp),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 13.sp, fontFamily = RobotoFont),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -991,7 +1012,7 @@ private fun BrowseSectorScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(item.title, color = MainText, fontSize = 11.sp, maxLines = 2,
-                        fontWeight = FontWeight.Medium)
+                        fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
                 }
             }
             if (filtered.isEmpty()) {
@@ -1100,6 +1121,7 @@ private fun SectionHeading(title: String) {
         color = MainText,
         fontSize = 17.sp,
         fontWeight = FontWeight.SemiBold,
+        fontFamily = OpenSansFont,
         modifier = Modifier.padding(horizontal = 16.dp)
     )
 }
@@ -1178,7 +1200,8 @@ private fun ContentRow(items: List<FlixoraMediaItem>, onItemClick: (FlixoraMedia
                     color = MainText,
                     fontSize = 11.sp,
                     maxLines = 2,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = OpenSansFont
                 )
             }
         }

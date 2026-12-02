@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -53,6 +55,15 @@ import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+
+private val OpenSansFont = FontFamily(
+    Font(R.font.open_sans_variable, FontWeight.W300),
+    Font(R.font.open_sans_variable, FontWeight.W400),
+    Font(R.font.open_sans_variable, FontWeight.W500),
+    Font(R.font.open_sans_variable, FontWeight.W600),
+    Font(R.font.open_sans_variable, FontWeight.W700),
+    Font(R.font.open_sans_variable, FontWeight.W800)
+)
 
 private val PlayerBackground = Color(0xFF080808)
 private val PlayerPanel = Color(0xFF191919)
@@ -100,7 +111,7 @@ fun MovieBoxDetailsScreen(
                     .padding(horizontal = 12.dp, vertical = 12.dp)
             )
             Spacer(Modifier.weight(1f))
-            Text("FLIXORA", color = PlayerText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 4.dp))
+            Text("FLIXORA", color = PlayerText, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont, modifier = Modifier.padding(end = 4.dp))
         }
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
@@ -115,7 +126,7 @@ fun MovieBoxDetailsScreen(
             )
         }
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Text(item.title, color = PlayerText, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(item.title, color = PlayerText, fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
             Spacer(Modifier.height(8.dp))
             Text(
                 listOf(item.year, item.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }, if (item.isSeries) "Series" else "Movie")
@@ -303,7 +314,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         ) {
             Text("‹  Back", color = PlayerText, modifier = Modifier.clickable(onClick = onBack))
             Spacer(Modifier.weight(1f))
-            Text("FLIXORA PLAYER", color = PlayerText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("FLIXORA PLAYER", color = PlayerText, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
         }
         AndroidView(
             factory = { viewContext ->
@@ -317,7 +328,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
         )
         Column(Modifier.fillMaxWidth().weight(1f).padding(16.dp)) {
-            Text(item.title, color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(item.title, color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
             Spacer(Modifier.height(5.dp))
             Text(
                 if (item.isSeries) "Season $selectedSeason  •  Episode $selectedEpisode" else "Movie",
