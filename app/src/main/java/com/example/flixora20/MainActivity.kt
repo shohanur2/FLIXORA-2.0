@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1038,33 +1039,88 @@ private fun BrowseSectorScreen(
 @Composable
 private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Unit) {
     val navigation = listOf("Home", "Browse", "Schedule", "Me")
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
-            .shadow(18.dp, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp))
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth()
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
+            .shadow(18.dp, RoundedCornerShape(32.dp))
+            .clip(RoundedCornerShape(32.dp))
             .background(Brush.verticalGradient(colors = listOf(Color(0x38FFFFFF), Color(0x18FFFFFF), Color(0x30FFFFFF))))
             .border(BorderStroke(1.dp, Brush.linearGradient(colors = listOf(
                 Color.White.copy(alpha = 0.58f), Color(0x66D6B35C), Color.White.copy(alpha = 0.26f)
             ))), RoundedCornerShape(32.dp))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        navigation.forEachIndexed { index, label ->
-            val selected = selectedNavigation == index
-            val bubbleScale by animateFloatAsState(if (selected) 1.06f else 0.92f,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 680f), label = "navigationBubbleScale")
-            val labelAlpha by animateFloatAsState(if (selected) 1f else 0.68f,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 760f), label = "navigationLabelAlpha")
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable { onNavigate(index) }.padding(vertical = 1.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(44.dp).graphicsLayer { scaleX = bubbleScale; scaleY = bubbleScale }
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent),
-                    contentAlignment = Alignment.Center) {
-                    NavigationGlyph(label = label, selected = selected)
+        val segmentWidth = maxWidth / navigation.size
+        val bubbleWidth by animateDpAsState(
+            targetValue = if (selectedNavigation in navigation.indices) 58.dp else 44.dp,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+            label = "navigationBubbleWidth"
+        )
+        val bubbleOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedNavigation.coerceIn(navigation.indices) +
+                (segmentWidth - bubbleWidth) / 2,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
+            label = "navigationBubblePosition"
+        )
+        Canvas(
+            modifier = Modifier.width(bubbleWidth).height(44.dp)
+                .graphicsLayer { translationX = bubbleOffset.toPx() }
+        ) {
+            val w = size.width
+            val h = size.height
+            val wave = Path().apply {
+                moveTo(14f, 0f)
+                cubicTo(w * 0.28f, 0f, w * 0.28f, h * 0.12f, w * 0.5f, h * 0.12f)
+                cubicTo(w * 0.72f, h * 0.12f, w * 0.72f, 0f, w - 14f, 0f)
+                cubicTo(w - 4f, 0f, w, h * 8f / 44f, w, h * 0.38f)
+                cubicTo(w, h * 0.58f, w - 5f, h, w - 14f, h)
+                cubicTo(w * 0.72f, h, w * 0.72f, h * 0.88f, w * 0.5f, h * 0.88f)
+                cubicTo(w * 0.28f, h * 0.88f, w * 0.28f, h, 14f, h)
+                cubicTo(5f, h, 0f, h * 0.72f, 0f, h * 0.5f)
+                cubicTo(0f, h * 0.25f, 5f, 0f, 14f, 0f)
+                close()
+            }
+            drawPath(wave, Color.White.copy(alpha = 0.15f))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            navigation.forEachIndexed { index, label ->
+                val selected = selectedNavigation == index
+                val bubbleScale by animateFloatAsState(
+                    if (selected) 1.10f else 0.92f,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+                    label = "navigationIconExpansion"
+                )
+                val labelAlpha by animateFloatAsState(
+                    if (selected) 1f else 0.68f,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 620f),
+                    label = "navigationLabelAlpha"
+                )
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
+                        .clickable { onNavigate(index) }.padding(vertical = 1.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.size(44.dp).graphicsLayer {
+                            scaleX = bubbleScale
+                            scaleY = bubbleScale
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NavigationGlyph(label = label, selected = selected)
+                    }
+                    Text(
+                        label,
+                        color = if (selected) Color.White else MutedText,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.graphicsLayer { alpha = labelAlpha }
+                    )
                 }
-                Text(label, color = if (selected) Color.White else MutedText, fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.graphicsLayer { alpha = labelAlpha })
             }
         }
     }
