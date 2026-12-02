@@ -336,124 +336,463 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
 
     var showLanguagePanel by remember(item.id) { mutableStateOf(false) }
     var showQualityPanel by remember(item.id) { mutableStateOf(false) }
+    var showSubtitlePanel by remember(item.id) { mutableStateOf(false) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var playbackSpeed by remember(item.id) { mutableStateOf(1f) }
     var fitMode by remember(item.id) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val gold = Color(0xFFD6AD55)
-    val glass = Color(0xCC101010)
+    val glass = Color(0x7A000000)
+
     Column(Modifier.fillMaxSize().background(PlayerBackground)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().then(if (isLandscape) Modifier.weight(1f) else Modifier)) {
-            val videoModifier = if (isLandscape) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().then(if (isLandscape) Modifier.weight(1f) else Modifier)
+        ) {
+            val videoModifier = if (isLandscape) Modifier.fillMaxSize()
+                else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             Box(videoModifier.background(Color.Black)) {
-                AndroidView(factory = { vc ->
-                    PlayerView(vc).apply {
-                        useController = false
-                        resizeMode = fitMode
-                        this.player = player
-                        setShutterBackgroundColor(android.graphics.Color.BLACK)
-                    }
-                }, update = { it.player = player; it.resizeMode = fitMode }, modifier = Modifier.fillMaxSize())
-                Column(Modifier.fillMaxSize().padding(horizontal = if (isLandscape) 26.dp else 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.SpaceBetween) {
+                AndroidView(
+                    factory = { vc ->
+                        PlayerView(vc).apply {
+                            useController = false
+                            resizeMode = fitMode
+                            this.player = player
+                            setShutterBackgroundColor(android.graphics.Color.BLACK)
+                        }
+                    },
+                    update = { view ->
+                        view.player = player
+                        view.resizeMode = fitMode
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // FLIXORA Build 1685 player overlay: transparent top and bottom controls.
+                Box(
+                    Modifier.fillMaxSize().background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.62f),
+                            0.28f to Color.Transparent,
+                            0.64f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.58f)
+                        )
+                    )
+                )
+                Column(
+                    Modifier.fillMaxSize().padding(
+                        start = if (isLandscape) 18.dp else 10.dp,
+                        end = if (isLandscape) 18.dp else 10.dp,
+                        top = 8.dp,
+                        bottom = if (isLandscape) 10.dp else 5.dp
+                    ),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIconButton("‹", gold, glass, onBack)
-                        Spacer(Modifier.width(10.dp))
+                        PlayerIconButton("‹", Color.White, glass, onBack)
+                        Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            if (item.isSeries) Text("S" + selectedSeason + " · E" + selectedEpisode, color = Color.White.copy(alpha=.7f), fontSize = 10.sp)
+                            Text(
+                                item.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                "FLIXORA CINEMA",
+                                color = gold,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.7.sp
+                            )
                         }
-                        if (loading) Text("Loading", color = Color.White, fontSize = 10.sp)
-                        PlayerIconButton("▣", gold, glass, {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                        Text(
+                            playbackSpeed.toString() + "x",
+                            color = gold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    playbackSpeed = when (playbackSpeed) {
+                                        1f -> 1.25f
+                                        1.25f -> 1.5f
+                                        1.5f -> 2f
+                                        else -> 1f
+                                    }
+                                    player?.setPlaybackSpeed(playbackSpeed)
+                                }.padding(horizontal = 8.dp, vertical = 7.dp)
+                        )
+                        if (streams.isNotEmpty()) {
+                            PlayerIconButton("♫", gold, glass, {
+                                showLanguagePanel = !showLanguagePanel
+                                showQualityPanel = false
+                                showSubtitlePanel = false
+                            })
+                        }
+                        PlayerIconButton("⚙", Color.White, glass, {
+                            showLanguagePanel = !showLanguagePanel
+                            showQualityPanel = false
+                            showSubtitlePanel = false
                         })
-                        PlayerIconButton(if (isLandscape) "↙" else "⛶", gold, glass, {
-                            activity?.requestedOrientation = if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                        })
+                        if (isLandscape) {
+                            PlayerIconButton(
+                                selectedStream?.label?.take(4)?.uppercase() ?: "HD",
+                                gold,
+                                glass,
+                                {
+                                    showQualityPanel = !showQualityPanel
+                                    showLanguagePanel = false
+                                    showSubtitlePanel = false
+                                }
+                            )
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIconButton("↶10", Color.White, glass, { player?.let { it.seekTo((it.currentPosition-10000L).coerceAtLeast(0L)) } }, true)
-                        Spacer(Modifier.width(34.dp))
-                        PlayerIconButton(if (playing) "Ⅱ" else "▶", gold, glass, { player?.let { if(it.isPlaying) it.pause() else it.play() } }, true)
-                        Spacer(Modifier.width(34.dp))
-                        PlayerIconButton("↷10", Color.White, glass, { player?.let { it.seekTo((it.currentPosition+10000L).coerceAtMost(it.duration.coerceAtLeast(0L))) } }, true)
+
+                    if (isLandscape) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PlayerIconButton(
+                                "↶10", Color.White, glass,
+                                { player?.let { it.seekTo((it.currentPosition - 10000L).coerceAtLeast(0L)) } }
+                            )
+                            Spacer(Modifier.width(22.dp))
+                            PlayerIconButton(
+                                if (playing) "Ⅱ" else "▶", gold, glass,
+                                { player?.let { if (it.isPlaying) it.pause() else it.play() } },
+                                true
+                            )
+                            Spacer(Modifier.width(22.dp))
+                            PlayerIconButton(
+                                "↷10", Color.White, glass,
+                                { player?.let { it.seekTo((it.currentPosition + 10000L).coerceAtMost(it.duration.coerceAtLeast(0L))) } }
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(1.dp))
                     }
+
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(playerTime(playbackPosition), color = Color.White, fontSize = 10.sp)
-                            Slider(value = if(playbackDuration>0L) playbackPosition.toFloat().coerceIn(0f,playbackDuration.toFloat()) else 0f,
-                                onValueChange = { playbackPosition=it.toLong(); if(playbackDuration>0L) player?.seekTo(it.toLong()) },
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(Color.Transparent)
+                                .padding(horizontal = if (isLandscape) 8.dp else 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                playerTime(playbackPosition),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Slider(
+                                value = if (playbackDuration > 0L)
+                                    playbackPosition.toFloat().coerceIn(0f, playbackDuration.toFloat())
+                                else 0f,
+                                onValueChange = {
+                                    playbackPosition = it.toLong()
+                                    if (playbackDuration > 0L) player?.seekTo(it.toLong())
+                                },
                                 valueRange = 0f..playbackDuration.coerceAtLeast(1L).toFloat(),
-                                modifier = Modifier.weight(1f).padding(horizontal=8.dp).height(24.dp),
-                                colors = SliderDefaults.colors(thumbColor=gold,activeTrackColor=gold,inactiveTrackColor=Color.White.copy(alpha=.34f),
-                                    activeTickColor=Color.Transparent,inactiveTickColor=Color.Transparent))
-                            Text(playerTime(playbackDuration), color=Color.White,fontSize=10.sp)
+                                modifier = Modifier.weight(1f).padding(horizontal = 7.dp).height(25.dp),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = gold,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.34f),
+                                    activeTickColor = Color.Transparent,
+                                    inactiveTickColor = Color.Transparent
+                                )
+                            )
+                            Text(
+                                playerTime(playbackDuration),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        if(isLandscape) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
-                            PlayerControlPill("▣","Fit") { fitMode=if(fitMode==AspectRatioFrameLayout.RESIZE_MODE_FIT) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }
-                            PlayerControlPill("◉","Language") { showLanguagePanel=!showLanguagePanel; showQualityPanel=false }
-                            PlayerControlPill("1×",playbackSpeed.toString()+"×") { playbackSpeed=when(playbackSpeed){1f->1.25f;1.25f->1.5f;1.5f->2f;else->1f}; player?.setPlaybackSpeed(playbackSpeed) }
-                            PlayerControlPill("⚙", "Quality") { showQualityPanel=!showQualityPanel; showLanguagePanel=false }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(Color.Transparent)
+                                .padding(horizontal = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PlayerIconButton(
+                                if (playing) "Ⅱ" else "▶", Color.White, glass,
+                                { player?.let { if (it.isPlaying) it.pause() else it.play() } }
+                            )
+                            if (item.isSeries) {
+                                PlayerIconButton(
+                                    "|◀", Color.White, glass,
+                                    {
+                                        val eps = seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
+                                        val index = eps.indexOf(selectedEpisode)
+                                        if (index > 0) {
+                                            selectedEpisode = eps[index - 1]
+                                            scope.launch { resolve(selectedSeason, selectedEpisode) }
+                                        }
+                                    }
+                                )
+                                PlayerIconButton(
+                                    "▶|", Color.White, glass,
+                                    {
+                                        val eps = seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
+                                        val index = eps.indexOf(selectedEpisode)
+                                        if (index >= 0 && index < eps.lastIndex) {
+                                            selectedEpisode = eps[index + 1]
+                                            scope.launch { resolve(selectedSeason, selectedEpisode) }
+                                        }
+                                    }
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (!isLandscape) {
+                                PlayerIconButton("▣", gold, glass, {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                                    }
+                                })
+                            } else {
+                                PlayerControlPill("▣", "Fit") {
+                                    fitMode = when (fitMode) {
+                                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    }
+                                }
+                                PlayerControlPill("CC", "Subtitles") {
+                                    showSubtitlePanel = !showSubtitlePanel
+                                    showLanguagePanel = false
+                                    showQualityPanel = false
+                                }
+                            }
+                            PlayerIconButton(if (isLandscape) "⛶" else "⛶", Color.White, glass, {
+                                activity?.requestedOrientation =
+                                    if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            })
                         }
                     }
                 }
-                if(showLanguagePanel || showQualityPanel) Column(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=if(isLandscape) 88.dp else 58.dp)
-                    .width(225.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xD9161616)).padding(14.dp)) {
-                    if(showLanguagePanel) {
-                        Text("LANGUAGE",color=gold,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                        Text(selectedStream?.label ?: "Original audio",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=7.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("SUBTITLES",color=gold,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                        if(subtitles.isEmpty()) Text("Off · No subtitle tracks",color=Color.White,fontSize=11.sp)
-                        else subtitles.forEach { Text(it.label,color=Color.White,fontSize=11.sp,modifier=Modifier.padding(top=5.dp)) }
-                        Text("Delay     −     0.0s     +",color=Color.White.copy(alpha=.8f),fontSize=10.sp,modifier=Modifier.padding(top=9.dp))
+
+                if (showLanguagePanel || showQualityPanel || showSubtitlePanel) {
+                    Column(
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = if (isLandscape) 86.dp else 48.dp)
+                            .width(235.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Color(0xD9161616))
+                            .padding(14.dp)
+                    ) {
+                        when {
+                            showLanguagePanel -> {
+                                Text("AUDIO LANGUAGE", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                if (streams.isEmpty()) {
+                                    Text("Original audio", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                } else streams.forEach { stream ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { selectedStream = stream; showLanguagePanel = false }
+                                            .padding(vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(stream.label.ifBlank { stream.kind.uppercase() }, color = Color.White, fontSize = 12.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        if (selectedStream == stream) Text("✓", color = gold)
+                                    }
+                                }
+                            }
+                            showQualityPanel -> {
+                                Text("VIDEO QUALITY", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                streams.forEach { stream ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            selectedStream = stream
+                                            showQualityPanel = false
+                                        }.padding(vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(stream.label.ifBlank { stream.kind.uppercase() }, color = Color.White, fontSize = 12.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        if (selectedStream == stream) Text("✓", color = gold)
+                                    }
+                                }
+                            }
+                            else -> {
+                                Text("SUBTITLES", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                Text("Off", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                if (subtitles.isEmpty()) {
+                                    Text("No subtitle tracks available", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                                } else subtitles.forEach { subtitle ->
+                                    Text(
+                                        subtitle.label,
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 7.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
-                    if(showQualityPanel) {
-                        Text("VIDEO QUALITY",color=gold,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                        streams.forEach { st -> Row(Modifier.fillMaxWidth().clickable { selectedStream=st; showQualityPanel=false }.padding(vertical=7.dp)) {
-                            Text(st.label.ifBlank { st.kind.uppercase() },color=Color.White,fontSize=12.sp)
-                            Spacer(Modifier.weight(1f)); if(selectedStream==st) Text("✓",color=gold)
-                        } }
-                    }
+                }
+                if (loading) {
+                    Text(
+                        "Loading",
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 10.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+                error?.let {
+                    Text(
+                        it,
+                        color = Color(0xFFFFC857),
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.Center).padding(18.dp)
+                    )
                 }
             }
         }
-        if(!isLandscape) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=14.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.title,color=PlayerText,fontSize=21.sp,fontWeight=FontWeight.Bold,fontFamily=OpenSansFont)
-                    Text(listOf(item.rating.takeIf{it.isNotBlank()}?.let{"★ "+it},item.releaseDate.ifBlank{item.year},
-                        when(item.subjectType){1->"Movie";2->"Web Series";3->"Drama";4->"Anime";6->"TV Show";else->if(item.isSeries)"Series" else "Movie"})
-                        .filterNotNull().filter{it.isNotBlank()}.joinToString("  ·  "),color=PlayerMuted,fontSize=11.sp)
+
+        if (!isLandscape) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 13.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.title,
+                        color = PlayerText,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = OpenSansFont,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "Info  ›",
+                        color = Color(0xFFBDBDBD),
+                        fontSize = 13.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable { showInfo = !showInfo }
+                            .padding(horizontal = 5.dp, vertical = 8.dp)
+                    )
                 }
-                PlayerIconButton("ⓘ",gold,PlayerPanel,onClick = { showInfo=!showInfo })
-            }
-            if(showInfo && item.description.isNotBlank()) Text(item.description,color=PlayerMuted,fontSize=12.sp,modifier=Modifier.padding(top=9.dp))
-            Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                PlayerAction("＋","My List",gold); PlayerAction("↗","Share",gold); PlayerAction("⇩","Download",gold); PlayerAction("▤","Downloads",gold)
-            }
-            if(loading) Text("Finding streams…",color=PlayerMuted,fontSize=12.sp,modifier=Modifier.padding(top=14.dp))
-            error?.let { Text(it,color=Color(0xFFFFC857),fontSize=12.sp,modifier=Modifier.padding(top=10.dp)); Text("Retry",color=gold,modifier=Modifier.clickable { scope.launch { resolve(selectedSeason,selectedEpisode) } }.padding(top=8.dp)) }
-            if(item.isSeries && seasons.isNotEmpty()) {
-                Spacer(Modifier.height(22.dp)); Text("Episodes",color=PlayerText,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    SelectorChip("All",selectedEpisode==0) { selectedEpisode=0 }
-                    seasons.forEach { se -> SelectorChip("Season "+se.first,selectedSeason==se.first) { selectedSeason=se.first; selectedEpisode=0 } }
+                Text(
+                    listOf(
+                        item.rating.takeIf { it.isNotBlank() }?.let { "★ " + it },
+                        item.releaseDate.ifBlank { item.year },
+                        when (item.subjectType) {
+                            1 -> "Movie"
+                            2 -> "Web Series"
+                            3 -> "Drama"
+                            4 -> "Anime"
+                            6 -> "TV Show"
+                            else -> if (item.isSeries) "Series" else "Movie"
+                        }
+                    ).filterNotNull().filter { it.isNotBlank() }.joinToString("  •  "),
+                    color = PlayerMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 3.dp, bottom = 10.dp)
+                )
+                if (showInfo && item.description.isNotBlank()) {
+                    Text(item.description, color = PlayerMuted, fontSize = 12.sp, lineHeight = 18.sp)
+                    Spacer(Modifier.height(8.dp))
                 }
-                val eps=seasons.firstOrNull{it.first==selectedSeason}?.second.orEmpty()
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    eps.forEach { ep -> SelectorChip(ep.toString().padStart(2,'0'),selectedEpisode==ep) { selectedEpisode=ep; scope.launch { resolve(selectedSeason,selectedEpisode) } } }
+
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    PlayerAction("＋", "Add to list", gold)
+                    PlayerAction("↗", "Share", gold)
+                    PlayerAction("⇩", "Download", gold)
+                    PlayerAction("▤", "View downloads", gold)
                 }
-                if(selectedEpisode==0) Text("Select an episode to play",color=PlayerMuted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp))
-            }
-            if(streams.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp)); Text("Playback options",color=PlayerText,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    streams.forEach { st -> SelectorChip(st.label.ifBlank{st.kind.uppercase()},selectedStream==st) { selectedStream=st } }
+
+                Spacer(Modifier.height(18.dp))
+                Text("Resources", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                if (streams.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        streams.forEach { stream ->
+                            SelectorChip(
+                                stream.label.ifBlank { stream.kind.uppercase() },
+                                selectedStream == stream
+                            ) { selectedStream = stream }
+                        }
+                    }
+                } else {
+                    Text("Audio resources will appear here when available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 }
+
+                if (item.isSeries && seasons.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "Episodes (" + seasons.sumOf { it.second.size } + ")",
+                        color = PlayerText,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SelectorChip("All", selectedEpisode == 0) { selectedEpisode = 0 }
+                        seasons.forEach { season ->
+                            SelectorChip(
+                                "Season " + season.first.toString().padStart(2, '0'),
+                                selectedSeason == season.first
+                            ) {
+                                selectedSeason = season.first
+                                selectedEpisode = 0
+                            }
+                        }
+                    }
+                    val visibleEpisodes = if (selectedEpisode == 0) {
+                        seasons.flatMap { season -> season.second.map { season.first to it } }
+                    } else {
+                        seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
+                            .map { selectedSeason to it }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        visibleEpisodes.forEach { pair ->
+                            SelectorChip(
+                                if (selectedEpisode == 0) "S" + pair.first + " · " + pair.second.toString().padStart(2, '0')
+                                else pair.second.toString().padStart(2, '0'),
+                                selectedSeason == pair.first && selectedEpisode == pair.second
+                            ) {
+                                selectedSeason = pair.first
+                                selectedEpisode = pair.second
+                                scope.launch { resolve(selectedSeason, selectedEpisode) }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(22.dp))
+                Text("For You", color = PlayerText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "Related Movies",
+                    color = PlayerText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 14.dp)
+                )
+                Text("Recommended titles", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                Text(
+                    "Recommended for You",
+                    color = PlayerText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 18.dp)
+                )
             }
-            Spacer(Modifier.height(22.dp)); Text("For You",color=PlayerText,fontSize=17.sp,fontWeight=FontWeight.Bold)
-            Text("Recommended titles",color=PlayerMuted,fontSize=11.sp,modifier=Modifier.padding(top=8.dp,bottom=16.dp))
         }
     }
 }
