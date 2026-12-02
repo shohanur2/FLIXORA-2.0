@@ -35,6 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +65,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.LocalTextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -267,6 +273,12 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     }
 
     LaunchedEffect(item.id) {
+        recommendedItems = runCatching {
+            val query = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            val byGenre = if (query.isNotBlank()) SparkBoxCoreRepository.searchItems(query, 1, 24) else emptyList()
+            val related = byGenre.filter { it.id != item.id }
+            if (related.size >= 4) related else (related + SparkBoxCoreRepository.searchItems(item.title, 1, 24).filter { it.id != item.id }).distinctBy { it.id }
+        }.getOrDefault(emptyList()).take(12)
         try {
             if (item.isSeries) {
                 val result = SparkBoxCoreRepository.seasons(item.id)
@@ -349,6 +361,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
     var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(null) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
+    var showResourcePanel by remember(item.id) { mutableStateOf(false) }
+    var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
     var playbackSpeed by remember(item.id) { mutableStateOf(1f) }
@@ -371,7 +385,24 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         active.trackSelectionParameters = parameters.build()
     }
 
-    Column(Modifier.fillMaxSize().background(PlayerBackground)) {
+    val closePanels = {
+        showLanguagePanel = false
+        showQualityPanel = false
+        showSubtitlePanel = false
+        showSettingsPanel = false
+        showResourcePanel = false
+    }
+    val handlePlayerBack = {
+        when {
+            showLanguagePanel || showQualityPanel || showSubtitlePanel || showSettingsPanel || showResourcePanel -> closePanels()
+            isLandscape -> activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else -> onBack()
+        }
+    }
+    BackHandler { handlePlayerBack() }
+
+    CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(fontFamily = PlayerRoboto)) {
+    Column(Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding().navigationBarsPadding()) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().then(if (isLandscape) Modifier.weight(1f) else Modifier)
         ) {
@@ -415,7 +446,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIconButton("back", Color.White, glass, onBack)
+                        PlayerIconButton("back", Color.White, glass, { handlePlayerBack() })
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -423,6 +454,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.ExtraBold,
+                                fontFamily = PlayerRoboto,
                                 maxLines = 1
                             )
                             Text(
@@ -890,6 +922,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 )
             }
         }
+    }
     }
 }
 
