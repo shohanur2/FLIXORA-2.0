@@ -11,6 +11,12 @@ import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -462,122 +468,222 @@ private fun HomeScreen() {
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Panel)
-                    .padding(16.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Background)
-                        .border(
-                            BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
-                            RoundedCornerShape(12.dp)
-                        )
-                        .pointerInput(heroItems.size) {
-                            var dragDistance = 0f
-                            detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (kotlin.math.abs(dragDistance) > 48f && heroItems.size > 1) {
-                                        heroIndex = if (dragDistance < 0f) {
-                                            (heroIndex + 1) % heroItems.size
-                                        } else {
-                                            (heroIndex - 1 + heroItems.size) % heroItems.size
-                                        }
+                    .height(560.dp)
+                    .background(Background)
+                    .pointerInput(heroItems.size) {
+                        var dragDistance = 0f
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (kotlin.math.abs(dragDistance) > 48f && heroItems.size > 1) {
+                                    heroIndex = if (dragDistance < 0f) {
+                                        (heroIndex + 1) % heroItems.size
+                                    } else {
+                                        (heroIndex - 1 + heroItems.size) % heroItems.size
                                     }
-                                    dragDistance = 0f
-                                },
-                                onHorizontalDrag = { change, amount ->
-                                    change.consume()
-                                    dragDistance += amount
                                 }
-                            )
-                        }
-                        .clickable(enabled = heroItem != null) {
-                            heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
+                                dragDistance = 0f
+                            },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                dragDistance += amount
+                            }
+                        )
+                    }
+            ) {
+                if (heroItems.isNotEmpty()) {
+                    AnimatedContent(
+                        targetState = heroIndex,
+                        transitionSpec = {
+                            (slideInHorizontally(
+                                animationSpec = tween(650),
+                                initialOffsetX = { it }
+                            ) + fadeIn(animationSpec = tween(450))) togetherWith
+                                (slideOutHorizontally(
+                                    animationSpec = tween(650),
+                                    targetOffsetX = { -it / 3 }
+                                ) + fadeOut(animationSpec = tween(450)))
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (heroItem != null) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(appContext)
-                                .data(heroItem.backdrop)
-                                .size(960, 540)
-                                .crossfade(false)
-                                .diskCachePolicy(CachePolicy.ENABLED)
-                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                .build(),
-                            contentDescription = heroItem.title,
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                    } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                if (feedError == null) "Discover something to watch" else "Featured content unavailable",
-                                color = MutedText,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-                if (heroItems.size > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        heroItems.forEachIndexed { index, _ ->
-                            Box(
+                        label = "flixoraHeroSlide"
+                    ) { page ->
+                        val slideItem = heroItems.getOrNull(page)
+                        if (slideItem != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(appContext)
+                                    .data(slideItem.backdrop)
+                                    .size(1080, 1440)
+                                    .crossfade(false)
+                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                    .build(),
+                                contentDescription = slideItem.title,
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.Center,
                                 modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (index == heroIndex) Accent else Color(0xFF666666))
-                                    .width(if (index == heroIndex) 18.dp else 6.dp)
-                                    .height(6.dp)
-                                    .clickable { heroIndex = index }
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = 1.075f
+                                        scaleY = 1.075f
+                                    }
                             )
                         }
                     }
-                }
-                if (heroItem != null) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        heroItem.title,
-                        color = MainText,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = OpenSansFont
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Black.copy(alpha = 0.02f),
+                                        0.38f to Color.Black.copy(alpha = 0.06f),
+                                        0.62f to Color.Black.copy(alpha = 0.48f),
+                                        0.82f to Color.Black.copy(alpha = 0.86f),
+                                        1.00f to Color.Black
+                                    )
+                                )
+                            )
                     )
-                    if (heroItem.description.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
+                    if (heroItem != null) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(start = 28.dp, end = 28.dp, bottom = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                heroItem.title.uppercase(),
+                                color = Color.White,
+                                fontSize = 30.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = OpenSansFont,
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            val heroType = when (heroItem.subjectType) {
+                                1 -> "Movie"
+                                2 -> "Series"
+                                3 -> "Drama"
+                                4 -> "Anime"
+                                6 -> "TV Show"
+                                else -> if (heroItem.isSeries) "Series" else "Movie"
+                            }
+                            Text(
+                                listOf(
+                                    "RELEASED",
+                                    heroItem.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                                    heroType,
+                                    heroItem.year.takeIf { it.isNotBlank() },
+                                    heroItem.genre.takeIf { it.isNotBlank() }
+                                ).filterNotNull().joinToString("   |   "),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 1
+                            )
+                            if (heroItem.description.isNotBlank()) {
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    heroItem.description,
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                            Spacer(Modifier.height(24.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(40.dp))
+                                        .background(Color.White)
+                                        .clickable {
+                                            selectedItem = heroItem
+                                            selectedComingSoon = isComingSoonItem(heroItem)
+                                            showPlayer = !selectedComingSoon
+                                        }
+                                        .padding(horizontal = 28.dp, vertical = 15.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "▶   Watch now",
+                                        color = Color.Black,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .size(54.dp)
+                                        .border(1.4.dp, Color.White.copy(alpha = 0.78f), CircleShape)
+                                        .clip(CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("♧", color = Color.White, fontSize = 27.sp)
+                                }
+                                Box(
+                                    Modifier
+                                        .size(54.dp)
+                                        .border(1.4.dp, Color.White.copy(alpha = 0.78f), CircleShape)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            selectedItem = heroItem
+                                            selectedComingSoon = isComingSoonItem(heroItem)
+                                            showPlayer = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("ⓘ", color = Color.White, fontSize = 25.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (heroItems.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            heroItems.forEachIndexed { index, _ ->
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (index == heroIndex) Color.White else Color.White.copy(alpha = 0.38f)
+                                        )
+                                        .width(if (index == heroIndex) 24.dp else 6.dp)
+                                        .height(6.dp)
+                                        .clickable { heroIndex = index }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            heroItem.description,
+                            if (feedError == null) "Discover something to watch" else "Featured content unavailable",
                             color = MutedText,
-                            fontSize = 12.sp,
-                            maxLines = 2
+                            fontSize = 12.sp
                         )
                     }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HeroAction("▶  Watch", enabled = heroItem != null) { heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = !selectedComingSoon } }
-                    HeroAction("＋  Save", enabled = false)
-                    HeroAction("ⓘ  Info", enabled = heroItem != null) { heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false } }
                 }
             }
 
