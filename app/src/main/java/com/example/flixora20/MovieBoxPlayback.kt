@@ -99,7 +99,9 @@ private data class PlayerStream(
     val label: String,
     val url: String,
     val kind: String,
-    val headers: Map<String, String>
+    val headers: Map<String, String>,
+    val language: String = "",
+    val quality: String = ""
 )
 
 private data class PlayerSubtitle(val label: String, val url: String)
@@ -253,7 +255,16 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             }
                         }
                     }
-                    add(PlayerStream(link.optString("label"), url, link.optString("kind"), headers))
+                    add(PlayerStream(
+                        label = link.optString("label"),
+                        url = url,
+                        kind = link.optString("kind"),
+                        headers = headers,
+                        language = listOf("language", "audioLanguage", "audio_language", "lang", "languageName")
+                            .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty(),
+                        quality = listOf("quality", "resolution", "definition", "videoQuality")
+                            .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+                    ))
                 }
             }
             if (parsed.isEmpty()) throw IllegalStateException("MovieBox returned no playable streams.")
@@ -276,14 +287,13 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     }
 
     LaunchedEffect(item.id) {
+        val fromHome = runCatching { SparkBoxCoreRepository.loadHome().flatMap { it.items } }.getOrDefault(emptyList())
         val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         val byGenre = if (genreQuery.isNotBlank()) {
-            runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 24) }.getOrDefault(emptyList())
+            runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 30) }.getOrDefault(emptyList())
         } else emptyList()
-        val byTitle = runCatching {
-            SparkBoxCoreRepository.searchItems(item.title, 1, 24)
-        }.getOrDefault(emptyList())
-        recommendedItems = (byGenre + byTitle)
+        val byTitle = runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
+        recommendedItems = (fromHome + byGenre + byTitle)
             .asSequence()
             .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
             .distinctBy { it.id }
@@ -716,7 +726,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                             .padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(playerLanguageName(stream.label, item.language), color = Color.White, fontSize = 12.sp)
+                                        Text(playerLanguageName(stream.language.ifBlank { stream.label }, item.language), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
                                     }
@@ -875,7 +885,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(playerLanguageName(currentResource.label, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                            Text(playerLanguageName(currentResource.language.ifBlank { currentResource.label }, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
                             Text("Current audio resource", color = PlayerMuted, fontSize = 10.sp, fontFamily = PlayerRoboto)
                         }
                         Text(if (showResourcePanel) "Close  ×" else "Change  ⌄", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -905,7 +915,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                                         }.padding(vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(playerLanguageName(stream.label, item.language), color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                        Text(playerLanguageName(stream.language.ifBlank { stream.label }, item.language), color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
                                         if (selectedStream == stream) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
                                     }
                                 }
