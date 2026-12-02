@@ -631,21 +631,29 @@ private fun CategoryScreen(
     val categoryItems = remember(category, sections) {
         sections.asSequence()
             .filter { !it.isBanner && it.items.isNotEmpty() }
-            .filter { section ->
-                val title = section.title.lowercase()
-                when (category) {
-                    "Movies" -> title.contains("movie") || section.items.any { !it.isSeries }
-                    "Anime" -> title.contains("anime") ||
-                        section.items.any { it.genre.contains("anime", ignoreCase = true) }
-                    "Web Series" -> title.contains("series") &&
-                        !title.contains("anime") && !title.contains("drama")
-                    "Drama" -> title.contains("drama") ||
-                        section.items.any { it.genre.contains("drama", ignoreCase = true) }
-                    "TV Shows" -> title.contains("tv") || title.contains("show")
-                    else -> false
+            .flatMap { section ->
+                val sectionTitle = section.title.lowercase()
+                val sectionIsAnime = sectionTitle.contains("anime")
+                val sectionIsDrama = sectionTitle.contains("drama")
+                section.items.asSequence().filter { item ->
+                    val genre = item.genre.lowercase()
+                    val isAnime = sectionIsAnime ||
+                        genre.contains("anime") || genre.contains("animation")
+                    val isDrama = sectionIsDrama || genre.contains("drama")
+                    val isMovie = item.subjectType == 1 ||
+                        (item.subjectType == 0 && !item.isSeries)
+                    val isWebSeries = item.subjectType == 2 ||
+                        (item.subjectType == 0 && item.isSeries)
+                    when (category) {
+                        "Movies" -> isMovie
+                        "Anime" -> isAnime
+                        "Web Series" -> isWebSeries && !isAnime && !isDrama
+                        "Drama" -> isDrama
+                        "TV Shows" -> item.subjectType == 6
+                        else -> false
+                    }
                 }
             }
-            .flatMap { it.items.asSequence() }
             .distinctBy { it.id }
             .toList()
     }
