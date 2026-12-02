@@ -1137,7 +1137,7 @@ private fun OriginalBottomNavItem(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = androidx.compose.material.ripple.rememberRipple(
+                indication = androidx.compose.material3.ripple(
                     bounded = true,
                     color = NavigationGold
                 ),
