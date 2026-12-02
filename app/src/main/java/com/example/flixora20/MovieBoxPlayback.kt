@@ -425,7 +425,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                         when(item.subjectType){1->"Movie";2->"Web Series";3->"Drama";4->"Anime";6->"TV Show";else->if(item.isSeries)"Series" else "Movie"})
                         .filterNotNull().filter{it.isNotBlank()}.joinToString("  ·  "),color=PlayerMuted,fontSize=11.sp)
                 }
-                PlayerIconButton("ⓘ",gold,PlayerPanel) { showInfo=!showInfo }
+                PlayerIconButton("ⓘ",gold,PlayerPanel,onClick = { showInfo=!showInfo })
             }
             if(showInfo && item.description.isNotBlank()) Text(item.description,color=PlayerMuted,fontSize=12.sp,modifier=Modifier.padding(top=9.dp))
             Spacer(Modifier.height(16.dp))
