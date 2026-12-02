@@ -209,6 +209,16 @@ private fun HomeScreen() {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+    val navPulseTransition = rememberInfiniteTransition(label = "flixoraLogoPulse")
+    val navPulse by navPulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "flixoraLogoPulseValue"
+    )
     val navigateToSector: (Int) -> Unit = { index ->
         selectedNavigation = index.coerceIn(0, 3)
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
@@ -307,7 +317,7 @@ private fun HomeScreen() {
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
             onItemClick = { selectedBrowseCategory = null; selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false },
             navigationBar = {
-                BottomNavigationBar(selectedNavigation = selectedNavigation, onNavigate = navigateToSector)
+                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
         )
         return
@@ -338,7 +348,7 @@ private fun HomeScreen() {
             onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false; showSearch = false },
             onBack = { showSearch = false; keyboard?.hide() },
             navigationBar = {
-                BottomNavigationBar(selectedNavigation = selectedNavigation, onNavigate = navigateToSector)
+                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
         )
         return
@@ -348,6 +358,7 @@ private fun HomeScreen() {
         NavigationSectorScreen(
             title = if (selectedNavigation == 2) "Saved" else "Me",
             selectedNavigation = selectedNavigation,
+            pulse = navPulse,
             onNavigate = navigateToSector
         )
         return
@@ -609,7 +620,7 @@ private fun HomeScreen() {
             }
         }
 
-        BottomNavigationBar(selectedNavigation = selectedNavigation, onNavigate = navigateToSector)
+        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
 
     }
 }
@@ -1041,18 +1052,7 @@ private fun BrowseSectorScreen(
 
 
 @Composable
-private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Unit) {
-    val pulseTransition = rememberInfiniteTransition(label = "flixoraLogoPulse")
-    val pulse by pulseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "flixoraLogoPulseValue"
-    )
-
+private fun BottomNavigationBar(selectedNavigation: Int, pulse: Float, onNavigate: (Int) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1219,6 +1219,7 @@ private fun OriginalBottomNavItem(
 private fun NavigationSectorScreen(
     title: String,
     selectedNavigation: Int,
+    pulse: Float,
     onNavigate: (Int) -> Unit
 ) {
     Column(
@@ -1241,6 +1242,7 @@ private fun NavigationSectorScreen(
         }
         BottomNavigationBar(
             selectedNavigation = selectedNavigation,
+            pulse = pulse,
             onNavigate = onNavigate
         )
     }
