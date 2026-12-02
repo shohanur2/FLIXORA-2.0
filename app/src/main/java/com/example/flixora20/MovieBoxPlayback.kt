@@ -287,6 +287,9 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
             .distinctBy { it.id }
             .take(12)
             .toList()
+    }
+
+    LaunchedEffect(item.id) {
         try {
             if (item.isSeries) {
                 val result = SparkBoxCoreRepository.seasons(item.id)
