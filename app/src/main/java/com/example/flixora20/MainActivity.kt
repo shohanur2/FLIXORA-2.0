@@ -196,7 +196,6 @@ private fun HomeScreen() {
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
-    val navigationHistory = remember { mutableListOf<Int>() }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
@@ -211,7 +210,6 @@ private fun HomeScreen() {
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
     val navigateToSector: (Int) -> Unit = { index ->
-        if (selectedNavigation != index) navigationHistory.add(selectedNavigation)
         selectedNavigation = index.coerceIn(0, 3)
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
         selectedCategory = -1
@@ -225,7 +223,7 @@ private fun HomeScreen() {
 
     BackHandler(
         enabled = showPlayer || selectedItem != null || showSearch || searchText.isNotBlank() ||
-            selectedCategory >= 0 || selectedBrowseCategory != null || navigationHistory.isNotEmpty() || selectedNavigation != 0
+            selectedCategory >= 0 || selectedBrowseCategory != null || selectedNavigation != 0
     ) {
         when {
             showPlayer -> showPlayer = false
@@ -240,10 +238,10 @@ private fun HomeScreen() {
             }
             selectedBrowseCategory != null -> { selectedBrowseCategory = null; selectedNavigation = 0 }
             selectedCategory >= 0 -> selectedCategory = -1
-            navigationHistory.isNotEmpty() -> {
-                selectedNavigation = navigationHistory.removeAt(navigationHistory.lastIndex)
+            selectedNavigation != 0 -> {
+                selectedNavigation = 0
+                selectedBrowseCategory = null
             }
-            selectedNavigation != 0 -> selectedNavigation = 0
         }
     }
 
@@ -1105,6 +1103,18 @@ private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Un
                                 scaleY = scale
                             }
                             .clip(CircleShape)
+                            .shadow(
+                                elevation = (if (selectedNavigation == 0) 12f + pulse * 10f else 7f + pulse * 5f).dp,
+                                shape = CircleShape,
+                                ambientColor = Color.White.copy(
+                                    alpha = if (selectedNavigation == 0) 0.28f + pulse * 0.30f
+                                    else 0.14f + pulse * 0.12f
+                                ),
+                                spotColor = Color.White.copy(
+                                    alpha = if (selectedNavigation == 0) 0.28f + pulse * 0.30f
+                                    else 0.14f + pulse * 0.12f
+                                )
+                            )
                             .background(Panel)
                             .border(
                                 width = 2.7.dp,
