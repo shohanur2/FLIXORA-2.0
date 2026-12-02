@@ -1096,6 +1096,7 @@ private fun BottomNavigationBar(selectedNavigation: Int, pulse: Float, onNavigat
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(70.dp)
+                        .clip(RoundedCornerShape(34.dp))
                         .clickable { onNavigate(0) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
