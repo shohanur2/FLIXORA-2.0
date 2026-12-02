@@ -787,7 +787,9 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                     PlayerAction("download", "Download", gold) {
                         val stream = selectedStream
                         if (stream == null) Toast.makeText(context, "No download source available", Toast.LENGTH_SHORT).show()
-                        else runCatching {
+                        else if (stream.kind.lowercase() !in listOf("mp4", "file", "direct") && !stream.url.substringBefore("?").endsWith(".mp4", ignoreCase = true)) {
+                            Toast.makeText(context, "This source is streaming-only; direct download is unavailable.", Toast.LENGTH_LONG).show()
+                        } else runCatching {
                             val request = DownloadManager.Request(Uri.parse(stream.url))
                                 .setTitle(item.title).setDescription("FLIXORA download")
                                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
