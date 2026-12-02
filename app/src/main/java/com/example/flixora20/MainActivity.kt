@@ -1145,7 +1145,10 @@ private fun SearchScreen(
                     modifier = Modifier.fillMaxWidth())
             }
             if (searchText.isNotBlank()) Text("×", color = MainText, fontSize = 20.sp,
-                modifier = Modifier.clickable { onSearchTextChange("") }.padding(horizontal = 4.dp))
+                modifier = Modifier.clickable {
+                    showResultsPage = false
+                    onSearchTextChange("")
+                }.padding(horizontal = 4.dp))
             Text("Go", color = Color(0xFFD6AD55), fontWeight = FontWeight.Bold,
                 modifier = Modifier.clickable { submitSearch(searchText) }.padding(start = 8.dp))
         }
