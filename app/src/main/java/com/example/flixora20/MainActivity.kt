@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -188,6 +189,7 @@ private fun HomeScreen() {
     var selectedNavigation by remember { mutableIntStateOf(0) }
     val navigationHistory = remember { mutableListOf<Int>() }
     var searchText by remember { mutableStateOf("") }
+    var showSearch by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
@@ -201,12 +203,13 @@ private fun HomeScreen() {
     val appContext = LocalContext.current.applicationContext
 
     BackHandler(
-        enabled = showPlayer || selectedItem != null || searchText.isNotBlank() ||
+        enabled = showPlayer || selectedItem != null || showSearch || searchText.isNotBlank() ||
             selectedCategory >= 0 || selectedBrowseCategory != null || navigationHistory.isNotEmpty() || selectedNavigation != 0
     ) {
         when {
             showPlayer -> showPlayer = false
             selectedItem != null -> { selectedItem = null; selectedComingSoon = false }
+            showSearch -> { showSearch = false; keyboard?.hide() }
             searchText.isNotBlank() -> {
                 searchText = ""
                 searchResults = null
@@ -282,7 +285,44 @@ private fun HomeScreen() {
             sections = homeSections,
             initialCategory = selectedBrowseCategory!!,
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
-            onItemClick = { selectedBrowseCategory = null; selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
+            onItemClick = { selectedBrowseCategory = null; selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false },
+            navigationBar = {
+                BottomNavigationBar(selectedNavigation = selectedNavigation) { index ->
+                    selectedNavigation = index
+                    selectedBrowseCategory = if (index == 1) "All" else null
+                }
+            }
+        )
+        return
+    }
+
+    if (showSearch) {
+        SearchScreen(
+            sections = homeSections,
+            searchText = searchText,
+            onSearchTextChange = { searchText = it },
+            searchResults = searchResults,
+            searchLoading = searchLoading,
+            searchError = searchError,
+            onSearch = { query ->
+                if (query.isNotBlank()) scope.launch {
+                    searchLoading = true
+                    searchError = null
+                    runCatching { SparkBoxCoreRepository.searchItems(query) }
+                        .onSuccess { searchResults = it }
+                        .onFailure { searchError = it.message ?: "Search failed" }
+                    searchLoading = false
+                }
+            },
+            onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false; showSearch = false },
+            onBack = { showSearch = false; keyboard?.hide() },
+            navigationBar = {
+                BottomNavigationBar(selectedNavigation = selectedNavigation) { index ->
+                    selectedNavigation = index
+                    showSearch = false
+                    selectedBrowseCategory = if (index == 1) "All" else null
+                }
+            }
         )
         return
     }
@@ -364,61 +404,13 @@ private fun HomeScreen() {
                         .height(42.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(Panel)
+                        .clickable { showSearch = true }
                         .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("⌕", color = MutedText, fontSize = 20.sp)
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (searchText.isEmpty()) {
-                            Text("Search", color = MutedText, fontSize = 14.sp)
-                        }
-                        BasicTextField(
-                            value = searchText,
-                            onValueChange = { value ->
-                                searchText = value
-                                if (value.isBlank()) { searchResults = null; searchError = null }
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = {
-                                keyboard?.hide()
-                                if (searchText.isNotBlank()) scope.launch {
-                                    searchLoading = true
-                                    searchError = null
-                                    runCatching { SparkBoxCoreRepository.searchItems(searchText) }
-                                        .onSuccess { searchResults = it }
-                                        .onFailure { searchError = it.message ?: "Search failed" }
-                                    searchLoading = false
-                                }
-                            }),
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                color = MainText,
-                                fontSize = 14.sp,
-                                fontFamily = RobotoFont
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-                        if (searchText.isNotBlank()) {
-                Spacer(Modifier.height(16.dp))
-                SectionHeading("Search Results")
-                when {
-                    searchLoading -> Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-                    searchError != null -> Text(searchError.orEmpty(), color = Color(0xFFFFC857), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-                    searchResults != null && searchResults!!.isEmpty() -> Text("No results found", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-                    searchResults != null -> ContentRow(searchResults!!, onComingSoonBell = { item ->
-                        scope.launch {
-                            runCatching { ComingSoonRequestRepository.submit(appContext, item.id) }
-                            selectedItem = item
-                            selectedComingSoon = true
-                            showPlayer = false
-                        }
-                    }) { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
-                    else -> Text("Press search to find movies and series", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    Text("Search movies, series, anime...", color = MutedText, fontSize = 13.sp)
                 }
             }
 
@@ -591,81 +583,12 @@ private fun HomeScreen() {
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
-                .shadow(18.dp, RoundedCornerShape(32.dp))
-                .clip(RoundedCornerShape(32.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xD92B2B2B),
-                            Color(0xCC111111),
-                            Color(0xE6090909)
-                        )
-                    )
-                )
-                .border(
-                    BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                    RoundedCornerShape(32.dp)
-                )
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            navigation.forEachIndexed { index, label ->
-                val selected = selectedNavigation == index
-                val bubbleScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 0.88f,
-                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 380f),
-                    label = "navigationBubbleScale"
-                )
-                val labelAlpha by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0.68f,
-                    animationSpec = spring(stiffness = 480f),
-                    label = "navigationLabelAlpha"
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable {
-                            if (selectedNavigation != index) {
-                                navigationHistory.add(selectedNavigation)
-                                selectedNavigation = index
-                                if (label == "Browse") selectedBrowseCategory = "All"
-                            }
-                        }
-                        .padding(vertical = 1.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .graphicsLayer {
-                                scaleX = bubbleScale
-                                scaleY = bubbleScale
-                            }
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                if (selected) Color.White.copy(alpha = 0.14f)
-                                else Color.Transparent
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        NavigationGlyph(label = label, selected = selected)
-                    }
-                    Text(
-                        label,
-                        color = if (selected) Color.White else MutedText,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.graphicsLayer { alpha = labelAlpha }
-                    )
-                }
-            }
+        BottomNavigationBar(selectedNavigation = selectedNavigation) { index ->
+            if (selectedNavigation != index) navigationHistory.add(selectedNavigation)
+            selectedNavigation = index
+            if (index == 1) selectedBrowseCategory = "All"
         }
+
     }
 }
 
@@ -729,7 +652,7 @@ private fun CategoryScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = gridState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp
             ),
@@ -904,7 +827,8 @@ private fun BrowseSectorScreen(
     sections: List<FlixoraHomeSection>,
     initialCategory: String,
     onBack: () -> Unit,
-    onItemClick: (FlixoraMediaItem) -> Unit
+    onItemClick: (FlixoraMediaItem) -> Unit,
+    navigationBar: @Composable () -> Unit
 ) {
     var activeType by remember(initialCategory) { mutableStateOf(initialCategory) }
     var query by remember { mutableStateOf("") }
@@ -1090,6 +1014,7 @@ private fun BrowseSectorScreen(
                 }
             }
         }
+        navigationBar()
     }
 }
 
