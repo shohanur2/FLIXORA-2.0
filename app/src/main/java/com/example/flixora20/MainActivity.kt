@@ -236,6 +236,15 @@ private fun HomeScreen() {
         ),
         label = "flixoraLogoPulseValue"
     )
+    val heroZoom by navPulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.085f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "flixoraHeroZoom"
+    )
     val navigateToSector: (Int) -> Unit = { index ->
         selectedNavigation = index.coerceIn(0, 3)
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
@@ -524,8 +533,8 @@ private fun HomeScreen() {
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        scaleX = 1.075f
-                                        scaleY = 1.075f
+                                        scaleX = heroZoom
+                                        scaleY = heroZoom
                                     }
                             )
                         }
