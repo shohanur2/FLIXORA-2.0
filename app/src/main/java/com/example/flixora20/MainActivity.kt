@@ -208,7 +208,7 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RobotoFont)
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            HomeScreen()
+                            HomeScreen(hasValidatedInternet = hasValidatedInternet)
                             if (!hasValidatedInternet) {
                                 OfflineStatusBanner(
                                     onRetry = {
@@ -271,7 +271,7 @@ private fun OfflineStatusBanner(
 }
 
 @Composable
-private fun HomeScreen() {
+private fun HomeScreen(hasValidatedInternet: Boolean) {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
@@ -382,7 +382,8 @@ private fun HomeScreen() {
                     selectedItem = next
                     selectedComingSoon = isComingSoonItem(next)
                     showPlayer = false
-                }
+                },
+                isOnline = hasValidatedInternet
             )
         } else if (showPlayer) {
             MovieBoxPlayerScreen(
