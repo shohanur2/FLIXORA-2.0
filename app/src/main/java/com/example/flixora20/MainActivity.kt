@@ -103,7 +103,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         contentSections.forEach { addAll(it.items) }
     }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() || it.cover.isNotBlank() }
 
-    val heroRequests = heroItems.take(1).map { item ->
+    val heroRequests = heroItems.take(3).map { item ->
         if (item.backdrop.isNotBlank()) item.backdrop to (960 to 540)
         else item.cover to (360 to 540)
     }
@@ -112,25 +112,15 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
         .filter { it.cover.isNotBlank() }
         .map { it.cover to (360 to 540) }
         .distinctBy { it.first }
-        .take(8)
+        .take(24)
         .toList()
-    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(9)
+    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(27)
     if (requests.isEmpty()) return
 
     val imageLoader = context.imageLoader
-    val (firstUrl, firstSize) = requests.first()
-    val priorityHero = ImageRequest.Builder(context)
-        .data(firstUrl)
-        .size(firstSize.first, firstSize.second)
-        .diskCachePolicy(CachePolicy.ENABLED)
-        .memoryCachePolicy(CachePolicy.ENABLED)
-        .build()
-    runCatching { imageLoader.execute(priorityHero) }
-
-    val remaining = requests.drop(1)
-    val permits = Semaphore(3)
+    val permits = Semaphore(6)
     coroutineScope {
-        remaining.map { (url, dimensions) ->
+        requests.map { (url, dimensions) ->
             async(Dispatchers.IO) {
                 permits.withPermit {
                     val request = ImageRequest.Builder(context)
@@ -436,7 +426,12 @@ private fun HomeScreen() {
                                     .memoryCachePolicy(CachePolicy.ENABLED)
                                     .build(),
                                 contentDescription = heroItem.title,
-                                contentScale = ContentScale.Crop,
+                                contentScale = if (heroItem.backdrop.isNotBlank()) {
+                                    ContentScale.Crop
+                                } else {
+                                    ContentScale.Fit
+                                },
+                                alignment = Alignment.Center,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
