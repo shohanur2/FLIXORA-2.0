@@ -221,6 +221,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
     suspend fun resolve(season: Int, episode: Int) {
         loading = true
         error = null
+        playbackPosition = 0L
         try {
             val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
             val result = SparkBoxCoreRepository.streams(
@@ -329,6 +330,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                 .setSubtitleConfigurations(subtitleConfigs)
                 .build()
             nextPlayer.setMediaItem(mediaItem)
+            if (playbackPosition > 0L) nextPlayer.seekTo(playbackPosition)
             nextPlayer.prepare()
             nextPlayer.playWhenReady = true
             player = nextPlayer
@@ -459,16 +461,12 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             showSubtitlePanel = false
                         })
                         if (isLandscape) {
-                            PlayerIconButton(
-                                selectedStream?.label?.take(4)?.uppercase() ?: "HD",
-                                gold,
-                                glass,
-                                {
-                                    showQualityPanel = !showQualityPanel
-                                    showLanguagePanel = false
-                                    showSubtitlePanel = false
-                                }
-                            )
+                            PlayerControlPill("fit", selectedStream?.let { playerLanguageName(it.label) } ?: "HD") {
+                                showQualityPanel = !showQualityPanel
+                                showLanguagePanel = false
+                                showSubtitlePanel = false
+                                showSettingsPanel = false
+                            }
                         }
                     }
 
@@ -552,7 +550,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             PlayerIconButton(
-                                if (playing) "Ⅱ" else "▶", Color.White, glass,
+                                if (playing) "pause" else "play", Color.White, glass,
                                 { player?.let { if (it.isPlaying) it.pause() else it.play() } }
                             )
                             if (item.isSeries) {
@@ -581,6 +579,12 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             }
                             Spacer(Modifier.weight(1f))
                             if (!isLandscape) {
+                                PlayerControlPill("subtitle", "CC") {
+                                    showSubtitlePanel = !showSubtitlePanel
+                                    showLanguagePanel = false
+                                    showQualityPanel = false
+                                    showSettingsPanel = false
+                                }
                                 PlayerIconButton("pip", gold, glass, {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
@@ -602,7 +606,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
                             }
                             PlayerIconButton("fullscreen", Color.White, glass, {
                                 activity?.requestedOrientation =
-                                    if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                     else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             })
                         }
