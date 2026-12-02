@@ -846,6 +846,13 @@ private fun BrowseSectorScreen(
     var minimumRating by remember { mutableStateOf("All") }
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val entryProgress by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.92f, stiffness = 520f),
+        label = "browseScreenEntry"
+    )
 
     val homeItems = remember(sections) {
         sections.filter { !it.isBanner }.flatMap { section ->
@@ -910,7 +917,11 @@ private fun BrowseSectorScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()
+        .graphicsLayer {
+            alpha = entryProgress
+            translationY = (1f - entryProgress) * 14.dp.toPx()
+        }) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1037,10 +1048,10 @@ private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Un
     ) {
         navigation.forEachIndexed { index, label ->
             val selected = selectedNavigation == index
-            val bubbleScale by animateFloatAsState(if (selected) 1.08f else 0.88f,
-                animationSpec = spring(dampingRatio = 0.42f, stiffness = 380f), label = "navigationBubbleScale")
+            val bubbleScale by animateFloatAsState(if (selected) 1.06f else 0.92f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 680f), label = "navigationBubbleScale")
             val labelAlpha by animateFloatAsState(if (selected) 1f else 0.68f,
-                animationSpec = spring(stiffness = 480f), label = "navigationLabelAlpha")
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 760f), label = "navigationLabelAlpha")
             Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable { onNavigate(index) }.padding(vertical = 1.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(44.dp).graphicsLayer { scaleX = bubbleScale; scaleY = bubbleScale }
@@ -1073,6 +1084,7 @@ private fun SearchScreen(
     val context = LocalContext.current.applicationContext
     val keyboard = LocalSoftwareKeyboardController.current
     var history by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showResultsPage by remember { mutableStateOf(false) }
     val allItems = remember(sections) {
         sections.filter { !it.isBanner }.flatMap { section ->
             section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
@@ -1104,14 +1116,17 @@ private fun SearchScreen(
         context.getSharedPreferences("flixora_search_history", Context.MODE_PRIVATE)
             .edit().putString("queries", history.joinToString("\n")).apply()
         keyboard?.hide()
+        showResultsPage = true
         onSearch(query)
     }
     Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Panel).clickable(onClick = onBack),
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Panel)
+                .clickable { if (showResultsPage) showResultsPage = false else onBack() },
                 contentAlignment = Alignment.Center) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(10.dp))
-            Text("Search", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+            Text(if (showResultsPage) "Search Results" else "Search", color = MainText,
+                fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(48.dp)
             .clip(RoundedCornerShape(24.dp)).background(Panel).padding(horizontal = 14.dp),
@@ -1120,7 +1135,10 @@ private fun SearchScreen(
             Spacer(Modifier.width(9.dp))
             Box(Modifier.weight(1f)) {
                 if (searchText.isBlank()) Text("Search movies, web series, drama, anime...", color = MutedText, fontSize = 12.sp)
-                BasicTextField(value = searchText, onValueChange = onSearchTextChange, singleLine = true,
+                BasicTextField(value = searchText, onValueChange = { value ->
+                    showResultsPage = false
+                    onSearchTextChange(value)
+                }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submitSearch(searchText) }),
                     textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 14.sp, fontFamily = RobotoFont),
@@ -1134,7 +1152,11 @@ private fun SearchScreen(
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 14.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (searchText.isNotBlank()) {
+            if (showResultsPage) {
+                item {
+                    SectionHeading("Results for \"$searchText\"")
+                }
+            } else if (searchText.isNotBlank()) {
                 item {
                     SectionHeading("Recommended Searches")
                     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -1159,6 +1181,13 @@ private fun SearchScreen(
                                     Text("◷", color = MutedText, fontSize = 12.sp)
                                     Spacer(Modifier.width(6.dp))
                                     Text(query, color = MainText, fontSize = 12.sp, maxLines = 1)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("×", color = MutedText, fontSize = 16.sp,
+                                        modifier = Modifier.clickable {
+                                            history = history.filterNot { it.equals(query, ignoreCase = true) }
+                                            context.getSharedPreferences("flixora_search_history", Context.MODE_PRIVATE)
+                                                .edit().putString("queries", history.joinToString("\n")).apply()
+                                        })
                                 }
                             }
                         }
@@ -1177,15 +1206,26 @@ private fun SearchScreen(
                     }
                 }
             }
-            if (searchLoading) item { Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-            if (searchError != null) item { Text(searchError, color = Color(0xFFFFC857), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-            if (searchResults != null) {
-                item { SectionHeading("Search Results") }
-                if (searchResults.isEmpty()) item { Text("No results found", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
-                else item { TwoRowPosterRail("Search Results", searchResults, onItemClick = onItemClick) }
+            if (showResultsPage && searchLoading) item {
+                Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp))
             }
-            item { SectionHeading("For You") }
-            item { ForYouSections(items = allItems, onItemClick = onItemClick) }
+            if (showResultsPage && searchError != null) item {
+                Text(searchError, color = Color(0xFFFFC857), fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp))
+            }
+            if (showResultsPage && searchResults != null) {
+                if (searchResults.isEmpty()) item {
+                    Text("No results found", color = MutedText, fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp))
+                } else item {
+                    TwoRowPosterRail("Search Results", searchResults, onItemClick = onItemClick)
+                }
+            }
+            if (!showResultsPage) {
+                item { SectionHeading("For You") }
+                item { ForYouSections(items = allItems, onItemClick = onItemClick) }
+            }
         }
         navigationBar()
     }
