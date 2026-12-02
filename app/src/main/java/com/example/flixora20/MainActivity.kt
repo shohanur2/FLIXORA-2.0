@@ -980,13 +980,6 @@ private fun BrowseSectorScreen(
             BrowseFilterDropdown("Year", year, years) { year = it }
         }
 
-        Text(
-            "\${filtered.size} results",
-            color = MutedText,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)
-        )
-
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = gridState,
