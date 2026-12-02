@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
@@ -1064,25 +1065,24 @@ private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Un
             modifier = Modifier
                 .fillMaxWidth()
                 .height(70.dp)
-                .border(
-                    BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
-                    RoundedCornerShape(0.dp)
-                ),
+                .drawBehind {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.06f),
+                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                        strokeWidth = 0.5.dp.toPx()
+                    )
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
             OriginalBottomNavItem(
+                modifier = Modifier.weight(1f),
                 selected = selectedNavigation == 1,
                 label = "Browser",
                 iconLabel = "Browser",
                 onClick = { onNavigate(1) }
             )
             Spacer(Modifier.weight(1f))
-            OriginalBottomNavItem(
-                selected = selectedNavigation == 2,
-                label = "Saved",
-                iconLabel = "Saved",
-                onClick = { onNavigate(2) }
-            )
             Box(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.Center
@@ -1155,6 +1155,14 @@ private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Un
                 }
             }
             OriginalBottomNavItem(
+                modifier = Modifier.weight(1f),
+                selected = selectedNavigation == 2,
+                label = "Saved",
+                iconLabel = "Saved",
+                onClick = { onNavigate(2) }
+            )
+            OriginalBottomNavItem(
+                modifier = Modifier.weight(1f),
                 selected = selectedNavigation == 3,
                 label = "Me",
                 iconLabel = "Me",
@@ -1166,14 +1174,14 @@ private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Un
 
 @Composable
 private fun OriginalBottomNavItem(
+    modifier: Modifier = Modifier,
     selected: Boolean,
     label: String,
     iconLabel: String,
     onClick: () -> Unit
 ) {
     Column(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .height(56.dp)
             .clip(RoundedCornerShape(28.dp))
             .clickable(onClick = onClick),
