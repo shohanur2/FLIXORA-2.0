@@ -533,7 +533,7 @@ private fun HomeScreen() {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HeroAction("▶  Watch", enabled = heroItem != null) { heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = !selectedComingSoon } }
                     HeroAction("＋  Save", enabled = false)
-                    HeroAction("ⓘ  Info", enabled = heroItem != null) { heroItem?.let { selectedItem = it; showPlayer = false } }
+                    HeroAction("ⓘ  Info", enabled = heroItem != null) { heroItem?.let { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false } }
                 }
             }
 
