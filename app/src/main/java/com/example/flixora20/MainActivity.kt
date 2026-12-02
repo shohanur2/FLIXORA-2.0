@@ -155,7 +155,7 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
 
     // Hero carousel uses landscape backdrops only; portrait covers stay in poster rows.
     val heroRequests = heroItems.take(3).map { item ->
-        item.backdrop to (960 to 540)
+        item.cover.ifBlank { item.backdrop } to (720 to 960)
     }
     val posterRequests = contentSections.asSequence()
         .flatMap { it.items.asSequence() }
@@ -239,7 +239,7 @@ private fun HomeScreen() {
     var heroZoomTarget by remember { mutableStateOf(1f) }
     val heroZoom by animateFloatAsState(
         targetValue = heroZoomTarget,
-        animationSpec = tween(durationMillis = 4800),
+        animationSpec = tween(durationMillis = 7000),
         label = "flixoraHeroZoom"
     )
     val navigateToSector: (Int) -> Unit = { index ->
@@ -412,14 +412,14 @@ private fun HomeScreen() {
     var heroIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(heroIndex) {
         heroZoomTarget = 1f
-        delay(350)
-        heroZoomTarget = 1.12f
+        delay(1_000)
+        heroZoomTarget = 1.08f
     }
     LaunchedEffect(heroItems.size) {
         heroIndex = 0
         if (heroItems.size > 1) {
             while (true) {
-                delay(5_000)
+                delay(8_000)
                 heroIndex = (heroIndex + 1) % heroItems.size
             }
         }
@@ -523,8 +523,8 @@ private fun HomeScreen() {
                         if (slideItem != null) {
                             AsyncImage(
                                 model = ImageRequest.Builder(appContext)
-                                    .data(slideItem.backdrop)
-                                    .size(1080, 1440)
+                                    .data(slideItem.cover.ifBlank { slideItem.backdrop })
+                                    .size(720, 960)
                                     .crossfade(false)
                                     .diskCachePolicy(CachePolicy.ENABLED)
                                     .memoryCachePolicy(CachePolicy.ENABLED)
