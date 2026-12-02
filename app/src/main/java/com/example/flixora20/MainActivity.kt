@@ -411,8 +411,12 @@ private fun HomeScreen() {
                     searchError != null -> Text(searchError.orEmpty(), color = Color(0xFFFFC857), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                     searchResults != null && searchResults!!.isEmpty() -> Text("No results found", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                     searchResults != null -> ContentRow(searchResults!!, onComingSoonBell = { item ->
-                        scope.launch { runCatching { ComingSoonRequestRepository.submit(appContext, item.id) } }
-                        selectedItem = item; selectedComingSoon = true; showPlayer = false
+                        scope.launch {
+                            runCatching { ComingSoonRequestRepository.submit(appContext, item.id) }
+                            selectedItem = item
+                            selectedComingSoon = true
+                            showPlayer = false
+                        }
                     }) { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
                     else -> Text("Press search to find movies and series", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
@@ -570,8 +574,12 @@ private fun HomeScreen() {
                     Spacer(Modifier.height(18.dp))
                     SectionHeading(section.title)
                     ContentRow(section.items, onComingSoonBell = { item ->
-                        scope.launch { runCatching { ComingSoonRequestRepository.submit(appContext, item.id) } }
-                        selectedItem = item; selectedComingSoon = true; showPlayer = false
+                        scope.launch {
+                            runCatching { ComingSoonRequestRepository.submit(appContext, item.id) }
+                            selectedItem = item
+                            selectedComingSoon = true
+                            showPlayer = false
+                        }
                     }) { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
                     if (section.title.equals("Trending Now", ignoreCase = true)) {
                         BrowseCategoryStrip(sections = homeSections) {
