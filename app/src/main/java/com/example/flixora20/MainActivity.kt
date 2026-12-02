@@ -846,7 +846,7 @@ private fun EmptyContentRow() {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("▧", color = Color(0xFF555555), fontSize = 25.sp)
                     Spacer(Modifier.height(5.dp))
-                    Text("Poster loading", color = MutedText, fontSize = 10.sp)
+                    Spacer(Modifier.height(1.dp))
                 }
             }
         }
