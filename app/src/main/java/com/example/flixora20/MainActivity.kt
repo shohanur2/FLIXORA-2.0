@@ -975,7 +975,7 @@ private fun BrowseSectorScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = gridState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp
             ),
@@ -1018,6 +1018,238 @@ private fun BrowseSectorScreen(
     }
 }
 
+
+@Composable
+private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Unit) {
+    val navigation = listOf("Home", "Browse", "Schedule", "Me")
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
+            .shadow(18.dp, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp))
+            .background(Brush.verticalGradient(colors = listOf(Color(0xD92B2B2B), Color(0xCC111111), Color(0xE6090909))))
+            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)), RoundedCornerShape(32.dp))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
+    ) {
+        navigation.forEachIndexed { index, label ->
+            val selected = selectedNavigation == index
+            val bubbleScale by animateFloatAsState(if (selected) 1.08f else 0.88f,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = 380f), label = "navigationBubbleScale")
+            val labelAlpha by animateFloatAsState(if (selected) 1f else 0.68f,
+                animationSpec = spring(stiffness = 480f), label = "navigationLabelAlpha")
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).clickable { onNavigate(index) }.padding(vertical = 1.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(44.dp).graphicsLayer { scaleX = bubbleScale; scaleY = bubbleScale }
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent),
+                    contentAlignment = Alignment.Center) {
+                    NavigationGlyph(label = label, selected = selected)
+                }
+                Text(label, color = if (selected) Color.White else MutedText, fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.graphicsLayer { alpha = labelAlpha })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchScreen(
+    sections: List<FlixoraHomeSection>,
+    searchText: String,
+    onSearchTextChange: (String) -> Unit,
+    searchResults: List<FlixoraMediaItem>?,
+    searchLoading: Boolean,
+    searchError: String?,
+    onSearch: (String) -> Unit,
+    onItemClick: (FlixoraMediaItem) -> Unit,
+    onBack: () -> Unit,
+    navigationBar: @Composable () -> Unit
+) {
+    val context = LocalContext.current.applicationContext
+    val keyboard = LocalSoftwareKeyboardController.current
+    var history by remember { mutableStateOf<List<String>>(emptyList()) }
+    val allItems = remember(sections) {
+        sections.filter { !it.isBanner }.flatMap { section ->
+            section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
+        }.distinctBy { it.id }
+    }
+    val recommendedItems = remember(allItems, searchText) {
+        if (searchText.isBlank()) {
+            val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
+                it.sourceSection.contains("popular", true) || it.sourceSection.contains("featured", true) }
+            (trending + allItems).distinctBy { it.id }.take(12)
+        } else allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) }
+            .distinctBy { it.id }.take(10)
+    }
+    val recommendedSearches = remember(allItems) {
+        val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
+            it.sourceSection.contains("popular", true) }
+        (trending + allItems).map { it.title.trim() }.filter { it.isNotBlank() }.distinct().take(12)
+    }
+    LaunchedEffect(Unit) {
+        history = context.getSharedPreferences("flixora_search_history", Context.MODE_PRIVATE)
+            .getString("queries", "").orEmpty().split("\n")
+            .map { it.trim() }.filter { it.isNotBlank() }.distinct().take(20)
+    }
+    fun submitSearch(value: String) {
+        val query = value.trim()
+        if (query.isBlank()) return
+        onSearchTextChange(query)
+        history = (listOf(query) + history.filterNot { it.equals(query, ignoreCase = true) }).take(20)
+        context.getSharedPreferences("flixora_search_history", Context.MODE_PRIVATE)
+            .edit().putString("queries", history.joinToString("\n")).apply()
+        keyboard?.hide()
+        onSearch(query)
+    }
+    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Panel).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center) { Text("‹", color = MainText, fontSize = 30.sp) }
+            Spacer(Modifier.width(10.dp))
+            Text("Search", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(48.dp)
+            .clip(RoundedCornerShape(24.dp)).background(Panel).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("⌕", color = MutedText, fontSize = 21.sp)
+            Spacer(Modifier.width(9.dp))
+            Box(Modifier.weight(1f)) {
+                if (searchText.isBlank()) Text("Search movies, web series, drama, anime...", color = MutedText, fontSize = 12.sp)
+                BasicTextField(value = searchText, onValueChange = onSearchTextChange, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submitSearch(searchText) }),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = MainText, fontSize = 14.sp, fontFamily = RobotoFont),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (searchText.isNotBlank()) Text("×", color = MainText, fontSize = 20.sp,
+                modifier = Modifier.clickable { onSearchTextChange("") }.padding(horizontal = 4.dp))
+            Text("Go", color = Color(0xFFD6AD55), fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { submitSearch(searchText) }.padding(start = 8.dp))
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 14.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (searchText.isNotBlank()) {
+                item {
+                    SectionHeading("Recommended Searches")
+                    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(recommendedItems, key = { _, item -> "suggest-" + item.id }) { _, item ->
+                            Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
+                                .clickable { submitSearch(item.title) }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                Text(item.title, color = MainText, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (history.isNotEmpty()) item {
+                    SectionHeading("Search History")
+                    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(history, key = { index, query -> "history-$index-$query" }) { _, query ->
+                            Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
+                                .clickable { submitSearch(query) }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("◷", color = MutedText, fontSize = 12.sp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(query, color = MainText, fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    SectionHeading("Recommended Searches")
+                    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(recommendedSearches, key = { index, query -> "recommended-$index-$query" }) { _, query ->
+                            Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
+                                .clickable { submitSearch(query) }.padding(horizontal = 13.dp, vertical = 9.dp)) {
+                                Text(query, color = MainText, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+            if (searchLoading) item { Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+            if (searchError != null) item { Text(searchError, color = Color(0xFFFFC857), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+            if (searchResults != null) {
+                item { SectionHeading("Search Results") }
+                if (searchResults.isEmpty()) item { Text("No results found", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)) }
+                else item { TwoRowPosterRail("Search Results", searchResults, onItemClick = onItemClick) }
+            }
+            item { SectionHeading("For You") }
+            item { ForYouSections(items = allItems, onItemClick = onItemClick) }
+        }
+        navigationBar()
+    }
+}
+
+@Composable
+private fun ForYouSections(
+    items: List<FlixoraMediaItem>,
+    onItemClick: (FlixoraMediaItem) -> Unit,
+    onComingSoonBell: ((FlixoraMediaItem) -> Unit)? = null
+) {
+    val groups = remember(items) {
+        listOf("Movies", "Web Series", "Drama", "Anime", "TV Shows").mapNotNull { type ->
+            val matching = items.filter { browseKind(it) == type }.distinctBy { it.id }
+            if (matching.isEmpty()) null else type to matching
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        groups.forEach { (title, groupItems) ->
+            Column {
+                SectionHeading(title)
+                TwoRowPosterRail(title, groupItems, onItemClick, onComingSoonBell)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TwoRowPosterRail(
+    title: String,
+    items: List<FlixoraMediaItem>,
+    onItemClick: (FlixoraMediaItem) -> Unit,
+    onComingSoonBell: ((FlixoraMediaItem) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val columns = remember(items) { items.chunked(2) }
+    LazyRow(Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        itemsIndexed(columns, key = { _, pair -> pair.first().id }) { _, pair ->
+            Column(Modifier.width(116.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { item ->
+                    Column(Modifier.fillMaxWidth().clickable { onItemClick(item) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Panel),
+                            contentAlignment = Alignment.Center) {
+                            if (item.cover.isNotBlank()) AsyncImage(
+                                model = ImageRequest.Builder(context).data(item.cover).size(360, 540)
+                                    .crossfade(false).diskCachePolicy(CachePolicy.ENABLED)
+                                    .memoryCachePolicy(CachePolicy.ENABLED).build(),
+                                contentDescription = item.title, contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize())
+                            else Text("▧", color = MutedText, fontSize = 22.sp)
+                            if (isComingSoonItem(item) && onComingSoonBell != null) {
+                                Box(Modifier.align(Alignment.TopEnd).padding(4.dp).clip(CircleShape)
+                                    .background(Color(0xCC111111)).clickable { onComingSoonBell(item) }.padding(5.dp)) {
+                                    Text("🔔", fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(item.title, color = MainText, fontSize = 10.sp, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun NavigationGlyph(label: String, selected: Boolean) {
@@ -1360,7 +1592,13 @@ private fun ComingSoonScreen(
         }
         Spacer(Modifier.height(24.dp))
         SectionHeading("For You")
-        ContentRow(recommendations, onItemClick = onItemClick)
+        ForYouSections(
+            items = recommendations,
+            onItemClick = onItemClick,
+            onComingSoonBell = { next ->
+                scope.launch { runCatching { ComingSoonRequestRepository.submit(context, next.id) } }
+            }
+        )
         Spacer(Modifier.height(24.dp))
     }
 }
