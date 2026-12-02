@@ -10,8 +10,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +50,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -93,6 +99,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -184,7 +192,6 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen() {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
-    val navigation = listOf("Home", "Browse", "Schedule", "Me")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
@@ -202,6 +209,18 @@ private fun HomeScreen() {
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+    val navigateToSector: (Int) -> Unit = { index ->
+        if (selectedNavigation != index) navigationHistory.add(selectedNavigation)
+        selectedNavigation = index.coerceIn(0, 3)
+        selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
+        selectedCategory = -1
+        showSearch = false
+        searchText = ""
+        searchResults = null
+        searchLoading = false
+        searchError = null
+        keyboard?.hide()
+    }
 
     BackHandler(
         enabled = showPlayer || selectedItem != null || showSearch || searchText.isNotBlank() ||
@@ -289,10 +308,7 @@ private fun HomeScreen() {
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
             onItemClick = { selectedBrowseCategory = null; selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false },
             navigationBar = {
-                BottomNavigationBar(selectedNavigation = selectedNavigation) { index ->
-                    selectedNavigation = index
-                    selectedBrowseCategory = if (index == 1) "All" else null
-                }
+                BottomNavigationBar(selectedNavigation = selectedNavigation, onNavigate = navigateToSector)
             }
         )
         return
@@ -323,12 +339,17 @@ private fun HomeScreen() {
             onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false; showSearch = false },
             onBack = { showSearch = false; keyboard?.hide() },
             navigationBar = {
-                BottomNavigationBar(selectedNavigation = selectedNavigation) { index ->
-                    selectedNavigation = index
-                    showSearch = false
-                    selectedBrowseCategory = if (index == 1) "All" else null
-                }
+                BottomNavigationBar(selectedNavigation = selectedNavigation, onNavigate = navigateToSector)
             }
+        )
+        return
+    }
+
+    if (selectedNavigation == 2 || selectedNavigation == 3) {
+        NavigationSectorScreen(
+            title = if (selectedNavigation == 2) "Saved" else "Me",
+            selectedNavigation = selectedNavigation,
+            onNavigate = navigateToSector
         )
         return
     }
@@ -589,11 +610,7 @@ private fun HomeScreen() {
             }
         }
 
-        BottomNavigationBar(selectedNavigation = selectedNavigation) { index ->
-            if (selectedNavigation != index) navigationHistory.add(selectedNavigation)
-            selectedNavigation = index
-            if (index == 1) selectedBrowseCategory = "All"
-        }
+        BottomNavigationBar(selectedNavigation = selectedNavigation, onNavigate = navigateToSector)
 
     }
 }
@@ -847,14 +864,6 @@ private fun BrowseSectorScreen(
     var minimumRating by remember { mutableStateOf("All") }
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    val entryProgress by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.92f, stiffness = 520f),
-        label = "browseScreenEntry"
-    )
-
     val homeItems = remember(sections) {
         sections.filter { !it.isBanner }.flatMap { section ->
             section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
@@ -918,11 +927,7 @@ private fun BrowseSectorScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()
-        .graphicsLayer {
-            alpha = entryProgress
-            translationY = (1f - entryProgress) * 14.dp.toPx()
-        }) {
+    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1038,91 +1043,188 @@ private fun BrowseSectorScreen(
 
 @Composable
 private fun BottomNavigationBar(selectedNavigation: Int, onNavigate: (Int) -> Unit) {
-    val navigation = listOf("Home", "Browse", "Schedule", "Me")
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(Brush.verticalGradient(colors = listOf(
-                Color.White.copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.07f),
-                Color.White.copy(alpha = 0.12f)
-            )))
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+    val pulseTransition = rememberInfiniteTransition(label = "flixoraLogoPulse")
+    val pulse by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 950),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "flixoraLogoPulseValue"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Panel)
+            .navigationBarsPadding()
     ) {
-        val segmentWidth = maxWidth / navigation.size
-        val bubbleWidth by animateDpAsState(
-            targetValue = if (selectedNavigation in navigation.indices) 58.dp else 44.dp,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-            label = "navigationBubbleWidth"
-        )
-        val bubbleOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedNavigation.coerceIn(navigation.indices) +
-                (segmentWidth - bubbleWidth) / 2,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
-            label = "navigationBubblePosition"
-        )
-        Canvas(
-            modifier = Modifier.width(bubbleWidth).height(44.dp)
-                .graphicsLayer { translationX = bubbleOffset.toPx() }
-        ) {
-            val w = size.width
-            val h = size.height
-            val wave = Path().apply {
-                moveTo(14f, 0f)
-                cubicTo(w * 0.28f, 0f, w * 0.28f, h * 0.12f, w * 0.5f, h * 0.12f)
-                cubicTo(w * 0.72f, h * 0.12f, w * 0.72f, 0f, w - 14f, 0f)
-                cubicTo(w - 4f, 0f, w, h * 8f / 44f, w, h * 0.38f)
-                cubicTo(w, h * 0.58f, w - 5f, h, w - 14f, h)
-                cubicTo(w * 0.72f, h, w * 0.72f, h * 0.88f, w * 0.5f, h * 0.88f)
-                cubicTo(w * 0.28f, h * 0.88f, w * 0.28f, h, 14f, h)
-                cubicTo(5f, h, 0f, h * 0.72f, 0f, h * 0.5f)
-                cubicTo(0f, h * 0.25f, 5f, 0f, 14f, 0f)
-                close()
-            }
-            drawPath(wave, Color.White.copy(alpha = 0.15f))
-        }
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .border(
+                    BorderStroke(0.5.dp, Color.White.copy(alpha = 0.06f)),
+                    RoundedCornerShape(0.dp)
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            navigation.forEachIndexed { index, label ->
-                val selected = selectedNavigation == index
-                val bubbleScale by animateFloatAsState(
-                    if (selected) 1.10f else 0.92f,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
-                    label = "navigationIconExpansion"
-                )
-                val labelAlpha by animateFloatAsState(
-                    if (selected) 1f else 0.68f,
-                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 620f),
-                    label = "navigationLabelAlpha"
-                )
+            OriginalBottomNavItem(
+                selected = selectedNavigation == 1,
+                label = "Browser",
+                iconLabel = "Browser",
+                onClick = { onNavigate(1) }
+            )
+            Spacer(Modifier.weight(1f))
+            OriginalBottomNavItem(
+                selected = selectedNavigation == 2,
+                label = "Saved",
+                iconLabel = "Saved",
+                onClick = { onNavigate(2) }
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-                        .clickable { onNavigate(index) }.padding(vertical = 1.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(70.dp)
+                        .clip(RoundedCornerShape(34.dp))
+                        .clickable { onNavigate(0) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Box(
-                        Modifier.size(44.dp).graphicsLayer {
-                            scaleX = bubbleScale
-                            scaleY = bubbleScale
-                        },
+                        modifier = Modifier
+                            .size(58.dp)
+                            .graphicsLayer {
+                                val scale = 1f + pulse * 0.065f
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(CircleShape)
+                            .background(Panel)
+                            .border(
+                                width = 2.7.dp,
+                                color = Color.White.copy(
+                                    alpha = if (selectedNavigation == 0) 0.92f + pulse * 0.08f
+                                    else 0.70f + pulse * 0.10f
+                                ),
+                                shape = CircleShape
+                            )
+                            .padding(3.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        NavigationGlyph(label = label, selected = selected)
+                        Image(
+                            painter = painterResource(R.drawable.flixora_logo),
+                            contentDescription = "FLIXORA Home",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .graphicsLayer {
+                                    translationX = (pulse - 0.5f) * size.width * 2.4f
+                                }
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = 0.02f),
+                                            Color.White.copy(alpha = 0.30f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
                     }
+                    Spacer(Modifier.height(1.dp))
                     Text(
-                        label,
-                        color = if (selected) Color.White else MutedText,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.graphicsLayer { alpha = labelAlpha }
+                        "Flixora",
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontFamily = OpenSansFont,
+                        fontSize = 10.5.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.05.sp
                     )
                 }
             }
+            OriginalBottomNavItem(
+                selected = selectedNavigation == 3,
+                label = "Me",
+                iconLabel = "Me",
+                onClick = { onNavigate(3) }
+            )
         }
+    }
+}
+
+@Composable
+private fun OriginalBottomNavItem(
+    selected: Boolean,
+    label: String,
+    iconLabel: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .height(56.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(26.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            NavigationGlyph(label = iconLabel, selected = selected)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label,
+            color = if (selected) Accent else MutedText,
+            fontSize = 11.sp,
+            lineHeight = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun NavigationSectorScreen(
+    title: String,
+    selectedNavigation: Int,
+    onNavigate: (Int) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Background)
+            .statusBarsPadding()
+    ) {
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                title,
+                color = MainText,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = OpenSansFont
+            )
+        }
+        BottomNavigationBar(
+            selectedNavigation = selectedNavigation,
+            onNavigate = onNavigate
+        )
     }
 }
 
@@ -1371,63 +1473,38 @@ private fun TwoRowPosterRail(
 
 @Composable
 private fun NavigationGlyph(label: String, selected: Boolean) {
-    val iconColor = if (selected) Color.White else Color(0xFFB8B8B8)
+    val iconColor = if (selected) Accent else MutedText
     Canvas(Modifier.size(24.dp)) {
         val sx = size.width / 24f
         val sy = size.height / 24f
         fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * sx, y * sy)
         val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
         when (label) {
-            "Home" -> {
-                val roof = Path().apply {
-                    moveTo(3f * sx, 10.5f * sy)
-                    lineTo(12f * sx, 3f * sy)
-                    lineTo(21f * sx, 10.5f * sy)
-                }
-                drawPath(roof, iconColor, style = stroke)
-                val house = Path().apply {
-                    moveTo(5.5f * sx, 9.5f * sy)
-                    lineTo(5.5f * sx, 20.5f * sy)
-                    lineTo(18.5f * sx, 20.5f * sy)
-                    lineTo(18.5f * sx, 9.5f * sy)
-                }
-                drawPath(house, iconColor, style = stroke)
-                drawLine(iconColor, p(10f, 20.5f), p(10f, 14f), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(14f, 14f), p(14f, 20.5f), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
-            }
-            "Browse" -> {
+            "Browser" -> {
                 drawRoundRect(
                     iconColor,
-                    topLeft = p(2.5f, 3.5f),
-                    size = androidx.compose.ui.geometry.Size(19f * sx, 17f * sy),
+                    topLeft = p(2.5f, 5f),
+                    size = androidx.compose.ui.geometry.Size(19f * sx, 13.5f * sy),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * sx, 2.5f * sy),
                     style = stroke
                 )
-                drawLine(iconColor, p(2.5f, 8f), p(21.5f, 8f), strokeWidth = 1.6.dp.toPx())
-                drawCircle(iconColor, 0.8f * sx, p(5.2f, 5.8f))
-                drawCircle(iconColor, 0.8f * sx, p(8f, 5.8f))
-                drawLine(iconColor, p(7f, 12f), p(17f, 12f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(7f, 15.5f), p(14f, 15.5f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(8f, 18.5f), p(16f, 18.5f), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(10f, 18.5f), p(9f, 21f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(14f, 18.5f), p(15f, 21f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(8f, 5f), p(5f, 2.5f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(16f, 5f), p(19f, 2.5f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
             }
-            "Schedule" -> {
-                drawRoundRect(
-                    iconColor,
-                    topLeft = p(3f, 4.5f),
-                    size = androidx.compose.ui.geometry.Size(18f * sx, 17f * sy),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * sx, 2.5f * sy),
-                    style = stroke
-                )
-                drawLine(iconColor, p(3.5f, 9f), p(20.5f, 9f), strokeWidth = 1.7.dp.toPx())
-                drawLine(iconColor, p(8f, 2.5f), p(8f, 6.5f), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(16f, 2.5f), p(16f, 6.5f), strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                listOf(7f to 12f, 12f to 12f, 7f to 16f, 12f to 16f).forEach { (x, y) ->
-                    drawRoundRect(
-                        iconColor,
-                        topLeft = p(x, y),
-                        size = androidx.compose.ui.geometry.Size(2.5f * sx, 2.5f * sy),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.5f * sx, 0.5f * sy)
-                    )
+            "Saved" -> {
+                val bookmark = Path().apply {
+                    moveTo(6f * sx, 3f * sy)
+                    lineTo(18f * sx, 3f * sy)
+                    lineTo(18f * sx, 21f * sy)
+                    lineTo(12f * sx, 17f * sy)
+                    lineTo(6f * sx, 21f * sy)
+                    close()
                 }
+                drawPath(bookmark, iconColor, style = stroke)
+                drawLine(iconColor, p(9f, 8f), p(15f, 8f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
             }
             else -> {
                 drawCircle(iconColor, 4f * sx, p(12f, 7.5f), style = stroke)
