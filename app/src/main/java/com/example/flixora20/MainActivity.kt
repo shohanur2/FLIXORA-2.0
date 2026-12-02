@@ -194,17 +194,79 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
+            var hasValidatedInternet by remember { mutableStateOf(OfflineConnectivity.hasValidatedInternet(this@MainActivity)) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
+                    delay(12_000L)
+                }
+            }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Background) {
                     CompositionLocalProvider(
                         androidx.compose.material3.LocalTextStyle provides
                             androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RobotoFont)
                     ) {
-                        HomeScreen()
+                        Box(Modifier.fillMaxSize()) {
+                            HomeScreen()
+                            if (!hasValidatedInternet) {
+                                OfflineStatusBanner(
+                                    onRetry = {
+                                        hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
+                                    },
+                                    onWifiSettings = {
+                                        OfflineConnectivity.openWifiSettings(this@MainActivity)
+                                    },
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OfflineStatusBanner(
+    onRetry: () -> Unit,
+    onWifiSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF19150B))
+            .border(1.dp, NavigationGold.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(8.dp).clip(CircleShape).background(NavigationGold)
+        )
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text("You're offline", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Some features may be unavailable", color = Color(0xFFBDB5A2), fontSize = 11.sp)
+        }
+        Text(
+            "Retry",
+            color = NavigationGoldLight,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable(onClick = onRetry).padding(horizontal = 8.dp, vertical = 8.dp)
+        )
+        Text(
+            "Wi-Fi",
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = onWifiSettings).padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
+        )
     }
 }
 
