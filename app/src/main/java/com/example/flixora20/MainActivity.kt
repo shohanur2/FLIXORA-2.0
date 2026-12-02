@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1079,15 +1081,27 @@ private fun BottomNavigationBar(
     onNavigate: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val glassShape = RoundedCornerShape(32.dp)
     Row(
         modifier = modifier
             .fillMaxWidth(0.92f)
             .padding(bottom = 22.dp)
             .navigationBarsPadding()
             .height(62.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(Color.White.copy(alpha = 0.075f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(32.dp))
+            .shadow(10.dp, glassShape, ambientColor = Color.White.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.18f))
+            .clip(glassShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.075f),
+                        Color.White.copy(alpha = 0.11f)
+                    )
+                )
+            )
+            .border(1.dp, Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f))
+            ), glassShape)
             .padding(horizontal = 5.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly
@@ -1107,10 +1121,25 @@ private fun OriginalBottomNavItem(
     iconLabel: String,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val bubbleScale by animateFloatAsState(
+        targetValue = if (pressed) 0.88f else if (selected) 1.045f else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+        label = "navigationBubbleScale"
+    )
     Column(
         modifier = modifier
             .height(56.dp)
-            .clickable(onClick = onClick),
+            .graphicsLayer {
+                scaleX = bubbleScale
+                scaleY = bubbleScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
