@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -333,149 +334,155 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit) {
         onDispose { activePlayer?.release() }
     }
 
+    var showLanguagePanel by remember(item.id) { mutableStateOf(false) }
+    var showQualityPanel by remember(item.id) { mutableStateOf(false) }
+    var showInfo by remember(item.id) { mutableStateOf(false) }
+    var playbackSpeed by remember(item.id) { mutableStateOf(1f) }
+    var fitMode by remember(item.id) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    val gold = Color(0xFFD6AD55)
+    val glass = Color(0xCC101010)
     Column(Modifier.fillMaxSize().background(PlayerBackground)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("‹  Back", color = PlayerText, modifier = Modifier.clickable(onClick = onBack))
-            Spacer(Modifier.weight(1f))
-            Text("FLIXORA PLAYER", color = PlayerText, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
-        }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            AndroidView(
-                factory = { viewContext ->
-                    PlayerView(viewContext).apply {
+        BoxWithConstraints(Modifier.fillMaxWidth().then(if (isLandscape) Modifier.weight(1f) else Modifier)) {
+            val videoModifier = if (isLandscape) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            Box(videoModifier.background(Color.Black)) {
+                AndroidView(factory = { vc ->
+                    PlayerView(vc).apply {
                         useController = false
-                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                        this.player = player
+                        resizeMode = fitMode
+                        player = this@MovieBoxPlayerScreen.player
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
                     }
-                },
-                update = { it.player = player },
-                modifier = Modifier.fillMaxSize()
-            )
-            Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹  Back", color = Color.White,
-                        modifier = Modifier.clip(RoundedCornerShape(18.dp))
-                            .background(Color.Black.copy(alpha = 0.22f))
-                            .clickable(onClick = onBack)
-                            .padding(horizontal = 12.dp, vertical = 8.dp))
-                    Spacer(Modifier.weight(1f))
-                    if (loading) Text("Loading…", color = Color.White, fontSize = 11.sp)
-                }
-                Column {
+                }, update = { it.player = player; it.resizeMode = fitMode }, modifier = Modifier.fillMaxSize())
+                Column(Modifier.fillMaxSize().padding(horizontal = if (isLandscape) 26.dp else 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 20.sp,
-                            modifier = Modifier.clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.20f))
-                                .clickable { player?.let { active -> if (active.isPlaying) active.pause() else active.play() } }
-                                .padding(horizontal = 12.dp, vertical = 7.dp))
-                        Slider(
-                            value = if (playbackDuration > 0L) playbackPosition.toFloat().coerceIn(0f, playbackDuration.toFloat()) else 0f,
-                            onValueChange = { value ->
-                                playbackPosition = value.toLong()
-                                if (playbackDuration > 0L) player?.seekTo(value.toLong())
-                            },
-                            valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat()),
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White.copy(alpha = 0.92f),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-                                activeTickColor = Color.Transparent,
-                                inactiveTickColor = Color.Transparent
-                            )
-                        )
-                        Text("${playbackPosition / 60000}:${((playbackPosition / 1000) % 60).toString().padStart(2, '0')}",
-                            color = Color.White, fontSize = 10.sp)
+                        PlayerIconButton("‹", gold, glass, onBack)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (item.isSeries) Text("S" + selectedSeason + " · E" + selectedEpisode, color = Color.White.copy(alpha=.7f), fontSize = 10.sp)
+                        }
+                        if (loading) Text("Loading", color = Color.White, fontSize = 10.sp)
+                        PlayerIconButton("▣", gold, glass, {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                        })
+                        PlayerIconButton(if (isLandscape) "↙" else "⛶", gold, glass, {
+                            activity?.requestedOrientation = if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        })
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        Text("PiP", color = Color.White, fontSize = 11.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                                .background(Color.Black.copy(alpha = 0.20f))
-                                .clickable {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
-                                    }
-                                }.padding(horizontal = 12.dp, vertical = 7.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isLandscape) "Portrait" else "Landscape", color = Color.White, fontSize = 11.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                                .background(Color.Black.copy(alpha = 0.20f))
-                                .clickable {
-                                    activity?.requestedOrientation = if (isLandscape)
-                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                    else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                }.padding(horizontal = 12.dp, vertical = 7.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        PlayerIconButton("↶10", Color.White, glass, { player?.let { it.seekTo((it.currentPosition-10000L).coerceAtLeast(0L)) } }, true)
+                        Spacer(Modifier.width(34.dp))
+                        PlayerIconButton(if (playing) "Ⅱ" else "▶", gold, glass, { player?.let { if(it.isPlaying) it.pause() else it.play() } }, true)
+                        Spacer(Modifier.width(34.dp))
+                        PlayerIconButton("↷10", Color.White, glass, { player?.let { it.seekTo((it.currentPosition+10000L).coerceAtMost(it.duration.coerceAtLeast(0L))) } }, true)
+                    }
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(playerTime(playbackPosition), color = Color.White, fontSize = 10.sp)
+                            Slider(value = if(playbackDuration>0L) playbackPosition.toFloat().coerceIn(0f,playbackDuration.toFloat()) else 0f,
+                                onValueChange = { playbackPosition=it.toLong(); if(playbackDuration>0L) player?.seekTo(it.toLong()) },
+                                valueRange = 0f..playbackDuration.coerceAtLeast(1L).toFloat(),
+                                modifier = Modifier.weight(1f).padding(horizontal=8.dp).height(24.dp),
+                                colors = SliderDefaults.colors(thumbColor=gold,activeTrackColor=gold,inactiveTrackColor=Color.White.copy(alpha=.34f),
+                                    activeTickColor=Color.Transparent,inactiveTickColor=Color.Transparent))
+                            Text(playerTime(playbackDuration), color=Color.White,fontSize=10.sp)
+                        }
+                        if(isLandscape) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End,verticalAlignment=Alignment.CenterVertically) {
+                            PlayerControlPill("▣","Fit") { fitMode=if(fitMode==AspectRatioFrameLayout.RESIZE_MODE_FIT) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT }
+                            PlayerControlPill("◉","Language") { showLanguagePanel=!showLanguagePanel; showQualityPanel=false }
+                            PlayerControlPill("1×",playbackSpeed.toString()+"×") { playbackSpeed=when(playbackSpeed){1f->1.25f;1.25f->1.5f;1.5f->2f;else->1f}; player?.setPlaybackSpeed(playbackSpeed) }
+                            PlayerControlPill("⚙", "Quality") { showQualityPanel=!showQualityPanel; showLanguagePanel=false }
+                        }
+                    }
+                }
+                if(showLanguagePanel || showQualityPanel) Column(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=if(isLandscape) 88.dp else 58.dp)
+                    .width(225.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xD9161616)).padding(14.dp)) {
+                    if(showLanguagePanel) {
+                        Text("LANGUAGE",color=gold,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                        Text(selectedStream?.label ?: "Original audio",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=7.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text("SUBTITLES",color=gold,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                        if(subtitles.isEmpty()) Text("Off · No subtitle tracks",color=Color.White,fontSize=11.sp)
+                        else subtitles.forEach { Text(it.label,color=Color.White,fontSize=11.sp,modifier=Modifier.padding(top=5.dp)) }
+                        Text("Delay     −     0.0s     +",color=Color.White.copy(alpha=.8f),fontSize=10.sp,modifier=Modifier.padding(top=9.dp))
+                    }
+                    if(showQualityPanel) {
+                        Text("VIDEO QUALITY",color=gold,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                        streams.forEach { st -> Row(Modifier.fillMaxWidth().clickable { selectedStream=st; showQualityPanel=false }.padding(vertical=7.dp)) {
+                            Text(st.label.ifBlank { st.kind.uppercase() },color=Color.White,fontSize=12.sp)
+                            Spacer(Modifier.weight(1f)); if(selectedStream==st) Text("✓",color=gold)
+                        } }
                     }
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().weight(1f).padding(16.dp)) {
-            Text(item.title, color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
-            Spacer(Modifier.height(5.dp))
-            Text(
-                if (item.isSeries) "Season $selectedSeason  •  Episode $selectedEpisode" else "Movie",
-                color = PlayerMuted, fontSize = 12.sp
-            )
-            if (loading) {
-                Spacer(Modifier.height(14.dp))
-                Text("Resolving MovieBox streams…", color = PlayerMuted, fontSize = 13.sp)
-            }
-            error?.let {
-                Spacer(Modifier.height(12.dp))
-                Text(it, color = Color(0xFFFFC857), fontSize = 12.sp)
-                Text("Retry", color = PlayerText, modifier = Modifier.clickable {
-                    scope.launch { resolve(selectedSeason, selectedEpisode) }
-                }.padding(top = 10.dp))
-            }
-            if (item.isSeries && seasons.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                Text("Seasons", color = PlayerText, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    seasons.forEach { season ->
-                        SelectorChip("Season ${season.first}", selectedSeason == season.first) {
-                            selectedSeason = season.first
-                            selectedEpisode = season.second.first()
-                            scope.launch { resolve(selectedSeason, selectedEpisode) }
-                        }
-                    }
+        if(!isLandscape) Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=14.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.title,color=PlayerText,fontSize=21.sp,fontWeight=FontWeight.Bold,fontFamily=OpenSansFont)
+                    Text(listOf(item.rating.takeIf{it.isNotBlank()}?.let{"★ "+it},item.releaseDate.ifBlank{item.year},
+                        when(item.subjectType){1->"Movie";2->"Web Series";3->"Drama";4->"Anime";6->"TV Show";else->if(item.isSeries)"Series" else "Movie"})
+                        .filterNotNull().filter{it.isNotBlank()}.joinToString("  ·  "),color=PlayerMuted,fontSize=11.sp)
                 }
-                val episodes = seasons.firstOrNull { it.first == selectedSeason }?.second.orEmpty()
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    episodes.forEach { ep ->
-                        SelectorChip("E$ep", selectedEpisode == ep) {
-                            selectedEpisode = ep
-                            scope.launch { resolve(selectedSeason, selectedEpisode) }
-                        }
-                    }
+                PlayerIconButton("ⓘ",gold,PlayerPanel) { showInfo=!showInfo }
+            }
+            if(showInfo && item.description.isNotBlank()) Text(item.description,color=PlayerMuted,fontSize=12.sp,modifier=Modifier.padding(top=9.dp))
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                PlayerAction("＋","My List",gold); PlayerAction("↗","Share",gold); PlayerAction("⇩","Download",gold); PlayerAction("▤","Downloads",gold)
+            }
+            if(loading) Text("Finding streams…",color=PlayerMuted,fontSize=12.sp,modifier=Modifier.padding(top=14.dp))
+            error?.let { Text(it,color=Color(0xFFFFC857),fontSize=12.sp,modifier=Modifier.padding(top=10.dp)); Text("Retry",color=gold,modifier=Modifier.clickable { scope.launch { resolve(selectedSeason,selectedEpisode) } }.padding(top=8.dp)) }
+            if(item.isSeries && seasons.isNotEmpty()) {
+                Spacer(Modifier.height(22.dp)); Text("Episodes",color=PlayerText,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    SelectorChip("All",selectedEpisode==0) { selectedEpisode=0 }
+                    seasons.forEach { se -> SelectorChip("Season "+se.first,selectedSeason==se.first) { selectedSeason=se.first; selectedEpisode=0 } }
+                }
+                val eps=seasons.firstOrNull{it.first==selectedSeason}?.second.orEmpty()
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    eps.forEach { ep -> SelectorChip(ep.toString().padStart(2,'0'),selectedEpisode==ep) { selectedEpisode=ep; scope.launch { resolve(selectedSeason,selectedEpisode) } } }
+                }
+                if(selectedEpisode==0) Text("Select an episode to play",color=PlayerMuted,fontSize=11.sp,modifier=Modifier.padding(top=7.dp))
+            }
+            if(streams.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp)); Text("Playback options",color=PlayerText,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    streams.forEach { st -> SelectorChip(st.label.ifBlank{st.kind.uppercase()},selectedStream==st) { selectedStream=st } }
                 }
             }
-            if (streams.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                Text("Audio / Quality", color = PlayerText, fontWeight = FontWeight.SemiBold)
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    streams.forEach { stream ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .background(if (selectedStream == stream) Color(0xFF303030) else PlayerPanel)
-                                .clickable { selectedStream = stream }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(stream.label.ifBlank { stream.kind.uppercase() }, color = PlayerText, fontSize = 12.sp)
-                            Spacer(Modifier.weight(1f))
-                            if (selectedStream == stream) Text("✓", color = PlayerText)
-                        }
-                    }
-                }
-            }
+            Spacer(Modifier.height(22.dp)); Text("For You",color=PlayerText,fontSize=17.sp,fontWeight=FontWeight.Bold)
+            Text("Recommended titles",color=PlayerMuted,fontSize=11.sp,modifier=Modifier.padding(top=8.dp,bottom=16.dp))
         }
     }
+}
+
+
+@Composable
+private fun PlayerIconButton(glyph: String, accent: Color, surface: Color, onClick: () -> Unit, large: Boolean = false) {
+    Box(Modifier.padding(horizontal=3.dp).clip(CircleShape).background(surface).clickable(onClick=onClick)
+        .padding(if(large) 15.dp else 9.dp),contentAlignment=Alignment.Center) {
+        Text(glyph,color=accent,fontSize=if(large)24.sp else 17.sp,fontWeight=FontWeight.SemiBold)
+    }
+}
+@Composable
+private fun PlayerControlPill(glyph:String,label:String,onClick:()->Unit) {
+    Row(Modifier.padding(start=7.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xAA111111))
+        .clickable(onClick=onClick).padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(glyph,color=Color(0xFFD6AD55),fontSize=13.sp); Spacer(Modifier.width(5.dp)); Text(label,color=Color.White,fontSize=10.sp)
+    }
+}
+@Composable
+private fun PlayerAction(glyph:String,label:String,accent:Color) {
+    Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.clip(RoundedCornerShape(12.dp))
+        .background(Color(0xFF171717)).padding(horizontal=13.dp,vertical=9.dp)) {
+        Text(glyph,color=accent,fontSize=19.sp); Text(label,color=Color.White,fontSize=9.sp)
+    }
+}
+private fun playerTime(ms:Long):String {
+    val t=ms.coerceAtLeast(0L)/1000L
+    return (t/3600).toString()+":"+((t/60)%60).toString().padStart(2,'0')+":"+(t%60).toString().padStart(2,'0')
 }
 
 @Composable
