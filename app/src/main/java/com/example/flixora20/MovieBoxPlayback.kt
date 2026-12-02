@@ -1028,7 +1028,13 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                                     .clickable { onItemClick(related) }
                             ) {
                                 coil.compose.AsyncImage(
-                                    model = related.cover.ifBlank { related.backdrop },
+                                    model = coil.request.ImageRequest.Builder(context)
+                                        .data(related.cover.ifBlank { related.backdrop })
+                                        .size(360, 540)
+                                        .crossfade(false)
+                                        .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                                        .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                                        .build(),
                                     contentDescription = related.title,
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                     modifier = Modifier.fillMaxWidth().height(158.dp)
