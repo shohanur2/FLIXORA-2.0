@@ -220,15 +220,6 @@ private fun HomeScreen() {
             }
     }
 
-    if (selectedCategory >= 0) {
-        CategoryScreen(
-            category = categories[selectedCategory],
-            onBack = { selectedCategory = -1 },
-            onItemClick = { selectedItem = it; showPlayer = false }
-        )
-        return
-    }
-
     if (selectedItem != null) {
         val currentItem = selectedItem!!
         if (showPlayer) {
@@ -240,6 +231,15 @@ private fun HomeScreen() {
                 onPlay = { showPlayer = true }
             )
         }
+        return
+    }
+
+    if (selectedCategory >= 0) {
+        CategoryScreen(
+            category = categories[selectedCategory],
+            onBack = { selectedCategory = -1 },
+            onItemClick = { selectedItem = it; showPlayer = false }
+        )
         return
     }
 
