@@ -7,6 +7,7 @@ import com.example.flixora20.data.ComingSoonRequestRepository
 import android.os.Bundle
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateDpAsState
@@ -180,6 +181,9 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Background) {
@@ -697,7 +701,7 @@ private fun CategoryScreen(
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp
+                start = 14.dp, end = 14.dp, top = 8.dp, bottom = 112.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -947,7 +951,8 @@ private fun BrowseSectorScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(Background)) {
+      Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1056,7 +1061,13 @@ private fun BrowseSectorScreen(
                 }
             }
         }
-        navigationBar()
+      }
+      Box(
+          modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+          contentAlignment = Alignment.Center
+      ) {
+          navigationBar()
+      }
     }
 }
 
