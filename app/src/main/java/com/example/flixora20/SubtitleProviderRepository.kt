@@ -45,8 +45,12 @@ internal object SubtitleProviderRepository {
             .put("languages", supportedLanguages.joinToString(","))
             .put("season", season)
             .put("episode", episode)
-        val payload = post(body)
-        val rows = payload.optJSONArray("subtitles") ?: return@withContext emptyList()
+        var payload = post(body)
+        var rows = payload.optJSONArray("subtitles") ?: org.json.JSONArray()
+        if (rows.length() == 0) {
+            payload = post(JSONObject(body.toString()).put("action", "search_last_resort"))
+            rows = payload.optJSONArray("subtitles") ?: org.json.JSONArray()
+        }
         buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
