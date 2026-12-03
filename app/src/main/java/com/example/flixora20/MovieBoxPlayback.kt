@@ -522,7 +522,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
             nextPlayer.setMediaItem(mediaItem)
             if (playbackPosition > 0L) nextPlayer.seekTo(playbackPosition)
             nextPlayer.prepare()
-            nextPlayer.playWhenReady = true
+            nextPlayer.playWhenReady = (activity as? MainActivity)?.shouldStartPlayback() ?: true
             player = nextPlayer
         }.onFailure { failure ->
             android.util.Log.e("FLIXORA_PLAYER", "Media player initialization failed", failure)
