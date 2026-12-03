@@ -1761,8 +1761,10 @@ private fun SearchScreen(
                 if (searchResults.isEmpty()) item {
                     Text("No results found", color = MutedText, fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp))
-                } else item {
-                    TwoRowPosterRail("Search Results", searchResults, onItemClick = onItemClick)
+                } else {
+                    itemsIndexed(searchResults, key = { _, item -> "search-result-" + item.id }) { _, item ->
+                        SearchResultListRow(item = item, onClick = { onItemClick(item) })
+                    }
                 }
             }
             if (!showResultsPage) {
@@ -1771,6 +1773,82 @@ private fun SearchScreen(
             }
         }
         navigationBar()
+    }
+}
+
+@Composable
+private fun SearchResultListRow(
+    item: FlixoraMediaItem,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Panel)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(82.dp)
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF252525)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (item.cover.isNotBlank()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(item.cover)
+                        .size(300, 450)
+                        .crossfade(false)
+                        .diskCachePolicy(CachePolicy.ENABLED)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .build(),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text("▧", color = MutedText, fontSize = 24.sp)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                item.title,
+                color = MainText,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = RobotoFont,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            if (item.rating.isNotBlank()) {
+                Spacer(Modifier.height(5.dp))
+                FlixoraGoldenRating(item.rating, 11.sp)
+            }
+            if (item.description.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    item.description,
+                    color = MutedText,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontFamily = RobotoFont,
+                    maxLines = 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
