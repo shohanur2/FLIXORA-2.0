@@ -89,7 +89,7 @@ internal object FlixoraDownloadStore {
         get(context,id)?.let{File(it.filePath).parentFile?.deleteRecursively()}
         val a=JSONArray(); all(context).filterNot{it.id==id}.forEach{d->
             val h=JSONObject();d.headers.forEach{(k,v)->h.put(k,v)}
-            a.put(JSONObject().put("id",d.id).put("title",d.title).put("subtitle",d.subtitle).put("poster",d.poster).put("url",d.sourceUrl).put("headers",h).put("path",d.filePath).put("downloaded",d.downloaded).put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds))
+            a.put(JSONObject().put("id",d.id).put("title",d.title).put("subtitle",d.subtitle).put("poster",d.poster).put("url",d.sourceUrl).put("headers",h).put("path",d.filePath).put("downloaded",d.downloaded).put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds).put("rating",d.rating).put("contentType",d.contentType))
         }
         context.getSharedPreferences(PREFS,0).edit().putString(KEY_RECORDS,a.toString()).remove("paused_$id").apply()
     }
@@ -192,12 +192,27 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
         if(segments.isEmpty()) error("HLS playlist contains no media segments")
         val keyFiles=mutableMapOf<String,String>()
         val rewritten=mutableListOf<String>();var segIndex=0;var downloaded=0L;var total=0L;var last=0L;var lastAt=System.currentTimeMillis()
+        var totalKnown = true
         segments.forEach { segment ->
+            var segmentSize = 0L
             val probe=connection(segment.url,r.headers)
-            try { probe.requestMethod="HEAD";probe.connect();total+=probe.getHeaderFieldLong("Content-Length",0L).coerceAtLeast(0L) }
-            catch(_:Exception) { }
+            try {
+                probe.requestMethod="HEAD";probe.connect()
+                segmentSize=probe.getHeaderFieldLong("Content-Length",0L)
+            } catch(_:Exception) { }
             finally { probe.disconnect() }
+            if(segmentSize<=0L) {
+                val rangeProbe=connection(segment.url,r.headers)
+                try {
+                    rangeProbe.setRequestProperty("Range","bytes=0-0");rangeProbe.connect()
+                    segmentSize=rangeProbe.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()
+                        ?: rangeProbe.getHeaderFieldLong("Content-Length",0L)
+                } catch(_:Exception) { }
+                finally { rangeProbe.disconnect() }
+            }
+            if(segmentSize>0L) total+=segmentSize else totalKnown=false
         }
+        if(!totalKnown) total=0L
         for(line in lines) {
             if(line.startsWith("#EXT-X-KEY")&&line.contains("URI=")) {
                 val uri=Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)?:error("Unsupported HLS encryption key")
@@ -221,8 +236,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
                 val name="segment_${segIndex.toString().padStart(5,'0')}.bin";val file=File(root,name)
                 if(!file.exists()||file.length()==0L) fetchToFile(seg.url,file,r.headers)
                 downloaded+=file.length()
-                if(total<=0L&&segIndex>0) total=downloaded*segments.size/segIndex
-                val now=System.currentTimeMillis();val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L)
+                 val now=System.currentTimeMillis();val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L)
                 update(r,downloaded,total,speed,"Downloading",duration);last=downloaded;lastAt=now
                 rewritten+=name
             } else rewritten+=line
@@ -281,6 +295,7 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
         val durations=Regex("#EXTINF:([0-9.]+)").findAll(body).mapNotNull{it.groupValues[1].toDoubleOrNull()}.toList()
         val segments=body.lines().map{it.trim()}.filter{it.isNotEmpty()&&!it.startsWith("#")}.map{resolve(base,it)}
         var sampleBytes=0L
+        var allSizesKnown=segments.isNotEmpty()
         segments.forEach { segment ->
             val h=open(segment,"HEAD")
             try {
@@ -292,10 +307,10 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
                     try { probe.setRequestProperty("Range","bytes=0-0");probe.connect();length=probe.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()?:probe.getHeaderFieldLong("Content-Length",0L) }
                     finally { probe.disconnect() }
                 }
-                sampleBytes+=length.coerceAtLeast(0L)
-            } catch(_:Exception) {} finally { h.disconnect() }
+                if(length>0L) sampleBytes+=length else allSizesKnown=false
+            } catch(_:Exception) { allSizesKnown=false } finally { h.disconnect() }
         }
-        val exactTotal=if(sampleBytes>0L) sampleBytes else 0L
+        val exactTotal=if(allSizesKnown&&sampleBytes>0L) sampleBytes else 0L
         exactTotal to durations.sum().toLong()
     }
 }
