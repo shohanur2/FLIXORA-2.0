@@ -10,6 +10,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import java.util.concurrent.ConcurrentHashMap
 
@@ -68,6 +70,8 @@ object SparkBoxCoreRepository {
     private val fastStreamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val fastStreamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val playbackPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // The MovieBox JNI search entry point is serialized to prevent overlapping native calls.
+    private val nativeSearchMutex = Mutex()
 
     private suspend fun <T> cachedRequest(
         cache: ConcurrentHashMap<String, CacheEntry<T>>,
@@ -238,9 +242,11 @@ object SparkBoxCoreRepository {
 
     suspend fun search(query: String, page: Int = 1, perPage: Int = 20): JSONObject =
         withContext(Dispatchers.IO) {
-            retry(3) { requireSuccess(SparkBoxNative.search(query.trim(), page, perPage)) }
-                .optJSONObject("data")
-                ?: throw IllegalStateException("MovieBox returned invalid search data")
+            nativeSearchMutex.withLock {
+                retry(3) { requireSuccess(SparkBoxNative.search(query.trim(), page, perPage)) }
+                    .optJSONObject("data")
+                    ?: throw IllegalStateException("MovieBox returned invalid search data")
+            }
         }
 
     suspend fun categoryPage(page: Int = 1, perPage: Int = 30): Pair<List<FlixoraMediaItem>, Boolean> =
