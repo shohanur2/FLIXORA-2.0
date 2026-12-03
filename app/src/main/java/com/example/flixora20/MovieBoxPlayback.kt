@@ -55,6 +55,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -646,6 +648,45 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var showLanguagePanel by remember(item.id) { mutableStateOf(false) }
     var showQualityPanel by remember(item.id) { mutableStateOf(false) }
     var showSubtitlePanel by remember(item.id) { mutableStateOf(false) }
+    val subtitlePrefs = remember(context) { context.getSharedPreferences("flixora_subtitle_style", Context.MODE_PRIVATE) }
+    var importedSubtitle by remember(item.id) { mutableStateOf<FlixoraSubtitleDocument?>(null) }
+    var importedSubtitleEnabled by remember(item.id) { mutableStateOf(false) }
+    var showSubtitleStyleDialog by remember(item.id) { mutableStateOf(false) }
+    var subtitleDelayMs by remember(item.id) { mutableStateOf(subtitlePrefs.getLong("delay_ms", 0L)) }
+    var subtitleStyle by remember(item.id) {
+        mutableStateOf(FlixoraSubtitleStyle(
+            fontSize = subtitlePrefs.getFloat("font_size", 20f),
+            textColor = subtitlePrefs.getLong("text_color", 0xFFFFFFFF),
+            backgroundColor = subtitlePrefs.getLong("background_color", 0xFF000000),
+            backgroundOpacity = subtitlePrefs.getFloat("background_opacity", 0.24f),
+            verticalPosition = subtitlePrefs.getFloat("vertical_position", 92f),
+            outline = subtitlePrefs.getFloat("outline", 1.5f),
+            shadow = subtitlePrefs.getFloat("shadow", 1f)
+        ))
+    }
+    val subtitleImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val imported = withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Could not read the selected file.")
+                    require(bytes.size in 8..(10 * 1024 * 1024)) { "Subtitle file must be between 8 bytes and 10 MB." }
+                    val name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Imported subtitle"
+                    val extension = name.substringAfterLast('.', "").lowercase()
+                    val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+                    val language = Regex("(?i)(?:^|[._ -])(en|bn|hi|ur|ar|es|fr|de|pt|ru|ja|ko|zh|tr|it|nl|pl|th|id|ms|fa)(?:[._ -]|$)")
+                        .find(name)?.groupValues?.getOrNull(1)?.lowercase() ?: "und"
+                    FlixoraSubtitleParser.parse(name, language, text, extension)
+                }
+                importedSubtitle = imported
+                importedSubtitleEnabled = true
+                selectedSubtitle = null
+                Toast.makeText(context, "Subtitle imported: ${imported.name}", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, it.message ?: "Could not import subtitle.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
     var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(existingSession?.selectedSubtitle) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
@@ -736,6 +777,26 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
     BackHandler { handlePlayerBack() }
 
+    if (showSubtitleStyleDialog) {
+        FlixoraSubtitleStyleDialog(
+            initial = subtitleStyle,
+            onDismiss = { showSubtitleStyleDialog = false },
+            onSave = { updated ->
+                subtitleStyle = updated
+                subtitlePrefs.edit()
+                    .putFloat("font_size", updated.fontSize)
+                    .putLong("text_color", updated.textColor)
+                    .putLong("background_color", updated.backgroundColor)
+                    .putFloat("background_opacity", updated.backgroundOpacity)
+                    .putFloat("vertical_position", updated.verticalPosition)
+                    .putFloat("outline", updated.outline)
+                    .putFloat("shadow", updated.shadow)
+                    .apply()
+                showSubtitleStyleDialog = false
+            }
+        )
+    }
+
     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(fontFamily = PlayerRoboto)) {
     Column(Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding().navigationBarsPadding()) {
         BoxWithConstraints(
@@ -744,6 +805,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             val videoModifier = if (isLandscape) Modifier.fillMaxSize()
                 else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             Box(videoModifier.background(Color.Black)) {
+                FlixoraSubtitleOverlay(
+                    player = player,
+                    document = importedSubtitle,
+                    enabled = importedSubtitleEnabled,
+                    delayMs = subtitleDelayMs,
+                    style = subtitleStyle,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+
                 AndroidView(
                     factory = { vc ->
                         PlayerView(vc).apply {
@@ -1119,12 +1189,40 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     Text("No subtitle tracks available", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 } else subtitles.forEach { subtitle ->
                                     val language = playerLanguageName(subtitle.label)
-                                    Row(Modifier.fillMaxWidth().clickable { selectedSubtitle = subtitle.label; showSubtitlePanel = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        selectedSubtitle = subtitle.label
+                                        importedSubtitleEnabled = false
+                                        showSubtitlePanel = false
+                                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(language, color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
-                                        if (selectedSubtitle == subtitle.label) Text("✓", color = gold)
+                                        if (selectedSubtitle == subtitle.label && !importedSubtitleEnabled) Text("✓", color = gold)
                                     }
                                 }
+                                if (importedSubtitle != null) {
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        importedSubtitleEnabled = true
+                                        selectedSubtitle = null
+                                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(importedSubtitle!!.language.let { if (it == "und") "Imported subtitle" else playerLanguageName(it) }, color = Color.White, fontSize = 12.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        if (importedSubtitleEnabled) Text("✓", color = gold)
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SelectorChip("Import", false) {
+                                        subtitleImportLauncher.launch(arrayOf("text/*", "application/octet-stream", "application/x-subrip"))
+                                    }
+                                    SelectorChip("Custom", false) { showSubtitleStyleDialog = true }
+                                }
+                                Text("Subtitle delay: ${if (subtitleDelayMs >= 0) "+" else ""}${"%.1f".format(subtitleDelayMs / 1000f)}s", color = PlayerMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                                Slider(
+                                    value = (subtitleDelayMs / 1000f).toFloat().coerceIn(-10f, 10f),
+                                    onValueChange = { subtitleDelayMs = (it * 1000).toLong() },
+                                    valueRange = -10f..10f
+                                )
+                                Text("Imported subtitle is rendered independently; existing MovieBox tracks remain unchanged.", color = PlayerMuted, fontSize = 9.sp)
                             }
                         }
                     }
