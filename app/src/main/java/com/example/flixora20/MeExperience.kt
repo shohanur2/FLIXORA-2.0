@@ -325,6 +325,11 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
                 MePrivacyPolicyContent()
                 Spacer(Modifier.height(28.dp))
             }
+        } else if (detailPage == "User Agreement") {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                MeUserAgreementContent()
+                Spacer(Modifier.height(28.dp))
+            }
         } else if (detailPage != null) {
             Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
                 Text(detailPage!!, color = MeGoldLight, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -512,6 +517,112 @@ private fun MePrivacyPolicyContent() {
     Spacer(Modifier.height(20.dp))
     MeAboutBody("Thank you for choosing FLIXORA! ❤️\n\nYour privacy matters to us. We are continuously working to make your entertainment experience better, safer, and more enjoyable.")
     Spacer(Modifier.height(10.dp))
+    Text("Team FLIXORA", color = MeGoldLight, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+}
+
+@Composable
+private fun MeUserAgreementContent() {
+    val context = LocalContext.current
+    Text("FLIXORA – USER AGREEMENT", color = MeGoldLight, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 29.sp)
+    Spacer(Modifier.height(6.dp))
+    Text("Terms & Conditions", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(5.dp))
+    Text("Last Updated: December 4, 2026", color = MeMuted, fontSize = 11.sp)
+    Spacer(Modifier.height(18.dp))
+    MeAboutBody("Welcome to FLIXORA!\n\nThank you for choosing FLIXORA. These Terms & Conditions govern your access to and use of the FLIXORA application, website, and related services.\n\nBy downloading, installing, accessing, or using FLIXORA, you acknowledge that you have read, understood, and agreed to these Terms & Conditions.\n\nIf you do not agree with any part of these terms, please discontinue using our services.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("1. ABOUT FLIXORA")
+    MeAboutBody("FLIXORA is an entertainment application designed to provide users with access to movies, web series, dramas, anime, TV shows, and other entertainment-related content.\n\nOur goal is to provide a convenient and enjoyable entertainment experience across supported Android devices and Android TV platforms.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("2. ACCEPTANCE OF TERMS")
+    MeAboutBody("By using FLIXORA, you agree to:")
+    listOf("Use the application responsibly and lawfully.","Follow all applicable laws and regulations.","Respect intellectual property rights.","Avoid activities that may negatively affect the application or other users.","Comply with these Terms & Conditions.").forEach { MePrivacyBullet(it) }
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("3. USER ACCOUNTS")
+    MeAboutBody("FLIXORA provides different account access options, including Google Sign-In and Guest Account access.\n\nUsers are responsible for maintaining the security of their accounts and any activity performed through them.\n\nUsers must not attempt to access another person's account without authorization.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("4. APPLICATION USAGE")
+    MeAboutBody("Users are permitted to use FLIXORA for personal entertainment purposes.\n\nYou agree not to:")
+    listOf("Reverse engineer, modify, or attempt to exploit the application.","Distribute modified or unauthorized versions of FLIXORA.","Attempt to disrupt, damage, or interfere with our services.","Use automated tools to abuse or misuse application functionality.","Engage in any illegal activities through the application.").forEach { MePrivacyBullet(it) }
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("5. CONTENT & COPYRIGHT")
+    MeAboutBody("FLIXORA respects the intellectual property rights of content creators, production companies, and copyright holders.\n\nAll trademarks, logos, copyrighted materials, and other intellectual property belong to their respective owners.\n\nFLIXORA does not claim ownership of third-party content unless explicitly stated.\n\nWhere applicable, content availability may depend on third-party sources and services.\n\nUsers must respect the rights and applicable usage restrictions associated with all content.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("6. VIDEO DOWNLOADING")
+    MeAboutBody("FLIXORA may provide downloading functionality for supported content.\n\nUsers are responsible for ensuring that their use of downloaded content complies with applicable copyright laws and content licensing restrictions.\n\nDownloading, copying, redistributing, or commercially exploiting copyrighted content without proper authorization is prohibited.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("7. THIRD-PARTY SERVICES")
+    MeAboutBody("FLIXORA may integrate or provide access to third-party services, websites, or content providers.\n\nWe are not responsible for the availability, accuracy, policies, or practices of external services.\n\nUsers access third-party services at their own discretion and are encouraged to review their respective terms and policies.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("8. APPLICATION UPDATES")
+    MeAboutBody("We may periodically release updates to improve:")
+    listOf("Application performance and stability.","Video playback quality.","Security and reliability.","Existing features and functionality.","Overall user experience.").forEach { MePrivacyBullet(it) }
+    MeAboutBody("We reserve the right to modify, add, or discontinue certain features when necessary.\n\nUsers are encouraged to use the latest available version of FLIXORA.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("9. SERVICE AVAILABILITY")
+    MeAboutBody("We aim to provide a smooth and reliable experience. However, uninterrupted service cannot be guaranteed.\n\nTemporary interruptions may occur due to:")
+    listOf("Server maintenance.","Technical issues.","Internet or network connectivity problems.","Third-party service interruptions.","Application updates or other operational requirements.").forEach { MePrivacyBullet(it) }
+    MeAboutBody("We will make reasonable efforts to resolve technical issues and maintain service quality.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("10. USER RESPONSIBILITIES")
+    MeAboutBody("Users are responsible for:")
+    listOf("Using FLIXORA in accordance with applicable laws.","Maintaining the confidentiality of their account credentials.","Avoiding unauthorized distribution or commercial use of content.","Not attempting to compromise application security.","Respecting the rights of other users and content owners.").forEach { MePrivacyBullet(it) }
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("11. LIMITATION OF LIABILITY")
+    MeAboutBody("FLIXORA is provided on an \"AS IS\" and \"AS AVAILABLE\" basis.\n\nTo the extent permitted by applicable law, FLIXORA and its team shall not be liable for indirect damages, losses, or interruptions resulting from:")
+    listOf("Third-party services or content.","Internet or network failures.","Temporary service unavailability.","Unauthorized use of user accounts.","User misuse of the application.").forEach { MePrivacyBullet(it) }
+    MeAboutBody("Nothing in these terms excludes liability that cannot legally be excluded under applicable law.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("12. SUSPENSION OR TERMINATION")
+    MeAboutBody("We reserve the right to restrict, suspend, or terminate access to FLIXORA if a user:")
+    listOf("Violates these Terms & Conditions.","Engages in abusive or fraudulent activities.","Attempts to damage or exploit the application.","Uses the service for unlawful purposes.").forEach { MePrivacyBullet(it) }
+    MeAboutBody("Where appropriate, we may take action without prior notice.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("13. CHANGES TO THIS AGREEMENT")
+    MeAboutBody("We reserve the right to update or modify these Terms & Conditions at any time.\n\nUpdated terms will be published through our official website or application.\n\nContinued use of FLIXORA after changes become effective indicates acceptance of the updated terms, to the extent permitted by applicable law.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("14. GOVERNING LAW")
+    MeAboutBody("These Terms & Conditions shall be interpreted in accordance with applicable laws and regulations.\n\nAny disputes arising from the use of FLIXORA shall be handled in accordance with applicable legal requirements.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("15. CONTACT INFORMATION")
+    MeAboutBody("For any questions, feedback, complaints, copyright concerns, or other inquiries regarding FLIXORA or these Terms & Conditions, please contact our official support team.")
+    Spacer(Modifier.height(10.dp))
+    MeAboutInfoRow("Application Name", "FLIXORA")
+    Row(Modifier.fillMaxWidth().clickable {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://flixora-web-site.vercel.app/"))) }
+    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Official Website", color = MeMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("flixora-web-site.vercel.app", color = MeGoldLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+    Row(Modifier.fillMaxWidth().clickable {
+        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:flixora.verify@gmail.com"))) }
+    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Official Email", color = MeMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("flixora.verify@gmail.com", color = MeGoldLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+    MeAboutBody("We value your feedback and are always happy to hear from our users. We will make reasonable efforts to respond to inquiries and address concerns.")
+
+    Spacer(Modifier.height(20.dp))
+    MeAboutSectionHeader("THANK YOU FOR CHOOSING FLIXORA! ❤️")
+    MeAboutBody("We appreciate your trust, love, and continued support.\n\nOur mission is to make entertainment more accessible, convenient, and enjoyable for everyone.\n\nWe are continuously working to improve FLIXORA and provide our users with a better entertainment experience.")
+    Spacer(Modifier.height(12.dp))
+    Text("Stay Connected. Stay Entertained.", color = MeGoldLight, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
     Text("Team FLIXORA", color = MeGoldLight, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
 }
 
