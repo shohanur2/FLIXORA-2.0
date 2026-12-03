@@ -411,6 +411,17 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+    var savedItems by remember { mutableStateOf(SavedMediaRepository.load(appContext)) }
+    var savedIds by remember { mutableStateOf(savedItems.map { it.id }.toSet()) }
+    val refreshSavedItems = {
+        val refreshed = SavedMediaRepository.hydrate(
+            appContext,
+            homeSections.flatMap { it.items }
+        )
+        savedItems = refreshed
+        savedIds = refreshed.map { it.id }.toSet()
+    }
+    LaunchedEffect(homeSections) { refreshSavedItems() }
     val showOfflineMessage = {
         Toast.makeText(appContext, "Connect to the internet to view this content.", Toast.LENGTH_SHORT).show()
     }
@@ -661,6 +672,16 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             title = if (selectedNavigation == 2) "Saved" else "Me",
             selectedNavigation = selectedNavigation,
             pulse = navPulse,
+            savedItems = savedItems,
+            onItemClick = { item ->
+                selectedItem = item
+                selectedComingSoon = isComingSoonItem(item)
+                showPlayer = false
+            },
+            onUnsave = { item ->
+                SavedMediaRepository.remove(appContext, item.id)
+                refreshSavedItems()
+            },
             onNavigate = navigateToSector
         )
         MiniPlayerLayer(
@@ -965,8 +986,20 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                                 Box(
                                     Modifier
                                         .size(40.dp)
-                                        .border(1.2.dp, Color.White.copy(alpha = 0.82f), CircleShape)
-                                        .clip(CircleShape),
+                                        .border(
+                                            1.2.dp,
+                                            if (savedIds.contains(heroItem.id)) NavigationGold else Color.White.copy(alpha = 0.82f),
+                                            CircleShape
+                                        )
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            if (savedIds.contains(heroItem.id)) {
+                                                SavedMediaRepository.remove(appContext, heroItem.id)
+                                            } else {
+                                                SavedMediaRepository.add(appContext, heroItem)
+                                            }
+                                            refreshSavedItems()
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Canvas(Modifier.size(16.dp)) {
@@ -980,10 +1013,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                                             lineTo(w * 0.2f, h * 0.92f)
                                             close()
                                         }
+                                        val isHeroSaved = savedIds.contains(heroItem.id)
                                         drawPath(
                                             bookmark,
-                                            color = Color.White,
-                                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                                            color = if (isHeroSaved) NavigationGold else Color.White,
+                                            style = if (isHeroSaved) androidx.compose.ui.graphics.drawscope.Fill
+                                                else Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
                                         )
                                     }
                                 }
@@ -1767,26 +1802,139 @@ private fun NavigationSectorScreen(
     title: String,
     selectedNavigation: Int,
     pulse: Float,
+    savedItems: List<FlixoraMediaItem>,
+    onItemClick: (FlixoraMediaItem) -> Unit,
+    onUnsave: (FlixoraMediaItem) -> Unit,
     onNavigate: (Int) -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Background)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentAlignment = Alignment.Center
+    Box(Modifier.fillMaxSize().background(Background)) {
+        Column(
+            modifier = Modifier.fillMaxSize().statusBarsPadding()
         ) {
-            Text(
-                title,
-                color = MainText,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = OpenSansFont
-            )
+            if (title == "Saved") {
+                Text(
+                    "Saved",
+                    color = MainText,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = OpenSansFont,
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp)
+                )
+                if (savedItems.isEmpty()) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("▣", color = NavigationGold, fontSize = 42.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("No saved titles yet", color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(5.dp))
+                            Text("Save titles from the hero slider or player", color = MutedText, fontSize = 12.sp)
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            start = 14.dp, end = 14.dp, top = 4.dp, bottom = 112.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        itemsIndexed(savedItems, key = { _, item -> item.id }) { _, item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(104.dp)
+                                        .aspectRatio(2f / 3f)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Panel)
+                                        .clickable { onItemClick(item) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (item.cover.isNotBlank()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(item.cover)
+                                                .size(360, 540)
+                                                .crossfade(false)
+                                                .diskCachePolicy(CachePolicy.ENABLED)
+                                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                                .build(),
+                                            contentDescription = item.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Text("▧", color = MutedText, fontSize = 26.sp)
+                                    }
+                                }
+                                Spacer(Modifier.width(13.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Top) {
+                                    Text(
+                                        item.title,
+                                        color = MainText,
+                                        fontSize = 15.sp,
+                                        lineHeight = 19.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        modifier = Modifier.clickable { onItemClick(item) }
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (item.rating.isNotBlank()) {
+                                            FlixoraGoldenRating(item.rating, 11.sp)
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text(
+                                            item.releaseDate.ifBlank { item.year }.ifBlank { "Year unavailable" },
+                                            color = MutedText,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Spacer(Modifier.height(5.dp))
+                                    val mediaType = when (item.subjectType) {
+                                        1 -> "Movie"
+                                        2 -> "Web Series"
+                                        3 -> "Drama"
+                                        4 -> "Anime"
+                                        6 -> "TV Show"
+                                        else -> if (item.isSeries) "Series" else "Movie"
+                                    }
+                                    Text(mediaType, color = MutedText, fontSize = 11.sp)
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(
+                                        item.description.ifBlank { "No description available." },
+                                        color = MutedText,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        maxLines = 4,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(NavigationGold)
+                                            .clickable { onUnsave(item) }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("Unsaved", color = Color(0xFF090909), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(title, color = MainText, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                }
+            }
         }
         BottomNavigationBar(
             selectedNavigation = selectedNavigation,

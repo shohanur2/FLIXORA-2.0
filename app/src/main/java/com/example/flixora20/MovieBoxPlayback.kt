@@ -766,7 +766,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
-    var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
+    var isSaved by remember(item.id) { mutableStateOf(SavedMediaRepository.isSaved(context, item.id)) }
     var playbackSpeed by remember(item.id) { mutableStateOf(existingSession?.playbackSpeed ?: 1f) }
     var fitMode by remember(item.id) { mutableStateOf(existingSession?.fitMode ?: AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val gold = Color(0xFFD6AD55)
@@ -1576,11 +1576,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     PlayerAction(if (isSaved) "saved" else "add", if (isSaved) "Remove from list" else "Add to list", gold) {
-                        val ids = preferences.getStringSet("my_list", emptySet())?.toMutableSet() ?: mutableSetOf()
-                        if (isSaved) ids.remove(item.id) else ids.add(item.id)
-                        preferences.edit().putStringSet("my_list", ids).apply()
+                        if (isSaved) {
+                            SavedMediaRepository.remove(context, item.id)
+                        } else {
+                            SavedMediaRepository.add(context, item)
+                        }
                         isSaved = !isSaved
-                        Toast.makeText(context, if (isSaved) "Added to My List" else "Removed from My List", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, if (isSaved) "Added to Saved" else "Removed from Saved", Toast.LENGTH_SHORT).show()
                     }
                     PlayerAction("share", "Share", gold) {
                         val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, item.title); putExtra(Intent.EXTRA_TEXT, item.title) }
