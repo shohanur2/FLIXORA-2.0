@@ -1190,7 +1190,17 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Off", color = Color.White, fontSize = 12.sp)
                                     Spacer(Modifier.weight(1f))
-                                    if (selectedSubtitle == null) Text("✓", color = gold)
+                                    if (selectedSubtitle == null && !importedSubtitleEnabled) Text("✓", color = gold)
+                                }
+                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.End) {
+                                    SelectorChip("On", selectedSubtitle != null || importedSubtitleEnabled) {
+                                        if (importedSubtitle != null) {
+                                            importedSubtitleEnabled = true
+                                            selectedSubtitle = null
+                                        } else {
+                                            selectedSubtitle = subtitles.firstOrNull()?.label
+                                        }
+                                    }
                                 }
                                 if (subtitles.isEmpty()) {
                                     Text("No subtitle tracks available", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
