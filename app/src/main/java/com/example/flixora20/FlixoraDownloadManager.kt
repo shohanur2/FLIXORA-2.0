@@ -223,7 +223,17 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
     fun resolve(base:String,path:String)=URL(URL(base),path).toString()
     if(!url.substringBefore("?").endsWith(".m3u8",true)) {
         val c=open(url,"HEAD")
-        try { c.connect(); c.getHeaderFieldLong("Content-Length",0L).coerceAtLeast(0L) to 0L } finally { c.disconnect() }
+        try {
+            c.connect()
+            var length=c.getHeaderFieldLong("Content-Length",0L)
+            c.disconnect()
+            if(length<=0L) {
+                val probe=open(url,"GET")
+                try { probe.setRequestProperty("Range","bytes=0-0");probe.connect();length=probe.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()?:probe.getHeaderFieldLong("Content-Length",0L) }
+                finally { probe.disconnect() }
+            }
+            length.coerceAtLeast(0L) to 0L
+        } finally { if(c.connected) c.disconnect() }
     } else {
         var base=url
         var c=open(base)
@@ -245,7 +255,17 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
         var sampleBytes=0L
         segments.take(3).forEach { segment ->
             val h=open(segment,"HEAD")
-            try { h.connect(); sampleBytes+=h.getHeaderFieldLong("Content-Length",0L).coerceAtLeast(0L) } catch(_:Exception) {} finally { h.disconnect() }
+            try {
+                h.connect()
+                var length=h.getHeaderFieldLong("Content-Length",0L)
+                h.disconnect()
+                if(length<=0L) {
+                    val probe=open(segment,"GET")
+                    try { probe.setRequestProperty("Range","bytes=0-0");probe.connect();length=probe.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()?:probe.getHeaderFieldLong("Content-Length",0L) }
+                    finally { probe.disconnect() }
+                }
+                sampleBytes+=length.coerceAtLeast(0L)
+            } catch(_:Exception) {} finally { h.disconnect() }
         }
         val estimate=if(sampleBytes>0L&&segments.isNotEmpty()) sampleBytes*segments.size/minOf(3,segments.size).coerceAtLeast(1) else 0L
         estimate to durations.sum().toLong()
