@@ -2344,20 +2344,15 @@ private fun FlixoraReferenceSubtitlePopup(
             Text("Audio", color = Color.White, fontSize = if (isLandscape) 22.sp else 19.sp,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 17.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp)) {
-                Row(Modifier.fillMaxWidth().clickable {
-                    selectedStream?.let(onSelectStream)
-                }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Original Audio", color = Color.White, fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
-                    if (selectedStream == null || streams.firstOrNull() == selectedStream) Text("✓", color = gold, fontSize = 20.sp)
-                }
                 streams.distinctBy { it.language.ifBlank { it.label } }.forEach { stream ->
-                    val name = playerAudioLanguageName(stream)
-                    Row(Modifier.fillMaxWidth().clickable { onSelectStream(stream) }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (name == "Original Audio" || name.startsWith("Audio Track")) name else "$name dub",
-                            color = if (selectedStream == stream) gold else Color.White,
-                            fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
-                        if (selectedStream == stream) Text("✓", color = gold, fontSize = 20.sp)
+                    val name = playerLanguageName(stream.language.ifBlank { stream.label })
+                    if (name != "Unknown language") {
+                        Row(Modifier.fillMaxWidth().clickable { onSelectStream(stream) }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = if (selectedStream == stream) gold else Color.White,
+                                fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
+                            if (selectedStream == stream) Text("✓", color = gold, fontSize = 20.sp)
+                        }
                     }
                 }
             }
