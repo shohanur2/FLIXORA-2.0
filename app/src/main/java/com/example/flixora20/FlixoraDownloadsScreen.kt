@@ -64,7 +64,7 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(item.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                                Text(item.subtitle.ifBlank { item.quality }, color = DownloadMuted, fontSize = 11.sp)
+                                Text(listOf(item.subtitle, item.quality, if (item.durationSeconds > 0) formatDownloadDuration(item.durationSeconds) else "").filter { it.isNotBlank() }.joinToString(" • "), color = DownloadMuted, fontSize = 11.sp)
                             }
                             Text(item.status, color = if (item.status == "Completed") DownloadGold else DownloadMuted, fontSize = 11.sp)
                         }
@@ -75,7 +75,7 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit) {
                         Spacer(Modifier.height(7.dp))
                         Text(
                             if (item.status == "Completed") "${formatDownloadBytes(item.downloaded)} • 100%"
-                            else "${formatDownloadBytes(item.downloaded)} / ${if (item.total > 0) formatDownloadBytes(item.total) else "—"} • ${item.percent}% • ${String.format("%.2f", item.speed / 1024.0 / 1024.0)} MB/s",
+                            else "${formatDownloadBytes(item.downloaded)} / ${if (item.total > 0) formatDownloadBytes(item.total) else "Calculating…"} • ${item.percent}% • ${String.format("%.2f", item.speed / 1024.0 / 1024.0)} MB/s",
                             color = DownloadMuted, fontSize = 11.sp
                         )
                         Spacer(Modifier.height(10.dp))
@@ -130,7 +130,7 @@ private fun OfflineDownloadPlayer(item: FlixoraDownload, onBack: () -> Unit) {
     }
 }
 
-private fun formatDownloadBytes(bytes: Long): String = when {
+private fun formatDownloadDuration(seconds: Long): String {\n    val h = seconds / 3600\n    val m = (seconds % 3600) / 60\n    return if (h > 0) String.format("%02d:%02d:%02d", h, m, seconds % 60) else String.format("%02d:%02d", m, seconds % 60)\n}\n\nprivate fun formatDownloadBytes(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
     bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
     else -> "${bytes} B"
