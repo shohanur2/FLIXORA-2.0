@@ -715,7 +715,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
-    var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }\n    var showDownloadDialog by remember(item.id) { mutableStateOf(false) }\n    var downloadSeason by remember(item.id) { mutableStateOf(selectedSeason) }\n    var downloadEpisodes by remember(item.id) { mutableStateOf(setOf(selectedEpisode)) }\n    var downloadQuality by remember(item.id) { mutableStateOf("720P") }\n    var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }\n    var downloadStarting by remember(item.id) { mutableStateOf(false) }
+    var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }
+    var showDownloadDialog by remember(item.id) { mutableStateOf(false) }
+    var downloadSeason by remember(item.id) { mutableStateOf(selectedSeason) }
+    var downloadEpisodes by remember(item.id) { mutableStateOf(setOf(selectedEpisode)) }
+    var downloadQuality by remember(item.id) { mutableStateOf("720P") }
+    var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }
+    var downloadStarting by remember(item.id) { mutableStateOf(false) }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
