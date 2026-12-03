@@ -54,13 +54,15 @@ internal object SavedMediaRepository {
 
     fun add(context: Context, item: FlixoraMediaItem): List<FlixoraMediaItem> {
         val items = load(context).filterNot { it.id == item.id } + item
-        persist(context, items)
+        val ids = preferences(context).getStringSet(IDS_KEY, emptySet()).orEmpty() + item.id
+        persist(context, items, ids)
         return items
     }
 
     fun remove(context: Context, id: String): List<FlixoraMediaItem> {
         val items = load(context).filterNot { it.id == id }
-        persist(context, items)
+        val ids = preferences(context).getStringSet(IDS_KEY, emptySet()).orEmpty() - id
+        persist(context, items, ids)
         return items
     }
 
@@ -74,11 +76,11 @@ internal object SavedMediaRepository {
             if (!existing.containsKey(id)) available[id]?.let { existing[id] = it }
         }
         val result = existing.values.toList()
-        persist(context, result)
+        persist(context, result, ids)
         return result
     }
 
-    private fun persist(context: Context, items: List<FlixoraMediaItem>) {
+    private fun persist(context: Context, items: List<FlixoraMediaItem>, ids: Set<String>) {
         val unique = items.distinctBy { it.id }
         val array = JSONArray()
         unique.forEach { item ->
@@ -89,7 +91,7 @@ internal object SavedMediaRepository {
         }
         preferences(context).edit()
             .putString(ITEMS_KEY, array.toString())
-            .putStringSet(IDS_KEY, unique.map { it.id }.toSet())
+            .putStringSet(IDS_KEY, ids + unique.map { it.id })
             .apply()
     }
 }

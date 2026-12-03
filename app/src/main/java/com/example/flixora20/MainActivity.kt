@@ -538,7 +538,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         } else if (showPlayer) {
             MovieBoxPlayerScreen(
                 item = currentItem,
-                onBack = { showPlayer = false },
+                onBack = { refreshSavedItems(); showPlayer = false },
                 onItemClick = { next ->
                     selectedItem = next
                     selectedComingSoon = isComingSoonItem(next)
