@@ -29,6 +29,31 @@ internal object SubtitleProviderRepository {
         "EN","BN","HI","UR","AR","ES","FR","DE","PT","RU","JA","KO","ZH","TR","IT","NL","PL","TH","ID","MS","FA"
     )
 
+    private fun normalizeLanguage(raw: String): String = when (raw.trim().lowercase()) {
+        "bn", "ben", "bengali", "bangla" -> "bn"
+        "en", "eng", "english" -> "en"
+        "hi", "hin", "hindi" -> "hi"
+        "ur", "urd", "urdu" -> "ur"
+        "ko", "kor", "korean" -> "ko"
+        "ja", "jpn", "japanese" -> "ja"
+        "zh", "zho", "chi", "chinese" -> "zh"
+        "ar", "ara", "arabic" -> "ar"
+        "es", "spa", "spanish" -> "es"
+        "fr", "fra", "french" -> "fr"
+        "de", "deu", "ger", "german" -> "de"
+        "pt", "por", "portuguese" -> "pt"
+        "ru", "rus", "russian" -> "ru"
+        "tr", "tur", "turkish" -> "tr"
+        "it", "ita", "italian" -> "it"
+        "nl", "nld", "dutch" -> "nl"
+        "pl", "pol", "polish" -> "pl"
+        "th", "tha", "thai" -> "th"
+        "id", "ind", "indonesian" -> "id"
+        "ms", "msa", "malay" -> "ms"
+        "fa", "fas", "persian" -> "fa"
+        else -> raw.trim().lowercase()
+    }
+
     suspend fun search(
         title: String,
         year: String,
@@ -54,7 +79,7 @@ internal object SubtitleProviderRepository {
         buildList {
             for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
-                val language = row.optString("language").lowercase()
+                val language = normalizeLanguage(row.optString("language"))
                 val provider = row.optString("provider")
                 val url = row.optString("downloadUrl")
                 val subsourceId = row.optLong("subsourceId", 0L)
