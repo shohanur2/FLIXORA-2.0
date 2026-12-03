@@ -1114,8 +1114,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xF0141414))
                             .border(BorderStroke(1.dp, gold.copy(alpha = 0.72f)), RoundedCornerShape(12.dp))
-                            .heightIn(max = 520.dp)
-                            .verticalScroll(rememberScrollState())
                             .padding(14.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1248,6 +1246,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 if (providerMessage != null) {
                                     Text(providerMessage!!, color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
+                                Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                                 providerOptions.forEach { option ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable(enabled = !providerLoading) {
@@ -1279,6 +1278,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }
                                         Text("↓", color = gold, fontSize = 14.sp)
                                     }
+                                }
                                 }
                                 Text("Subtitle delay: ${if (subtitleDelayMs >= 0) "+" else ""}${"%.1f".format(subtitleDelayMs / 1000f)}s", color = PlayerMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
                                 Slider(
