@@ -786,7 +786,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     }
                     Row(
                         Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 30.dp, bottom = 96.dp)
+                            .padding(end = 60.dp, bottom = 96.dp)
                             .clickable {
                                 player?.let { active ->
                                     val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
