@@ -1164,7 +1164,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             selectedNavigation = selectedNavigation,
             pulse = navPulse,
             onNavigate = navigateToSector,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
         )
     }
     MiniPlayerLayer(
