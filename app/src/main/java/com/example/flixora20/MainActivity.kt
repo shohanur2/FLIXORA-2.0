@@ -1826,11 +1826,25 @@ private fun NavigationSectorScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("▣", color = NavigationGold, fontSize = 42.sp)
+                            Canvas(Modifier.size(34.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val bookmark = Path().apply {
+                                    moveTo(w * 0.2f, h * 0.08f)
+                                    lineTo(w * 0.8f, h * 0.08f)
+                                    lineTo(w * 0.8f, h * 0.92f)
+                                    lineTo(w * 0.5f, h * 0.70f)
+                                    lineTo(w * 0.2f, h * 0.92f)
+                                    close()
+                                }
+                                drawPath(
+                                    bookmark,
+                                    color = NavigationGold,
+                                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
                             Spacer(Modifier.height(10.dp))
                             Text("No saved titles yet", color = MainText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(5.dp))
-                            Text("Save titles from the hero slider or player", color = MutedText, fontSize = 12.sp)
                         }
                     }
                 } else {
