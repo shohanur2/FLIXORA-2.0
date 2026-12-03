@@ -87,6 +87,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.unit.sp
@@ -162,6 +163,61 @@ internal data class PlayerStream(
 )
 
 internal data class PlayerSubtitle(val label: String, val url: String)
+
+private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
+    val rawLinks = result.optJSONArray("links") ?: return emptyList()
+    return buildList {
+        for (i in 0 until rawLinks.length()) {
+            val link = rawLinks.optJSONObject(i) ?: continue
+            val url = link.optString("url")
+            if (!url.startsWith("https://") && !url.startsWith("http://")) continue
+            val rawHeaders = link.optJSONObject("headers")
+            val headers = buildMap {
+                if (rawHeaders != null) {
+                    val keys = rawHeaders.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        put(key, rawHeaders.optString(key))
+                    }
+                }
+            }
+            val label = link.optString("label")
+            val labelLanguage = label.split(" · ").firstOrNull().orEmpty().trim()
+            val labelQuality = label.split(" · ").drop(1).joinToString(" · ").trim()
+            val metadataLanguage = listOf("language", "audioLanguage", "audio_language", "lang", "languageName")
+                .firstNotNullOfOrNull { key ->
+                    link.optString(key).takeIf { it.isNotBlank() && it != "null" }
+                }.orEmpty()
+            val metadataQuality = listOf("quality", "resolution", "definition", "videoQuality")
+                .firstNotNullOfOrNull { key ->
+                    link.optString(key).takeIf { it.isNotBlank() && it != "null" }
+                }.orEmpty()
+            add(
+                PlayerStream(
+                    label = label,
+                    url = url,
+                    kind = link.optString("kind"),
+                    headers = headers,
+                    language = labelLanguage.ifBlank { metadataLanguage },
+                    quality = metadataQuality.ifBlank { labelQuality }
+                )
+            )
+        }
+    }
+}
+
+private fun parsePlayerSubtitles(result: JSONObject): List<PlayerSubtitle> {
+    val rawSubs = result.optJSONArray("subtitles") ?: return emptyList()
+    return buildList {
+        for (i in 0 until rawSubs.length()) {
+            val subtitle = rawSubs.optJSONObject(i) ?: continue
+            val url = subtitle.optString("url")
+            if (url.startsWith("http")) {
+                add(PlayerSubtitle(subtitle.optString("label"), url))
+            }
+        }
+    }
+}
 
 @Composable
 fun MovieBoxDetailsScreen(
@@ -293,6 +349,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var selectedStream by remember(item.id) { mutableStateOf(existingSession?.selectedStream) }
     var streamRevision by remember(item.id) { mutableStateOf(existingSession?.streamRevision ?: 0) }
     var playbackDetail by remember(item.id) { mutableStateOf(existingSession?.playbackDetail) }
+    var resolveRequestToken by remember(item.id) { mutableStateOf(0) }
     var player by remember(item.id) { mutableStateOf(existingSession?.player) }
     val hasRestoredPlayer = remember(item.id) { existingSession != null }
     var preservePlayerOnDispose by remember(item.id) { mutableStateOf(false) }
@@ -344,75 +401,67 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
 
     suspend fun resolve(season: Int, episode: Int) {
+        val requestToken = resolveRequestToken + 1
+        resolveRequestToken = requestToken
         loading = true
         error = null
         playbackPosition = 0L
         try {
-            val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
-            val result = try {
-                SparkBoxCoreRepository.streams(detail, season, episode, item.isSeries)
+            val detail = playbackDetail
+                ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
+            val fastResult = try {
+                SparkBoxCoreRepository.streamsFast(detail, season, episode, item.isSeries)
             } catch (firstFailure: Exception) {
                 android.util.Log.w(
                     "FLIXORA_PLAYER",
-                    "Stream request failed; refreshing links once",
+                    "Fast Original stream request failed; refreshing once",
                     firstFailure
                 )
-                SparkBoxCoreRepository.streams(
+                SparkBoxCoreRepository.streamsFast(
                     detail, season, episode, item.isSeries, forceRefresh = true
                 )
             }
-            val rawLinks = result.optJSONArray("links")
-            val parsed = buildList {
-                if (rawLinks != null) for (i in 0 until rawLinks.length()) {
-                    val link = rawLinks.optJSONObject(i) ?: continue
-                    val url = link.optString("url")
-                    if (!url.startsWith("https://") && !url.startsWith("http://")) continue
-                    val rawHeaders = link.optJSONObject("headers")
-                    val headers = buildMap {
-                        if (rawHeaders != null) {
-                            val keys = rawHeaders.keys()
-                            while (keys.hasNext()) {
-                                val key = keys.next()
-                                put(key, rawHeaders.optString(key))
-                            }
-                        }
-                    }
-                    val label = link.optString("label")
-                    val labelLanguage = label.split(" · ").firstOrNull().orEmpty().trim()
-                    val labelQuality = label.split(" · ").drop(1).joinToString(" · ").trim()
-                    val metadataLanguage = listOf("language", "audioLanguage", "audio_language", "lang", "languageName")
-                        .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
-                    val metadataQuality = listOf("quality", "resolution", "definition", "videoQuality")
-                        .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
-                    add(PlayerStream(
-                        label = label,
-                        url = url,
-                        kind = link.optString("kind"),
-                        headers = headers,
-                        language = labelLanguage.ifBlank { metadataLanguage },
-                        quality = metadataQuality.ifBlank { labelQuality }
-                    ))
-                }
+            if (requestToken != resolveRequestToken) return
+
+            val fastStreams = parsePlayerStreams(fastResult)
+            if (fastStreams.isEmpty()) {
+                throw IllegalStateException("MovieBox returned no playable Original stream.")
             }
-            if (parsed.isEmpty()) throw IllegalStateException("MovieBox returned no playable streams.")
-            streams = parsed
-            val rawSubs = result.optJSONArray("subtitles")
-            val sourceSubtitles = buildList {
-                if (rawSubs != null) for (i in 0 until rawSubs.length()) {
-                    val sub = rawSubs.optJSONObject(i) ?: continue
-                    val url = sub.optString("url")
-                    if (url.startsWith("http")) add(PlayerSubtitle(sub.optString("label"), url))
-                }
-            }
-            val hasNativeBangla = sourceSubtitles.any { playerLanguageName(it.label) == "Bangla" }
-            subtitles = sourceSubtitles
-            selectedStream = parsed.firstOrNull {
+            val fastSubtitles = parsePlayerSubtitles(fastResult)
+            streams = fastStreams
+            subtitles = fastSubtitles
+            selectedStream = fastStreams.firstOrNull {
                 it.language.equals("Original", ignoreCase = true)
-            } ?: parsed.first()
+            } ?: fastStreams.first()
             streamRevision += 1
+            loading = false
+
+            // Build 1685 starts the Original video first. Full dub, quality and
+            // external-caption discovery runs only after the first stream is ready.
             val subtitleRequestRevision = streamRevision
-            if (!hasNativeBangla) {
-                scope.launch {
+            scope.launch {
+                val fullResult = runCatching {
+                    SparkBoxCoreRepository.streams(detail, season, episode, item.isSeries)
+                }.getOrNull() ?: return@launch
+                if (requestToken != resolveRequestToken) return@launch
+
+                val enrichedStreams = parsePlayerStreams(fullResult)
+                val activeUrl = selectedStream?.url
+                if (enrichedStreams.isNotEmpty()) {
+                    streams = if (activeUrl != null && enrichedStreams.none { it.url == activeUrl }) {
+                        listOfNotNull(selectedStream) + enrichedStreams
+                    } else {
+                        enrichedStreams
+                    }
+                }
+
+                val enrichedSubtitles = parsePlayerSubtitles(fullResult)
+                val subtitleSource = enrichedSubtitles.ifEmpty { fastSubtitles }
+                subtitles = subtitleSource
+                val hasNativeBangla = subtitleSource.any {
+                    playerLanguageName(it.label) == "Bangla"
+                }
+                if (!hasNativeBangla) {
                     val additionalBangla = BanglaSubtitleRepository.findForPlayback(
                         context = context,
                         title = item.title,
@@ -422,18 +471,19 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         episode = episode
                     ).map { PlayerSubtitle(it.label, it.url) }
                     if (additionalBangla.isNotEmpty() &&
+                        requestToken == resolveRequestToken &&
                         streamRevision == subtitleRequestRevision &&
                         selectedSeason == season && selectedEpisode == episode
                     ) {
-                        subtitles = sourceSubtitles + additionalBangla
+                        subtitles = subtitleSource + additionalBangla
                     }
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.e("FLIXORA_PLAYER", "Stream resolution failed", e)
-            error = PLAYER_ERROR_MESSAGE
+            android.util.Log.e("FLIXORA_PLAYER", "Fast stream resolution failed", e)
+            if (requestToken == resolveRequestToken) error = PLAYER_ERROR_MESSAGE
         } finally {
-            loading = false
+            if (requestToken == resolveRequestToken) loading = false
         }
     }
 
@@ -477,8 +527,24 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     LaunchedEffect(item.id) {
         if (hasRestoredPlayer) return@LaunchedEffect
         try {
-            if (item.isSeries) {
-                val result = SparkBoxCoreRepository.seasons(item.id)
+            // Match Build 1685: detail + season metadata start together, but
+            // the selected Original stream starts as soon as detail is ready.
+            val detailRequest = async {
+                playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+            }
+            val seasonsRequest = if (item.isSeries) {
+                async { SparkBoxCoreRepository.seasons(item.id) }
+            } else null
+
+            val detail = detailRequest.await()
+            playbackDetail = detail
+            resolve(selectedSeason, selectedEpisode)
+
+            // Season selector data is optional for first-frame playback.
+            // If the requested default episode is invalid, switch after the
+            // metadata arrives and resolve the valid first available episode.
+            if (seasonsRequest != null) {
+                val result = seasonsRequest.await()
                 val parsed = buildList {
                     for (i in 0 until result.length()) {
                         val season = result.optJSONObject(i) ?: continue
@@ -493,20 +559,34 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         if (se > 0 && numbers.isNotEmpty()) add(se to numbers)
                     }
                 }
-                if (parsed.isEmpty()) throw IllegalStateException("No playable seasons or episodes were returned.")
-                seasons = parsed
-                selectedSeason = parsed.first().first
-                selectedEpisode = parsed.first().second.first()
+                if (parsed.isNotEmpty()) {
+                    seasons = parsed
+                    val currentSeason = parsed.firstOrNull { it.first == selectedSeason }
+                    val targetSeason = currentSeason ?: parsed.first()
+                    val targetEpisode = if (selectedEpisode in targetSeason.second) {
+                        selectedEpisode
+                    } else {
+                        targetSeason.second.first()
+                    }
+                    if (targetSeason.first != selectedSeason || targetEpisode != selectedEpisode) {
+                        selectedSeason = targetSeason.first
+                        selectedEpisode = targetEpisode
+                        resolve(targetSeason.first, targetEpisode)
+                    }
+                }
             }
-            resolve(selectedSeason, selectedEpisode)
         } catch (failure: Exception) {
-            android.util.Log.e("FLIXORA_PLAYER", "Title or season information failed to load", failure)
-            error = PLAYER_ERROR_MESSAGE
-            loading = false
+            android.util.Log.e("FLIXORA_PLAYER", "Playback startup or season metadata failed", failure)
+            if (streams.isEmpty()) {
+                error = PLAYER_ERROR_MESSAGE
+                loading = false
+            } else {
+                android.util.Log.w("FLIXORA_PLAYER", "Season metadata failed after playback started", failure)
+            }
         }
     }
 
-    LaunchedEffect(selectedStream, subtitles, streamRevision) {
+    LaunchedEffect(selectedStream, streamRevision) {
         if (hasRestoredPlayer) return@LaunchedEffect
         val stream = selectedStream ?: return@LaunchedEffect
         runCatching {
