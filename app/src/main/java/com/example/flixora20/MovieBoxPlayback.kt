@@ -475,7 +475,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     path.endsWith(".vtt") -> "text/vtt"
                     path.endsWith(".ttml") || path.endsWith(".xml") -> "application/ttml+xml"
                     path.endsWith(".srt") -> "application/x-subrip"
-                    path.endsWith(".ass") || path.endsWith(".ssa") -> MimeTypes.APPLICATION_SSA
+                    path.endsWith(".ass") || path.endsWith(".ssa") -> MimeTypes.TEXT_SSA
                     else -> null
                 } ?: return@mapIndexedNotNull null
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
