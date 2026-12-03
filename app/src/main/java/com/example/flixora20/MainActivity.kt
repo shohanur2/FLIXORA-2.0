@@ -142,6 +142,35 @@ private val NavigationGoldLight = Color(0xFFF2CF75)
 private val NavigationInactive = Color(0x99FFFFFF)
 private val NavigationDivider = Color(0x1AFFFFFF)
 
+@Composable
+internal fun FlixoraGoldenRating(
+    value: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = "★ $value",
+        modifier = modifier,
+        style = androidx.compose.ui.text.TextStyle(
+            brush = Brush.linearGradient(
+                listOf(
+                    Color(0xFFFFF3C4),
+                    Color(0xFFFFD76A),
+                    Color(0xFFD6AD45),
+                    Color(0xFFFFE9A3),
+                    Color(0xFFB8860B)
+                )
+            ),
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            shadow = androidx.compose.ui.graphics.Shadow(
+                color = Color(0x99D6AD45),
+                blurRadius = 7f
+            )
+        )
+    )
+}
+
 private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraHomeSection>) {
     val contentSections = sections.filter { !it.isBanner && it.items.isNotEmpty() }
     val featuredSections = contentSections.filter { section ->
@@ -658,20 +687,40 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                                 6 -> "TV Show"
                                 else -> if (heroItem.isSeries) "Series" else "Movie"
                             }
-                            Text(
-                                listOf(
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
                                     "RELEASED",
-                                    heroItem.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                heroItem.rating.takeIf { it.isNotBlank() }?.let {
+                                    Spacer(Modifier.width(7.dp))
+                                    FlixoraGoldenRating(it, 11.sp)
+                                }
+                                val heroMeta = listOf(
                                     heroType,
                                     heroItem.year.takeIf { it.isNotBlank() },
                                     heroItem.genre.takeIf { it.isNotBlank() }
-                                ).filterNotNull().joinToString("   |   "),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                maxLines = 1
-                            )
+                                ).filterNotNull().joinToString("   |   ")
+                                if (heroMeta.isNotBlank()) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        heroMeta,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                }
+                            }
                             if (heroItem.description.isNotBlank()) {
                                 Spacer(Modifier.height(14.dp))
                                 Text(
@@ -2062,9 +2111,12 @@ private fun ComingSoonScreen(
                 Text(item.title, color = MainText, fontSize = 19.sp,
                     fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    listOf(
-                        item.rating.takeIf { it.isNotBlank() }?.let { "★ $it" },
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    item.rating.takeIf { it.isNotBlank() }?.let {
+                        FlixoraGoldenRating(it, 12.sp)
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    Text(
                         when (item.subjectType) {
                             1 -> "Movie"
                             2 -> "Web Series"
@@ -2072,10 +2124,11 @@ private fun ComingSoonScreen(
                             4 -> "Anime"
                             6 -> "TV Show"
                             else -> if (item.isSeries) "Series" else "Movie"
-                        }
-                    ).filterNotNull().joinToString("  •  "),
-                    color = MutedText, fontSize = 12.sp
-                )
+                        },
+                        color = MutedText,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
         Column(
