@@ -6,6 +6,15 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -107,6 +116,10 @@ internal object FlixoraWatchHistory {
                 .put("duration", record.durationMs).put("updated", record.updatedAt))
         }
         context.getSharedPreferences(PREFS, 0).edit().putString(KEY, array.toString()).apply()
+    }
+
+    fun clearAll(context: Context) {
+        context.getSharedPreferences(PREFS, 0).edit().putString(KEY, "[]").apply()
     }
 
     fun clear(context: Context, id: String) {
@@ -299,18 +312,23 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
     var language by remember { mutableStateOf(MePreferences.language(context)) }
     var languageExpanded by remember { mutableStateOf(false) }
     var detailPage by remember { mutableStateOf<String?>(null) }
+    var privacyDetail by remember { mutableStateOf<String?>(null) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
+    var showClearDownloadsDialog by remember { mutableStateOf(false) }
     val appVersion = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "Unknown"
     }
-    BackHandler(enabled = detailPage != null) { detailPage = null }
+    BackHandler(enabled = detailPage != null) {
+        if (privacyDetail != null) privacyDetail = null else detailPage = null
+    }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080808)).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = MeGoldLight, fontSize = 30.sp, modifier = Modifier.clickable { if (detailPage != null) detailPage = null else onBack() })
             Spacer(Modifier.weight(1f))
-            Text(detailPage ?: "Settings", color = MeGoldLight, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(privacyDetail ?: detailPage ?: "Settings", color = MeGoldLight, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(18.dp))
         }
@@ -330,6 +348,21 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
                 MeUserAgreementContent()
                 Spacer(Modifier.height(28.dp))
             }
+        } else if (detailPage == "Privacy Settings" && privacyDetail == null) {
+            MePrivacySettingsHome { selected ->
+                if (selected == "Privacy Policy" || selected == "Agreement") {
+                    detailPage = if (selected == "Agreement") "User Agreement" else "Privacy Policy"
+                } else {
+                    privacyDetail = selected
+                }
+            }
+        } else if (detailPage == "Privacy Settings" && privacyDetail != null) {
+            MePrivacyDetailScreen(
+                title = privacyDetail!!,
+                onClearHistory = { showClearHistoryDialog = true },
+                onClearDownloads = { showClearDownloadsDialog = true },
+                onContact = { MeOpenPrivacyEmail(context) }
+            )
         } else if (detailPage != null) {
             Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
                 Text(detailPage!!, color = MeGoldLight, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -397,6 +430,43 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
             }
         }
     }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text("Clear Watch History?") },
+            text = { Text("This will remove all locally stored watch progress from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    FlixoraWatchHistory.clearAll(context)
+                    showClearHistoryDialog = false
+                    Toast.makeText(context, "Watch history cleared", Toast.LENGTH_SHORT).show()
+                }) { Text("Clear", color = MeGold) }
+            },
+            dismissButton = { TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancel") } },
+            containerColor = MeCharcoal,
+            titleContentColor = Color.White,
+            textContentColor = MeMuted
+        )
+    }
+    if (showClearDownloadsDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDownloadsDialog = false },
+            title = { Text("Delete Downloaded Content?") },
+            text = { Text("All downloaded files and their download records on this device will be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    FlixoraDownloadStore.all(context).forEach { FlixoraDownloadStore.delete(context, it.id) }
+                    showClearDownloadsDialog = false
+                    Toast.makeText(context, "Downloaded content deleted", Toast.LENGTH_SHORT).show()
+                }) { Text("Delete", color = Color(0xFFFF8A80)) }
+            },
+            dismissButton = { TextButton(onClick = { showClearDownloadsDialog = false }) { Text("Cancel") } },
+            containerColor = MeCharcoal,
+            titleContentColor = Color.White,
+            textContentColor = MeMuted
+        )
+    }
 }
 
 @Composable
@@ -421,6 +491,208 @@ private fun MeSettingsToggle(title: String, subtitle: String, key: String, defau
                 uncheckedTrackColor = Color(0xFF555555)
             )
         )
+    }
+}
+
+@Composable
+private fun MePremiumIcon(kind: String, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "premium-icon-shine")
+    val sweep by transition.animateFloat(
+        initialValue = -42f,
+        targetValue = 78f,
+        animationSpec = infiniteRepeatable(animation = tween(2600), repeatMode = RepeatMode.Restart),
+        label = "icon-sweep"
+    )
+    val goldBrush = Brush.linearGradient(
+        colors = listOf(Color(0xFF9B7028), Color(0xFFFFE9A6), Color(0xFFD6AD45), Color(0xFFFFF7D8)),
+        start = Offset(sweep, 0f), end = Offset(sweep + 42f, 42f)
+    )
+    Box(modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF3A3020)), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(23.dp)) {
+            val w = size.width
+            val h = size.height
+            val sw = w * 0.075f
+            val stroke = Stroke(width = sw, cap = StrokeCap.Round)
+            fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+                drawLine(goldBrush, Offset(x1*w,y1*h), Offset(x2*w,y2*h), sw, cap = StrokeCap.Round)
+            when (kind) {
+                "bookmark" -> {
+                    val p = Path().apply { moveTo(w*.27f,h*.12f); lineTo(w*.73f,h*.12f); lineTo(w*.73f,h*.88f); lineTo(w*.5f,h*.70f); lineTo(w*.27f,h*.88f); close() }
+                    drawPath(p, goldBrush, style = stroke)
+                }
+                "settings" -> {
+                    drawCircle(goldBrush, radius=w*.24f, center=Offset(w*.5f,h*.5f), style=stroke)
+                    drawCircle(goldBrush, radius=w*.07f, center=Offset(w*.5f,h*.5f))
+                    for (a in 0 until 8) {
+                        val angle = a * (Math.PI / 4.0)
+                        val x1 = (.5 + .31*kotlin.math.cos(angle)).toFloat()
+                        val y1 = (.5 + .31*kotlin.math.sin(angle)).toFloat()
+                        val x2 = (.5 + .43*kotlin.math.cos(angle)).toFloat()
+                        val y2 = (.5 + .43*kotlin.math.sin(angle)).toFloat()
+                        line(x1,y1,x2,y2)
+                    }
+                }
+                "book" -> {
+                    line(.5f,.2f,.5f,.84f); line(.5f,.25f,.22f,.16f); line(.22f,.16f,.22f,.78f); line(.22f,.78f,.5f,.86f)
+                    line(.5f,.25f,.78f,.16f); line(.78f,.16f,.78f,.78f); line(.78f,.78f,.5f,.86f)
+                    line(.3f,.35f,.43f,.39f); line(.3f,.49f,.43f,.53f); line(.57f,.39f,.7f,.35f); line(.57f,.53f,.7f,.49f)
+                }
+                "message" -> {
+                    val p = Path().apply { moveTo(w*.16f,h*.2f); lineTo(w*.84f,h*.2f); lineTo(w*.84f,h*.68f); lineTo(w*.48f,h*.68f); lineTo(w*.28f,h*.86f); lineTo(w*.3f,h*.68f); lineTo(w*.16f,h*.68f); close() }
+                    drawPath(p,goldBrush,style=stroke); line(.25f,.36f,.75f,.36f); line(.25f,.5f,.62f,.5f)
+                }
+                "shield" -> {
+                    val p = Path().apply { moveTo(w*.5f,h*.08f); lineTo(w*.84f,h*.22f); lineTo(w*.8f,h*.58f); lineTo(w*.5f,h*.9f); lineTo(w*.2f,h*.58f); lineTo(w*.16f,h*.22f); close() }
+                    drawPath(p,goldBrush,style=stroke); line(.32f,.48f,.45f,.61f); line(.45f,.61f,.7f,.35f)
+                }
+                "account" -> {
+                    drawCircle(goldBrush,radius=w*.18f,center=Offset(w*.5f,h*.32f),style=stroke)
+                    drawArc(goldBrush,180f,180f,false,Offset(w*.16f,h*.48f),androidx.compose.ui.geometry.Size(w*.68f,h*.48f),style=stroke)
+                }
+                "data" -> {
+                    for (i in 0..2) {
+                        val y=.22f+i*.24f
+                        drawOval(goldBrush,Offset(w*.18f,h*y),androidx.compose.ui.geometry.Size(w*.64f,h*.22f),style=stroke)
+                        if(i<2) { line(.18f,y+.1f,.18f,y+.24f); line(.82f,y+.1f,.82f,y+.24f) }
+                    }
+                }
+                "history" -> {
+                    drawCircle(goldBrush,radius=w*.37f,center=Offset(w*.5f,h*.5f),style=stroke)
+                    line(.5f,.27f,.5f,.52f); line(.5f,.52f,.68f,.62f)
+                }
+                "download" -> {
+                    line(.5f,.12f,.5f,.62f); line(.31f,.45f,.5f,.64f); line(.5f,.64f,.69f,.45f)
+                    line(.2f,.76f,.2f,.88f); line(.2f,.88f,.8f,.88f); line(.8f,.88f,.8f,.76f)
+                }
+                "delete" -> {
+                    line(.25f,.28f,.75f,.28f); line(.38f,.2f,.62f,.2f); line(.32f,.34f,.36f,.84f); line(.68f,.34f,.64f,.84f)
+                    line(.36f,.84f,.64f,.84f); line(.44f,.4f,.45f,.72f); line(.56f,.4f,.55f,.72f)
+                }
+                "policy" -> {
+                    val p = Path().apply { moveTo(w*.25f,h*.1f); lineTo(w*.62f,h*.1f); lineTo(w*.78f,h*.27f); lineTo(w*.78f,h*.9f); lineTo(w*.25f,h*.9f); close() }
+                    drawPath(p,goldBrush,style=stroke); line(.62f,.1f,.62f,.28f); line(.62f,.28f,.78f,.28f)
+                    line(.36f,.48f,.66f,.48f); line(.36f,.62f,.66f,.62f); line(.36f,.76f,.6f,.76f)
+                }
+                "mail" -> {
+                    val p = Path().apply { moveTo(w*.12f,h*.24f); lineTo(w*.88f,h*.24f); lineTo(w*.88f,h*.76f); lineTo(w*.12f,h*.76f); close() }
+                    drawPath(p,goldBrush,style=stroke); line(.14f,.28f,.5f,.56f); line(.5f,.56f,.86f,.28f)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MePrivacySettingsHome(onOpen: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Privacy & Security", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.width(8.dp))
+            Text("✓", color = Color(0xFF42D982), fontSize = 20.sp, fontWeight = FontWeight.Black)
+        }
+        Text("Manage your privacy and account preferences", color = MeMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MeCharcoal)) {
+            MePrivacyOptionRow("Account Privacy","Manage your account information","account") { onOpen("Account Privacy") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Data Collection","Learn how your data is used","data") { onOpen("Data Collection") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Watch History","Manage your viewing activity","history") { onOpen("Watch History") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Download Privacy","Manage downloaded content information","download") { onOpen("Download Privacy") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Delete Account","Permanently delete your account and associated data","delete") { onOpen("Delete Account") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Privacy Policy","Read our Privacy Policy","policy") { onOpen("Privacy Policy") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Agreement","Read our Terms & Conditions","policy") { onOpen("Agreement") }
+            MeGroupDivider()
+            MePrivacyOptionRow("Contact Privacy Support","flixora.verify@gmail.com","mail") { onOpen("Contact Privacy Support") }
+        }
+        Spacer(Modifier.height(22.dp))
+    }
+}
+
+@Composable
+private fun MePrivacyOptionRow(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).padding(horizontal=14.dp,vertical=13.dp), verticalAlignment=Alignment.CenterVertically) {
+        MePremiumIcon(icon, Modifier.size(36.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title,color=Color.White,fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+            Text(subtitle,color=MeMuted,fontSize=11.sp,lineHeight=15.sp)
+        }
+        Text("›",color=MeGoldLight,fontSize=23.sp)
+    }
+}
+
+private fun MeOpenPrivacyEmail(context: Context) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:flixora.verify@gmail.com")))
+    }.onFailure {
+        Toast.makeText(context,"No email app found",Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun MePrivacyDetailScreen(
+    title: String,
+    onClearHistory: () -> Unit,
+    onClearDownloads: () -> Unit,
+    onContact: () -> Unit
+) {
+    val context = LocalContext.current
+    val downloads = remember { FlixoraDownloadStore.all(context) }
+    val history = remember { FlixoraWatchHistory.all(context) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=12.dp)) {
+        when(title) {
+            "Account Privacy" -> {
+                MeAboutSectionHeader("ACCOUNT PRIVACY")
+                MeAboutBody("Your FLIXORA profile avatar and app preferences are stored locally on this device. The current app build does not have an active account sign-in or account deletion service connected.")
+                Spacer(Modifier.height(14.dp))
+                MeAboutInfoRow("Account access","Guest / local profile")
+                MeAboutInfoRow("Profile image",if(MePreferences.avatar(context).isBlank()) "Not set" else "Saved on this device")
+                Spacer(Modifier.height(10.dp))
+                MePrivacyOptionRow("Contact support","Request account assistance","mail",onContact)
+            }
+            "Data Collection" -> {
+                MeAboutSectionHeader("DATA COLLECTION")
+                MeAboutBody("FLIXORA uses limited information needed to operate app features. In this build, the following information is stored locally on your device:")
+                listOf("Watch progress and viewing history, so you can resume playback.","Saved movie identifiers and details for My List.","App preferences such as language, Study Mode and download options.","Download records and local file paths needed to manage downloaded videos.","Your selected profile avatar location, if you choose an image.").forEach { MePrivacyBullet(it) }
+                Spacer(Modifier.height(10.dp))
+                MeAboutBody("The current app build does not connect these settings to a remote account privacy dashboard.")
+            }
+            "Watch History" -> {
+                MeAboutSectionHeader("WATCH HISTORY")
+                MeAboutBody("Your viewing activity is stored on this device to support Resume Watching and Watch History.")
+                MeAboutInfoRow("Saved entries",history.size.toString())
+                Spacer(Modifier.height(14.dp))
+                Button(onClick=onClearHistory,colors=ButtonDefaults.buttonColors(containerColor=MeGold,contentColor=Color.Black),modifier=Modifier.fillMaxWidth()) { Text("Clear Watch History") }
+            }
+            "Download Privacy" -> {
+                MeAboutSectionHeader("DOWNLOAD PRIVACY")
+                MeAboutBody("Download information is stored locally so FLIXORA can track progress, manage files and play completed downloads offline.")
+                MeAboutInfoRow("Download records",downloads.size.toString())
+                Spacer(Modifier.height(12.dp))
+                MeSettingsToggle("Auto-save Downloads","Save completed videos to your phone's file manager","auto_save_downloads")
+                Spacer(Modifier.height(12.dp))
+                Button(onClick=onClearDownloads,colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF8B3434),contentColor=Color.White),modifier=Modifier.fillMaxWidth()) { Text("Delete Downloaded Content") }
+            }
+            "Delete Account" -> {
+                MeAboutSectionHeader("DELETE ACCOUNT")
+                MeAboutBody("The current FLIXORA build uses a local guest profile and does not have a connected account registration or remote account deletion service. No remote account can be deleted from this screen at this time.")
+                Spacer(Modifier.height(12.dp))
+                MeAboutBody("For account or personal-data deletion requests, contact the FLIXORA support team using the official email below.")
+                Spacer(Modifier.height(12.dp))
+                MePrivacyOptionRow("Contact Privacy Support","flixora.verify@gmail.com","mail",onContact)
+            }
+            "Contact Privacy Support" -> {
+                MeAboutSectionHeader("CONTACT PRIVACY SUPPORT")
+                MeAboutBody("For privacy questions, data requests or account assistance, email the FLIXORA support team.")
+                Spacer(Modifier.height(12.dp))
+                MePrivacyOptionRow("Email FLIXORA","flixora.verify@gmail.com","mail",onContact)
+            }
+        }
     }
 }
 
@@ -800,11 +1072,21 @@ private fun MeEmptyPanel(message: String) {
 
 @Composable
 private fun MeLoginButton(onClick: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "login-gold-shine")
+    val shine by transition.animateFloat(
+        initialValue = -180f,
+        targetValue = 420f,
+        animationSpec = infiniteRepeatable(animation = tween(2100), repeatMode = RepeatMode.Restart),
+        label = "login-shine"
+    )
     Box(
-        Modifier.clip(RoundedCornerShape(6.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFFFFE7A0), Color(0xFFD6AD45), Color(0xFFFFD76A))))
+        Modifier.clip(RoundedCornerShape(8.dp))
+            .background(Brush.linearGradient(
+                colors = listOf(Color(0xFF8A6422), Color(0xFFFFE7A0), Color(0xFFD6AD45), Color(0xFFFFF5CE)),
+                start = Offset(shine, 0f), end = Offset(shine + 180f, 90f)
+            ))
             .clickable(onClick = onClick)
-            .padding(horizontal = 17.dp, vertical = 10.dp),
+            .padding(horizontal = 19.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
         Text("LOGIN", color = Color(0xFF17120A), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
@@ -834,10 +1116,7 @@ private fun MeGroupedActionRow(
             .padding(horizontal = 15.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            when (icon) { "bookmark" -> "▣"; "settings" -> "⚙"; "book" -> "▤"; else -> "✉" },
-            color = MeGoldLight, fontSize = 21.sp
-        )
+        MePremiumIcon(icon, Modifier.size(34.dp))
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
