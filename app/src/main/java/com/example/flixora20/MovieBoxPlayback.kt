@@ -540,7 +540,16 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                         playerControlsVisible = !playerControlsVisible
                         if (playerControlsVisible) controlsActivityNonce++ else closePanels()
                     },
-                    onLockedTap = { showUnlockHint = true },
+                    onLockedTap = {
+                        if (showUnlockHint) {
+                            sceneLocked = false
+                            showUnlockHint = false
+                            playerControlsVisible = true
+                            controlsActivityNonce++
+                        } else {
+                            showUnlockHint = true
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -769,7 +778,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                 if (isLandscape) {
                     Row(
                         Modifier.align(Alignment.BottomStart)
-                            .padding(start = 20.dp, bottom = 96.dp)
+                            .padding(start = 20.dp, bottom = 116.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 sceneLocked = true
@@ -904,7 +913,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                 if (isLandscape && sceneLocked && showUnlockHint) {
                     Row(
                         Modifier.align(Alignment.BottomStart)
-                            .padding(start = 20.dp, bottom = 96.dp)
+                            .padding(start = 20.dp, bottom = 116.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 sceneLocked = false
