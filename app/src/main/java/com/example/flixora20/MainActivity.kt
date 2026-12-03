@@ -5,6 +5,11 @@ import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import com.example.flixora20.data.ComingSoonRequestRepository
 import android.os.Bundle
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
+import androidx.media3.exoplayer.ExoPlayer
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
@@ -218,6 +223,40 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
 
 class MainActivity : ComponentActivity() {
     private var refreshConnectivity: (() -> Unit)? = null
+    private var miniPlayerActive = false
+    private var activePlayer: ExoPlayer? = null
+    private var systemPipModeChanged: ((Boolean) -> Unit)? = null
+
+    fun setMiniPlayerActive(active: Boolean) {
+        miniPlayerActive = active
+    }
+
+    fun setActivePlayer(player: ExoPlayer?) {
+        activePlayer = player
+    }
+
+    override fun onPause() {
+        if (!miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
+        super.onPause()
+    }
+
+    override fun onUserLeaveHint() {
+        if (miniPlayerActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
+        super.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        systemPipModeChanged?.invoke(isInPictureInPictureMode)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -230,6 +269,8 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
+            var isSystemPipMode by remember { mutableStateOf(isInPictureInPictureMode) }
+            systemPipModeChanged = { active -> isSystemPipMode = active }
             var hasValidatedInternet by remember { mutableStateOf(OfflineConnectivity.hasValidatedInternet(this@MainActivity)) }
             refreshConnectivity = {
                 hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
@@ -247,8 +288,11 @@ class MainActivity : ComponentActivity() {
                             androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RobotoFont)
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            HomeScreen(hasValidatedInternet = hasValidatedInternet)
-                            if (!hasValidatedInternet) {
+                            HomeScreen(
+                                hasValidatedInternet = hasValidatedInternet,
+                                isSystemPipMode = isSystemPipMode
+                            )
+                            if (!hasValidatedInternet && !isSystemPipMode) {
                                 OfflineStatusBanner(
                                     onRetry = {
                                         hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
@@ -310,7 +354,7 @@ private fun OfflineStatusBanner(
 }
 
 @Composable
-private fun HomeScreen(hasValidatedInternet: Boolean) {
+private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
@@ -322,6 +366,25 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
     var selectedComingSoon by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
+    var miniPlayerSession by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
+    var restoredMiniPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    val hostActivity = LocalContext.current as? MainActivity
+    val expandMiniPlayer: (FlixoraMiniPlayerSession) -> Unit = { session ->
+        miniPlayerSession = null
+        restoredMiniPlayer = session.player
+        selectedItem = session.item
+        selectedComingSoon = false
+        showPlayer = true
+        hostActivity?.setMiniPlayerActive(false)
+        hostActivity?.setActivePlayer(session.player)
+    }
+    val closeMiniPlayer: (FlixoraMiniPlayerSession) -> Unit = { session ->
+        miniPlayerSession = null
+        session.player.pause()
+        session.player.release()
+        hostActivity?.setMiniPlayerActive(false)
+        hostActivity?.setActivePlayer(null)
+    }
     var searchResults by remember { mutableStateOf<List<FlixoraMediaItem>?>(null) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -432,15 +495,40 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                     selectedComingSoon = isComingSoonItem(next)
                     showPlayer = false
                 },
-                isOnline = hasValidatedInternet
+                isOnline = hasValidatedInternet,
+                existingPlayer = restoredMiniPlayer,
+                onRestoreConsumed = { restoredMiniPlayer = null },
+                onMinimize = { activePlayer ->
+                    miniPlayerSession = FlixoraMiniPlayerSession(currentItem, activePlayer)
+                    showPlayer = false
+                    selectedItem = null
+                    selectedComingSoon = false
+                    hostActivity?.setMiniPlayerActive(true)
+                    hostActivity?.setActivePlayer(activePlayer)
+                }
             )
         } else {
             MovieBoxDetailsScreen(
                 item = currentItem,
                 onBack = { selectedItem = null; selectedComingSoon = false },
-                onPlay = { showPlayer = true }
+                onPlay = {
+                    miniPlayerSession?.let { session ->
+                        session.player.pause()
+                        session.player.release()
+                        miniPlayerSession = null
+                        hostActivity?.setMiniPlayerActive(false)
+                        hostActivity?.setActivePlayer(null)
+                    }
+                    showPlayer = true
+                }
             )
         }
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
+        )
         return
     }
 
@@ -453,6 +541,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
+        )
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
         )
         return
     }
@@ -485,6 +579,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
         )
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
+        )
         return
     }
 
@@ -495,6 +595,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
             pulse = navPulse,
             onNavigate = navigateToSector
         )
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
+        )
         return
     }
 
@@ -504,6 +610,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
             sections = homeSections,
             onBack = { selectedCategory = -1 },
             onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
+        )
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
         )
         return
     }
@@ -1023,6 +1135,12 @@ private fun CategoryScreen(
             }
         }
     }
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
+        )
 }
 
 
