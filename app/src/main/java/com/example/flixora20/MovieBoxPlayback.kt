@@ -727,6 +727,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     LaunchedEffect(showDownloadDialog, downloadSeason, downloadQuality, downloadResource) {
         if (showDownloadDialog) {
             downloadMetadataLoading = true
+            downloadMetadata = emptyMap()
             val found = mutableMapOf<Int, Pair<Long, Long>>()
             try {
                 val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
@@ -735,7 +736,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     val candidate = if (item.isSeries) {
                         val result = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
                         val options = parsePlayerStreams(result)
-                        options.firstOrNull { it.quality.contains(downloadQuality, true) } ?: options.firstOrNull()
+                        options.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
+                            ?: options.firstOrNull { it.label == downloadResource }
+                            ?: options.firstOrNull { it.quality.contains(downloadQuality, true) }
+                            ?: options.firstOrNull()
                     } else {
                         streams.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
                             ?: streams.firstOrNull { it.label == downloadResource } ?: selectedStream
