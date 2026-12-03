@@ -24,7 +24,7 @@ internal data class FlixoraSubtitleOption(
 
 internal object SubtitleProviderRepository {
     private const val FUNCTION_URL = "https://vxqqmilgmfrdcndorhvz.supabase.co/functions/v1/flixora-subtitles"
-    private const val ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4cXFtaWxtZ2ZyZGNuZG9yaHZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwNTY0MzYsImV4cCI6MjEwOTYzMjQzNn0.e9AaxUe-oRf3ic1F6Db78i-YQlJbEKF1f9evX6fIY3k"
+    private const val ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4cXFtaWxnbWZyZGNuZG9yaHZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwNTY0MzYsImV4cCI6MjEwOTYzMjQzNn0.e9AaxUe-oRf3ic1F6Db78i-YQlJbEKF1f9evX6fIY3k"
     val supportedLanguages = listOf(
         "EN","BN","HI","UR","AR","ES","FR","DE","PT","RU","JA","KO","ZH","TR","IT","NL","PL","TH","ID","MS","FA"
     )
