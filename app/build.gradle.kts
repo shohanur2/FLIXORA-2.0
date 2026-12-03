@@ -22,13 +22,27 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file(
+                System.getenv("ANDROID_KEYSTORE_PATH")
+                    ?: error("ANDROID_KEYSTORE_PATH is not set")
+            )
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                ?: error("ANDROID_KEYSTORE_PASSWORD is not set")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                ?: error("ANDROID_KEY_ALIAS is not set")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                ?: error("ANDROID_KEY_PASSWORD is not set")
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
         }
         release {
-            // Temporary test signing so the release APK can be installed from GitHub Actions.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
