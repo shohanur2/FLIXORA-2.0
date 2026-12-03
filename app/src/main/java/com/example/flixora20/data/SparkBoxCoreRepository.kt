@@ -6,6 +6,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.ConcurrentHashMap
 
 data class FlixoraMediaItem(
     val id: String,
@@ -51,6 +53,45 @@ data class FlixoraHomeSection(
 )
 
 object SparkBoxCoreRepository {
+    private data class CacheEntry<T>(val createdAt: Long, val value: T)
+
+    private val playDetailCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
+    private val playDetailInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+    private val seasonsCache = ConcurrentHashMap<String, CacheEntry<JSONArray>>()
+    private val seasonsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONArray>>()
+    private val streamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
+    private val streamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+
+    private suspend fun <T> cachedRequest(
+        cache: ConcurrentHashMap<String, CacheEntry<T>>,
+        inFlight: ConcurrentHashMap<String, CompletableDeferred<T>>,
+        key: String,
+        ttlMillis: Long,
+        copyValue: (T) -> T,
+        request: suspend () -> T
+    ): T = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        cache[key]?.let { entry ->
+            if (now - entry.createdAt < ttlMillis) return@withContext copyValue(entry.value)
+        }
+
+        val gate = CompletableDeferred<T>()
+        val pending = inFlight.putIfAbsent(key, gate)
+        if (pending != null) return@withContext copyValue(pending.await())
+
+        try {
+            val value = request()
+            cache[key] = CacheEntry(System.currentTimeMillis(), value)
+            gate.complete(value)
+            copyValue(value)
+        } catch (failure: Throwable) {
+            gate.completeExceptionally(failure)
+            throw failure
+        } finally {
+            inFlight.remove(key, gate)
+        }
+    }
+
     private suspend fun <T> retry(attempts: Int, request: suspend () -> T): T {
         var lastError: Exception? = null
         for (attempt in 0 until attempts) {
@@ -266,14 +307,26 @@ object SparkBoxCoreRepository {
         }
 
     suspend fun playDetail(item: FlixoraMediaItem): JSONObject =
-        withContext(Dispatchers.IO) {
+        cachedRequest(
+            cache = playDetailCache,
+            inFlight = playDetailInFlight,
+            key = item.id,
+            ttlMillis = 120_000L,
+            copyValue = { JSONObject(it.toString()) }
+        ) {
             retry(2) { requireSuccess(SparkBoxNative.playDetail(item.toJson().toString())) }
                 .optJSONObject("data")
                 ?: throw IllegalStateException("MovieBox returned invalid playback details")
         }
 
     suspend fun seasons(subjectId: String): JSONArray =
-        withContext(Dispatchers.IO) {
+        cachedRequest(
+            cache = seasonsCache,
+            inFlight = seasonsInFlight,
+            key = subjectId,
+            ttlMillis = 300_000L,
+            copyValue = { JSONArray(it.toString()) }
+        ) {
             retry(2) { requireSuccess(SparkBoxNative.seasons(subjectId)) }
                 .optJSONArray("data")
                 ?: throw IllegalStateException("MovieBox returned invalid seasons")
@@ -284,12 +337,48 @@ object SparkBoxCoreRepository {
         season: Int = 0,
         episode: Int = 0,
         isSeries: Boolean
-    ): JSONObject = withContext(Dispatchers.IO) {
-        retry(1) {
-            requireSuccess(
-                SparkBoxNative.streams(detail.toString(), season, episode, isSeries)
-            )
-        }.optJSONObject("data")
-            ?: throw IllegalStateException("MovieBox returned invalid stream data")
+    ): JSONObject {
+        val subject = detail.optString("subjectId")
+            .ifBlank { detail.optString("id").ifBlank { detail.optString("detailPath", detail.toString()) } }
+        val key = "$subject:$season:$episode:$isSeries"
+        return cachedRequest(
+            cache = streamsCache,
+            inFlight = streamsInFlight,
+            key = key,
+            ttlMillis = 30_000L,
+            copyValue = { JSONObject(it.toString()) }
+        ) {
+            withContext(Dispatchers.IO) {
+                retry(1) {
+                    requireSuccess(
+                        SparkBoxNative.streams(detail.toString(), season, episode, isSeries)
+                    )
+                }.optJSONObject("data")
+                    ?: throw IllegalStateException("MovieBox returned invalid stream data")
+            }
+        }
     }
+
+    /**
+     * Match FLIXORA's original details-page prewarm flow: resolve playback
+     * detail, first playable season/episode when applicable, and stream links
+     * before the user presses Watch Now. The player reuses these cached results.
+     */
+    suspend fun prewarmPlayback(item: FlixoraMediaItem): JSONObject? =
+        withContext(Dispatchers.IO) {
+            val detail = playDetail(item)
+            var season = 0
+            var episode = 0
+            if (item.isSeries) {
+                val availableSeasons = seasons(item.id)
+                val firstSeason = availableSeasons.optJSONObject(0)
+                    ?: return@withContext null
+                season = firstSeason.optInt("se")
+                val episodes = firstSeason.optJSONArray("episodes")
+                    ?: return@withContext null
+                episode = episodes.optInt(0)
+                if (season <= 0 || episode <= 0) return@withContext null
+            }
+            streams(detail, season, episode, item.isSeries)
+        }
 }
