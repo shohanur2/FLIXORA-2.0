@@ -1249,6 +1249,11 @@ private fun PlayerGestureSurface(
                 val rightSide = start.x >= size.width / 2f
                 feedbackType = if (rightSide) "Volume" else "Brightness"
                 feedbackSide = if (rightSide) 1 else 0
+                feedbackProgress = if (rightSide) {
+                    val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume.toFloat()
+                } else brightness
+                feedbackNonce++
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -1371,6 +1376,7 @@ private fun PlayerGlyph(name: String, color: Color, iconSize: androidx.compose.u
                 "pause" -> { drawRoundRect(color,Offset(6f*sx,4f*sy),Size(4f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)); drawRoundRect(color,Offset(14f*sx,4f*sy),Size(4f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)) }
                 "fullscreen" -> { listOf(Triple(4f to 9f,4f to 4f,9f to 4f),Triple(15f to 4f,20f to 4f,20f to 9f),Triple(4f to 15f,4f to 20f,9f to 20f),Triple(15f to 20f,20f to 20f,20f to 15f)).forEach { (a,b,c) -> drawLine(color,p(a.first,a.second),p(b.first,b.second),sw,cap=StrokeCap.Round); drawLine(color,p(b.first,b.second),p(c.first,c.second),sw,cap=StrokeCap.Round) } }
                 "subtitle" -> { drawRoundRect(color,Offset(2f*sx,4f*sy),Size(20f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(3f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawLine(color,p(6f,10f),p(11f,10f),sw); drawLine(color,p(13f,10f),p(18f,10f),sw); drawLine(color,p(6f,14f),p(10f,14f),sw); drawLine(color,p(14f,14f),p(18f,14f),sw) }
+                "brightness" -> { drawCircle(color,5f*sx,p(12f,12f),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); for(i in 0..7){val angle=i*Math.PI/4; drawLine(color,p((12+8*kotlin.math.cos(angle)).toFloat(),(12+8*kotlin.math.sin(angle)).toFloat()),p((12+10*kotlin.math.cos(angle)).toFloat(),(12+10*kotlin.math.sin(angle)).toFloat()),sw,cap=StrokeCap.Round)} }
                 "audio" -> { drawPath(Path().apply { moveTo(3f*sx,9f*sy); lineTo(7f*sx,9f*sy); lineTo(12f*sx,5f*sy); lineTo(12f*sx,19f*sy); lineTo(7f*sx,15f*sy); lineTo(3f*sx,15f*sy); close() },color); drawArc(color,-50f,100f,false,Offset(9f*sx,6f*sy),Size(12f*sx,12f*sy),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)) }
                 "settings" -> { drawCircle(color,7f*sx,p(12f,12f),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawCircle(color,2f*sx,p(12f,12f)); for(i in 0..7){val angle=i*Math.PI/4; drawLine(color,p((12+8*kotlin.math.cos(angle)).toFloat(),(12+8*kotlin.math.sin(angle)).toFloat()),p((12+10*kotlin.math.cos(angle)).toFloat(),(12+10*kotlin.math.sin(angle)).toFloat()),sw,cap=StrokeCap.Round)} }
                 "pip" -> { drawRoundRect(color,Offset(2f*sx,4f*sy),Size(20f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(2f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawRoundRect(color,Offset(11f*sx,11f*sy),Size(8f*sx,6f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)) }
