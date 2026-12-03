@@ -151,8 +151,7 @@ internal fun FlixoraMeScreen(
 ) {
     val context = LocalContext.current
     var avatarUri by remember { mutableStateOf(MePreferences.avatar(context)) }
-    var randomAvatar by remember { mutableIntStateOf(0) }
-    val avatarOptions = listOf("🎬", "🍿", "🦁", "🐺", "🦊", "🐼", "🐯", "🦅", "🐉", "⭐")
+    var studyMode by remember { mutableStateOf(MePreferences.get(context, "study_mode")) }
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching {
@@ -191,28 +190,19 @@ internal fun FlixoraMeScreen(
                         if (avatarUri.isNotBlank()) {
                             AsyncImage(avatarUri, contentDescription = "Profile avatar", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         } else {
-                            Text(avatarOptions[randomAvatar], fontSize = 42.sp)
+                            Text("👤", fontSize = 42.sp)
                         }
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("Visitor", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("Choose your avatar", color = MeMuted, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MeSmallAction("Random", onClick = {
-                                avatarUri = ""
-                                randomAvatar = (randomAvatar + 1) % avatarOptions.size
-                                MePreferences.setAvatar(context, "")
-                            })
-                            MeSmallAction("Gallery", onClick = { galleryPicker.launch(arrayOf("image/*")) })
-                        }
                     }
-                    MeSmallAction("Login", onLogin, gold = true)
+                    MeLoginButton(onClick = onLogin)
                 }
                 Spacer(Modifier.height(18.dp))
                 Box(
                     Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF6B4D22), Color(0xFF29201A), Color(0xFF121212))))
+                        .background(Color(0xFF171717))
                         .padding(13.dp),
                     contentAlignment = Alignment.BottomStart
                 ) {
@@ -261,17 +251,42 @@ internal fun FlixoraMeScreen(
         }
 
         Spacer(Modifier.height(22.dp))
-        MeActionRow("My List", "Your saved movies and series", "bookmark") { onOpenSaved() }
-        Spacer(Modifier.height(12.dp))
-        MeActionRow("Settings", "App preferences and support", "settings") { onOpenSettings() }
-        Spacer(Modifier.height(12.dp))
-        MeActionRow("Study Mode", "Turn study mode on or off", "book") {
-            val next = !MePreferences.get(context, "study_mode")
-            MePreferences.set(context, "study_mode", next)
-            Toast.makeText(context, if (next) "Study Mode On" else "Study Mode Off", Toast.LENGTH_SHORT).show()
+        Spacer(Modifier.height(4.dp))
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                .clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
+        ) {
+            MeGroupedActionRow("My List", "Your saved movies and series", "bookmark", onOpenSaved)
+            MeGroupDivider()
+            MeGroupedActionRow("Settings", "App preferences and support", "settings", onOpenSettings)
+            MeGroupDivider()
+            MeGroupedActionRow(
+                "Study Mode", "Turn study mode on or off", "book",
+                onClick = {
+                    studyMode = !studyMode
+                    MePreferences.set(context, "study_mode", studyMode)
+                    Toast.makeText(context, if (studyMode) "Study Mode On" else "Study Mode Off", Toast.LENGTH_SHORT).show()
+                },
+                trailing = {
+                    Switch(
+                        checked = studyMode,
+                        onCheckedChange = {
+                            studyMode = it
+                            MePreferences.set(context, "study_mode", it)
+                            Toast.makeText(context, if (it) "Study Mode On" else "Study Mode Off", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF161616),
+                            checkedTrackColor = MeGold,
+                            uncheckedThumbColor = Color.LightGray,
+                            uncheckedTrackColor = Color(0xFF555555)
+                        )
+                    )
+                }
+            )
+            MeGroupDivider()
+            MeGroupedActionRow("Feedback", "Share your feedback with FLIXORA", "message", onFeedback)
         }
-        Spacer(Modifier.height(12.dp))
-        MeActionRow("Feedback", "Share your feedback with FLIXORA", "message") { onFeedback() }
         Spacer(Modifier.height(18.dp))
     }
 }
@@ -382,6 +397,55 @@ private fun MeSectionHeading(title: String) {
 private fun MeEmptyPanel(message: String) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(12.dp)).background(MeCharcoal).padding(18.dp), contentAlignment = Alignment.Center) {
         Text(message, color = MeMuted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MeLoginButton(onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(6.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFFFFE7A0), Color(0xFFD6AD45), Color(0xFFFFD76A))))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 17.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("LOGIN", color = Color(0xFF17120A), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+private fun MeGroupDivider() {
+    Box(
+        Modifier.fillMaxWidth().padding(start = 48.dp, end = 14.dp)
+            .height(1.dp).background(Color(0xFF484848))
+    )
+}
+
+@Composable
+private fun MeGroupedActionRow(
+    title: String,
+    subtitle: String,
+    icon: String,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {
+        Text("›", color = MeGoldLight, fontSize = 23.sp)
+    }
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            when (icon) { "bookmark" -> "▣"; "settings" -> "⚙"; "book" -> "▤"; else -> "✉" },
+            color = MeGoldLight, fontSize = 21.sp
+        )
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, color = MeMuted, fontSize = 11.sp)
+        }
+        trailing()
     }
 }
 
