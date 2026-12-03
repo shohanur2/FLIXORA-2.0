@@ -379,6 +379,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
+    var showMeSettings by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
@@ -452,6 +453,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     )
     val navigateToSector: (Int) -> Unit = { index ->
         selectedNavigation = index.coerceIn(0, 4)
+        showMeSettings = false
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
         selectedCategory = -1
         showSearch = false
@@ -477,6 +479,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                 searchLoading = false
                 keyboard?.hide()
             }
+            showMeSettings -> showMeSettings = false
             selectedBrowseCategory != null -> { selectedBrowseCategory = null; selectedNavigation = 0 }
             selectedCategory >= 0 -> selectedCategory = -1
             selectedNavigation != 0 -> {
@@ -545,6 +548,9 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                     showPlayer = false
                 },
                 isOnline = hasValidatedInternet,
+                onPlaybackProgress = { media, position, duration ->
+                    FlixoraWatchHistory.update(appContext, media, position, duration)
+                },
                 existingSession = restoredMiniPlayer,
                 onRestoreConsumed = { restoredMiniPlayer = null },
                 onMinimize = { session ->
@@ -667,9 +673,37 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         return
     }
 
-    if (selectedNavigation == 2 || selectedNavigation == 4) {
+    if (selectedNavigation == 4 && showMeSettings) {
+        FlixoraSettingsScreen(onBack = { showMeSettings = false })
+        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.align(Alignment.BottomCenter))
+        MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
+        return
+    }
+
+    if (selectedNavigation == 4) {
+        FlixoraMeScreen(
+            savedItems = savedItems,
+            onOpenSaved = { selectedNavigation = 2 },
+            onOpenItem = { item -> selectedItem = item; selectedComingSoon = isComingSoonItem(item); showPlayer = false },
+            onOpenSettings = { showMeSettings = true },
+            onFeedback = {
+                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                    data = android.net.Uri.parse("mailto:")
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "FLIXORA Feedback")
+                }
+                runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "Send feedback").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { Toast.makeText(appContext, "No email app found", Toast.LENGTH_SHORT).show() }
+            },
+            onLogin = { Toast.makeText(appContext, "Login service is not connected yet", Toast.LENGTH_SHORT).show() }
+        )
+        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.align(Alignment.BottomCenter))
+        MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
+        return
+    }
+
+    if (selectedNavigation == 2) {
         NavigationSectorScreen(
-            title = if (selectedNavigation == 2) "Saved" else "Me",
+            title = "Saved",
             selectedNavigation = selectedNavigation,
             pulse = navPulse,
             savedItems = savedItems,
