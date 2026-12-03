@@ -383,7 +383,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     val hostActivity = LocalContext.current as? MainActivity
     val expandMiniPlayer: (FlixoraMiniPlayerSession) -> Unit = { session ->
         miniPlayerSession = null
-        restoredMiniPlayer = session.player
+        restoredMiniPlayer = session
         selectedItem = session.item
         selectedComingSoon = false
         showPlayer = true
@@ -1044,6 +1044,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
+    MiniPlayerLayer(
+        session = miniPlayerSession,
+        isSystemPipMode = isSystemPipMode,
+        onExpand = expandMiniPlayer,
+        onClose = closeMiniPlayer
+    )
 }
 
 @Composable
@@ -1147,12 +1153,6 @@ private fun CategoryScreen(
             }
         }
     }
-        MiniPlayerLayer(
-            session = miniPlayerSession,
-            isSystemPipMode = isSystemPipMode,
-            onExpand = expandMiniPlayer,
-            onClose = closeMiniPlayer
-        )
 }
 
 
