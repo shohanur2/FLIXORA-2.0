@@ -652,6 +652,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     val subtitlePrefs = remember(context) { context.getSharedPreferences("flixora_subtitle_style", Context.MODE_PRIVATE) }
     var importedSubtitle by remember(item.id) { mutableStateOf<FlixoraSubtitleDocument?>(null) }
     var importedSubtitleEnabled by remember(item.id) { mutableStateOf(false) }
+    var providerOptions by remember(item.id) { mutableStateOf<List<FlixoraSubtitleOption>>(emptyList()) }
+    var providerLoading by remember(item.id) { mutableStateOf(false) }
+    var providerMessage by remember(item.id) { mutableStateOf<String?>(null) }
     var showSubtitleStyleDialog by remember(item.id) { mutableStateOf(false) }
     var subtitleDelayMs by remember(item.id) { mutableStateOf(subtitlePrefs.getLong("delay_ms", 0L)) }
     var subtitleStyle by remember(item.id) {
@@ -1215,15 +1218,73 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SelectorChip(if (providerLoading) "Loading" else "Find", false) {
+                                        if (!providerLoading) {
+                                            providerLoading = true
+                                            providerMessage = null
+                                            scope.launch {
+                                                runCatching {
+                                                    SubtitleProviderRepository.search(
+                                                        item.title, item.year, item.isSeries,
+                                                        selectedSeason, selectedEpisode
+                                                    )
+                                                }.onSuccess { results ->
+                                                    providerOptions = results
+                                                    providerMessage = if (results.isEmpty()) "No provider subtitles found." else "${results.size} subtitle options found."
+                                                }.onFailure {
+                                                    providerMessage = it.message ?: "Subtitle search failed."
+                                                }
+                                                providerLoading = false
+                                            }
+                                        }
+                                    }
                                     SelectorChip("Import", false) {
                                         subtitleImportLauncher.launch(arrayOf("text/*", "application/octet-stream", "application/x-subrip"))
                                     }
                                     SelectorChip("Custom", false) { showSubtitleStyleDialog = true }
                                 }
+                                if (providerMessage != null) {
+                                    Text(providerMessage!!, color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 6.dp))
+                                }
+                                providerOptions.forEach { option ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable(enabled = !providerLoading) {
+                                            providerLoading = true
+                                            providerMessage = "Downloading ${option.provider}…"
+                                            scope.launch {
+                                                runCatching {
+                                                    SubtitleProviderRepository.download(
+                                                        context, option, item.isSeries,
+                                                        selectedSeason, selectedEpisode
+                                                    )
+                                                }.onSuccess { document ->
+                                                    importedSubtitle = document
+                                                    importedSubtitleEnabled = true
+                                                    selectedSubtitle = null
+                                                    providerMessage = "${playerLanguageName(option.language)} subtitle loaded."
+                                                    showSubtitlePanel = false
+                                                }.onFailure {
+                                                    providerMessage = it.message ?: "Could not download this subtitle."
+                                                }
+                                                providerLoading = false
+                                            }
+                                        }.padding(vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(playerLanguageName(option.language), color = Color.White, fontSize = 11.sp)
+                                            Text(option.provider + " · " + option.releaseName.take(32), color = PlayerMuted, fontSize = 9.sp, maxLines = 1)
+                                        }
+                                        Text("↓", color = gold, fontSize = 14.sp)
+                                    }
+                                }
                                 Text("Subtitle delay: ${if (subtitleDelayMs >= 0) "+" else ""}${"%.1f".format(subtitleDelayMs / 1000f)}s", color = PlayerMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
                                 Slider(
                                     value = (subtitleDelayMs / 1000f).toFloat().coerceIn(-10f, 10f),
-                                    onValueChange = { subtitleDelayMs = (it * 1000).toLong() },
+                                    onValueChange = {
+                                        subtitleDelayMs = (it * 1000).toLong()
+                                        subtitlePrefs.edit().putLong("delay_ms", subtitleDelayMs).apply()
+                                    },
                                     valueRange = -10f..10f
                                 )
                                 Text("Imported subtitle is rendered independently; existing MovieBox tracks remain unchanged.", color = PlayerMuted, fontSize = 9.sp)
