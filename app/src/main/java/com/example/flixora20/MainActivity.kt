@@ -567,16 +567,23 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
+                        .height(46.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(Panel)
                         .clickable { showSearch = true }
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("⌕", color = MutedText, fontSize = 20.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Search movies, series, anime...", color = MutedText, fontSize = 13.sp)
+                    Text("⌕", color = MutedText, fontSize = 22.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Search movies, series, anime...",
+                        color = MutedText,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -1750,7 +1757,7 @@ private fun SearchScreen(
                 }
             }
             if (showResultsPage && searchLoading) item {
-                Text("Searching MovieBox…", color = MutedText, fontSize = 12.sp,
+                Text("Searching Flixora…", color = MutedText, fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 16.dp))
             }
             if (showResultsPage && searchError != null) item {
