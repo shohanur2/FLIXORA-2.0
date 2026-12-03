@@ -14,6 +14,7 @@ char *sparkbox_detail_rich(const char *item_json);
 char *sparkbox_play_detail(const char *item_json);
 char *sparkbox_seasons(const char *subject_id);
 char *sparkbox_streams(const char *detail_json, int se, int ep, int is_series);
+char *sparkbox_streams_fast(const char *detail_json, int se, int ep, int is_series);
 char *sparkbox_type_label(int subject_type);
 char *sparkbox_stream_kinds(void);
 void sparkbox_free_string(char *ptr);
