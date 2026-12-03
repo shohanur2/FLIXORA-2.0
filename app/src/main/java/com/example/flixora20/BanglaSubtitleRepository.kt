@@ -37,14 +37,7 @@ object BanglaSubtitleRepository {
 
             var result = post(common.put("action", "search_title_fallback"))
             var rows = result.optJSONArray("subtitles") ?: JSONArray()
-            fun hasBanglaSubtitle(candidates: JSONArray): Boolean {
-                for (index in 0 until candidates.length()) {
-                    val language = candidates.optJSONObject(index)?.optString("language")?.lowercase()
-                    if (language in setOf("bn", "ben", "bengali", "bangla")) return true
-                }
-                return false
-            }
-            if (!hasBanglaSubtitle(rows)) {
+            if (rows.length() == 0) {
                 result = post(JSONObject(common.toString()).put("action", "search_last_resort"))
                 rows = result.optJSONArray("subtitles") ?: JSONArray()
             }

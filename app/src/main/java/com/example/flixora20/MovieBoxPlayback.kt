@@ -9,14 +9,6 @@ import android.widget.Toast
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Slider
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.core.graphics.drawable.toBitmap
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import android.app.PictureInPictureParams
 import android.os.Build
 import android.content.res.Configuration
@@ -131,52 +123,8 @@ fun MovieBoxDetailsScreen(
     onBack: () -> Unit,
     onPlay: () -> Unit
 ) {
-    val context = LocalContext.current
-    var backdropTone by remember(item.id) { mutableStateOf(Color(0xFF080808)) }
-    val animatedBackdropTone by animateColorAsState(
-        targetValue = backdropTone,
-        animationSpec = tween(durationMillis = 900),
-        label = "detailsBackdropTone"
-    )
     var detail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
-    LaunchedEffect(item.id, item.backdrop, item.cover) {
-        val imageUrl = item.backdrop.ifBlank { item.cover }
-        if (imageUrl.isNotBlank()) {
-            val sampledTone = withContext(Dispatchers.IO) {
-                runCatching {
-                    val request = ImageRequest.Builder(context)
-                        .data(imageUrl)
-                        .allowHardware(false)
-                        .size(48, 48)
-                        .build()
-                    val result = context.imageLoader.execute(request) as? SuccessResult
-                        ?: return@runCatching null
-                    val bitmap = result.drawable.toBitmap(48, 48)
-                    var red = 0L
-                    var green = 0L
-                    var blue = 0L
-                    var count = 0L
-                    for (y in 0 until bitmap.height step 3) {
-                        for (x in 0 until bitmap.width step 3) {
-                            val pixel = bitmap.getPixel(x, y)
-                            red += android.graphics.Color.red(pixel)
-                            green += android.graphics.Color.green(pixel)
-                            blue += android.graphics.Color.blue(pixel)
-                            count++
-                        }
-                    }
-                    if (count == 0L) null else Color(
-                        red = (red.toFloat() / count / 255f * 0.28f).coerceIn(0f, 0.28f),
-                        green = (green.toFloat() / count / 255f * 0.28f).coerceIn(0f, 0.28f),
-                        blue = (blue.toFloat() / count / 255f * 0.28f).coerceIn(0f, 0.28f),
-                        alpha = 1f
-                    )
-                }.getOrNull()
-            }
-            if (sampledTone != null) backdropTone = sampledTone
-        }
-    }
     LaunchedEffect(item.id) {
         loading = true
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
@@ -187,7 +135,7 @@ fun MovieBoxDetailsScreen(
         ?.takeIf { !it.isNullOrBlank() } ?: item.description
 
     Column(
-        modifier = Modifier.fillMaxSize().background(animatedBackdropTone).statusBarsPadding()
+        modifier = Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
@@ -475,7 +423,6 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     path.endsWith(".vtt") -> "text/vtt"
                     path.endsWith(".ttml") || path.endsWith(".xml") -> "application/ttml+xml"
                     path.endsWith(".srt") -> "application/x-subrip"
-                    path.endsWith(".ass") || path.endsWith(".ssa") -> MimeTypes.TEXT_SSA
                     else -> null
                 } ?: return@mapIndexedNotNull null
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
@@ -965,12 +912,10 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                                     Text("No subtitle tracks available", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 } else subtitles.forEach { subtitle ->
                                     val language = playerLanguageName(subtitle.label)
-                                    if (language != "Audio") {
-                                        Row(Modifier.fillMaxWidth().clickable { selectedSubtitle = subtitle.label; showSubtitlePanel = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(language, color = Color.White, fontSize = 12.sp)
-                                            Spacer(Modifier.weight(1f))
-                                            if (selectedSubtitle == subtitle.label) Text("✓", color = gold)
-                                        }
+                                    Row(Modifier.fillMaxWidth().clickable { selectedSubtitle = subtitle.label; showSubtitlePanel = false }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(language, color = Color.White, fontSize = 12.sp)
+                                        Spacer(Modifier.weight(1f))
+                                        if (selectedSubtitle == subtitle.label) Text("✓", color = gold)
                                     }
                                 }
                             }
@@ -984,12 +929,6 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                         Modifier.align(Alignment.BottomStart)
                             .padding(start = 20.dp, bottom = 116.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                sceneLocked = false
-                                showUnlockHint = false
-                                playerControlsVisible = true
-                                controlsActivityNonce++
-                            }
                             .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -1069,10 +1008,11 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                         maxLines = 1
                     )
                 }
-                val playerInfoDescription = playbackDetail?.optJSONObject("item")
-                    ?.optString("description")?.takeIf { it.isNotBlank() }
-                    ?: playbackDetail?.optString("description")?.takeIf { it.isNotBlank() }
-                    ?: item.description
+                val playerInfoDescription = item.description.ifBlank {
+                    playbackDetail?.optString("description").orEmpty().ifBlank {
+                        playbackDetail?.optJSONObject("item")?.optString("description").orEmpty()
+                    }
+                }
                 if (showInfo) {
                     Text(
                         playerInfoDescription.ifBlank { "No description available." },
@@ -1349,15 +1289,13 @@ private fun PlayerGestureSurface(
             val pointerId = down.id
             val downAt = SystemClock.uptimeMillis()
             var movedVertically = false
-            var movedHorizontally = false
             var longPressed = false
             var pendingVerticalDelta = 0f
             var previousY = start.y
-            var previousX = start.x
             var holdJob: Job? = null
             var released = false
 
-            while (!released && !movedVertically && !movedHorizontally && !longPressed) {
+            while (!released && !movedVertically && !longPressed) {
                 val remainingLongPress = (500L - (SystemClock.uptimeMillis() - downAt)).coerceAtLeast(1L)
                 val event = withTimeoutOrNull(remainingLongPress) { awaitPointerEvent() }
                 if (event == null) {
@@ -1394,11 +1332,7 @@ private fun PlayerGestureSurface(
                 }
                 val change = event.changes.firstOrNull { it.id == pointerId } ?: continue
                 val delta = change.position - start
-                if (kotlin.math.abs(delta.x) > touchSlop && kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) {
-                    movedHorizontally = true
-                    previousX = change.position.x
-                    change.consume()
-                } else if (kotlin.math.abs(delta.y) > touchSlop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
+                if (kotlin.math.abs(delta.y) > touchSlop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
                     movedVertically = true
                     pendingVerticalDelta = delta.y
                     previousY = change.position.y
@@ -1408,27 +1342,7 @@ private fun PlayerGestureSurface(
                 }
             }
 
-            if (movedHorizontally) {
-                val activePlayer = player
-                feedbackSide = if (start.x < size.width / 2f) 0 else 1
-                feedbackType = if (feedbackSide == 0) "Rewind" else "Fast forward"
-                feedbackNonce++
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                    val deltaX = change.position.x - previousX
-                    previousX = change.position.x
-                    if (activePlayer != null && activePlayer.duration > 0L) {
-                        val seekDelta = (deltaX * 35f).toLong()
-                        val target = (activePlayer.currentPosition + seekDelta)
-                            .coerceIn(0L, activePlayer.duration)
-                        activePlayer.seekTo(target)
-                    }
-                    change.consume()
-                    if (!change.pressed) break
-                }
-                feedbackNonce++
-            } else if (movedVertically) {
+            if (movedVertically) {
                 val rightSide = start.x >= size.width / 2f
                 feedbackType = if (rightSide) "Volume" else "Brightness"
                 feedbackSide = if (rightSide) 1 else 0
