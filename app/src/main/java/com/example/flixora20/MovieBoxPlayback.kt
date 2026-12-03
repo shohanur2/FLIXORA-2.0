@@ -187,9 +187,13 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
             val label = link.optString("label")
             val labelLanguage = label.split(" · ").firstOrNull().orEmpty().trim()
             val labelQuality = label.split(" · ").drop(1).joinToString(" · ").trim()
-            val metadataLanguage = listOf("language", "audioLanguage", "audio_language", "lang", "languageName")
+            val metadataLanguage = listOf("language", "audioLanguage", "audio_language", "lang", "languageName", "language_code")
                 .firstNotNullOfOrNull { key ->
-                    link.optString(key).takeIf { it.isNotBlank() && it != "null" }
+                    when (val value = link.opt(key)) {
+                        is JSONObject -> listOf("name", "label", "code").firstNotNullOfOrNull { nested -> value.optString(nested).takeIf { it.isNotBlank() && it != "null" } }
+                        null -> null
+                        else -> value.toString().takeIf { it.isNotBlank() && it != "null" }
+                    }
                 }.orEmpty()
             val metadataQuality = listOf("quality", "resolution", "definition", "videoQuality")
                 .firstNotNullOfOrNull { key ->
@@ -201,7 +205,11 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
                     url = url,
                     kind = link.optString("kind"),
                     headers = headers,
-                    language = labelLanguage.ifBlank { metadataLanguage },
+                    language = when {
+                        playerLanguageName(metadataLanguage) != "Unknown language" -> metadataLanguage
+                        playerLanguageName(labelLanguage) != "Unknown language" -> labelLanguage
+                        else -> ""
+                    },
                     quality = metadataQuality.ifBlank { labelQuality }
                 )
             )
@@ -494,7 +502,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         isSeries = item.isSeries,
                         season = season,
                         episode = episode
-                    ).map { PlayerSubtitle(it.label, it.url) }
+                    ).map { PlayerSubtitle(it.label, it.url, "bn") }
                     if (additionalBangla.isNotEmpty() &&
                         requestToken == resolveRequestToken &&
                         streamRevision == subtitleRequestRevision &&
@@ -628,29 +636,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             val nextPlayer = ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .build()
-            val subtitleConfigs = subtitles.mapIndexedNotNull { index, subtitle ->
-                val path = Uri.parse(subtitle.url).lastPathSegment.orEmpty().lowercase()
-                val mime = when {
-                    path.endsWith(".vtt") -> "text/vtt"
-                    path.endsWith(".ttml") || path.endsWith(".xml") -> "application/ttml+xml"
-                    path.endsWith(".srt") -> "application/x-subrip"
-                    else -> null
-                } ?: return@mapIndexedNotNull null
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
-                    .setMimeType(mime)
-                    .setLanguage(subtitleLanguageCode(subtitle.language.ifBlank { subtitle.label }))
-                    .setSelectionFlags(0)
-                    .build()
-            }
             val mediaBuilder = MediaItem.Builder().setUri(stream.url)
             when (stream.kind.lowercase()) {
                 "hls" -> mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
                 "dash" -> mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
                 "mp4" -> mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
             }
-            val mediaItem = mediaBuilder
-                .setSubtitleConfigurations(subtitleConfigs)
-                .build()
+            val mediaItem = mediaBuilder.build()
             nextPlayer.setMediaItem(mediaItem)
             if (playbackPosition > 0L) nextPlayer.seekTo(playbackPosition)
             nextPlayer.prepare()
@@ -742,17 +734,30 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 
-    LaunchedEffect(player, selectedSubtitle) {
+    LaunchedEffect(player) {
         val active = player ?: return@LaunchedEffect
-        val parameters = active.trackSelectionParameters.buildUpon()
-        if (selectedSubtitle == null) parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-        else {
-            parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            val selectedLanguage = subtitles.firstOrNull { it.label == selectedSubtitle }?.language
-                .orEmpty().ifBlank { selectedSubtitle!! }
-            parameters.setPreferredTextLanguage(subtitleLanguageCode(selectedLanguage))
-        }
-        active.trackSelectionParameters = parameters.build()
+        active.trackSelectionParameters = active.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
+    }
+
+    LaunchedEffect(selectedSubtitle, subtitles) {
+        val selectedTrack = subtitles.firstOrNull { it.label == selectedSubtitle } ?: return@LaunchedEffect
+        runCatching { loadPlayerSubtitleDocument(context, selectedTrack) }
+            .onSuccess { document ->
+                if (selectedSubtitle == selectedTrack.label) {
+                    importedSubtitle = document
+                    importedSubtitleEnabled = true
+                }
+            }
+            .onFailure { failure ->
+                android.util.Log.e("FLIXORA_SUBTITLE", "Could not load selected MovieBox subtitle", failure)
+                if (selectedSubtitle == selectedTrack.label) {
+                    selectedSubtitle = null
+                    importedSubtitleEnabled = false
+                    Toast.makeText(context, failure.message ?: "Could not load subtitle.", Toast.LENGTH_LONG).show()
+                }
+            }
     }
 
     val closePanels = {
@@ -1195,7 +1200,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             .padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(playerLanguageName(stream.language.ifBlank { stream.label }, item.language), color = Color.White, fontSize = 12.sp)
+                                        Text(playerAudioLanguageName(stream, item.language), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
                                     }
@@ -1359,7 +1364,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         selectedStream = selectedStream,
                         providerOptions = providerOptions,
                         providerLoading = providerLoading,
-                        providerMessage = providerMessage,
+                        providerMessage = providerMessage ?: if (selectedSubtitle != null && !importedSubtitleEnabled && importedSubtitle == null) "Loading subtitle…" else null,
                         bilingualEnabled = bilingualEnabled,
                         delayMs = subtitleDelayMs,
                         onBilingualChange = { bilingualEnabled = it },
@@ -2336,10 +2341,10 @@ private fun FlixoraReferenceSubtitlePopup(
                     if (selectedStream == null || streams.firstOrNull() == selectedStream) Text("✓", color = gold, fontSize = 20.sp)
                 }
                 streams.distinctBy { it.language.ifBlank { it.label } }.forEach { stream ->
-                    val name = playerLanguageName(stream.language.ifBlank { stream.label })
+                    val name = playerAudioLanguageName(stream)
                     Row(Modifier.fillMaxWidth().clickable { onSelectStream(stream) }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (name == "Audio") stream.label.ifBlank { "Audio" } else "$name dub",
+                        Text(if (name == "Original Audio" || name.startsWith("Audio Track")) name else "$name dub",
                             color = if (selectedStream == stream) gold else Color.White,
                             fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
                         if (selectedStream == stream) Text("✓", color = gold, fontSize = 20.sp)
