@@ -1856,7 +1856,24 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
             listOf("korean","kor","ko") to "Korean", listOf("japanese","jpn","ja") to "Japanese",
             listOf("chinese","chi","zho","zh") to "Chinese", listOf("tamil","tam","ta") to "Tamil",
             listOf("telugu","tel","te") to "Telugu", listOf("arabic","ara","ar") to "Arabic",
-            listOf("spanish","spa","es") to "Spanish", listOf("french","fra","fr") to "French"
+            listOf("spanish","spa","es") to "Spanish", listOf("french","fra","fr") to "French",
+            listOf("german","ger","deu","de") to "German", listOf("portuguese","por","pt") to "Portuguese",
+            listOf("russian","rus","ru") to "Russian", listOf("turkish","tur","tr") to "Turkish",
+            listOf("italian","ita","it") to "Italian", listOf("dutch","nld","nl") to "Dutch",
+            listOf("polish","pol","pl") to "Polish", listOf("thai","tha","th") to "Thai",
+            listOf("indonesian","ind","id") to "Indonesian", listOf("malay","msa","may","ms") to "Malay",
+            listOf("persian","fas","per","fa") to "Persian", listOf("kannada","kan","kn") to "Kannada",
+            listOf("malayalam","mal","ml") to "Malayalam", listOf("vietnamese","vie","vi") to "Vietnamese",
+            listOf("filipino","tagalog","tgl","tl") to "Filipino", listOf("ukrainian","ukr","uk") to "Ukrainian",
+            listOf("greek","ell","el") to "Greek", listOf("hebrew","heb","he") to "Hebrew",
+            listOf("swedish","swe","sv") to "Swedish", listOf("norwegian","nor","no") to "Norwegian",
+            listOf("danish","dan","da") to "Danish", listOf("finnish","fin","fi") to "Finnish",
+            listOf("czech","ces","cze","cs") to "Czech", listOf("hungarian","hun","hu") to "Hungarian",
+            listOf("romanian","ron","rum","ro") to "Romanian", listOf("bulgarian","bul","bg") to "Bulgarian",
+            listOf("croatian","hrv","hr") to "Croatian", listOf("serbian","srp","sr") to "Serbian",
+            listOf("slovak","slk","slo","sk") to "Slovak", listOf("slovenian","slv","sl") to "Slovenian",
+            listOf("estonian","est","et") to "Estonian", listOf("latvian","lav","lv") to "Latvian",
+            listOf("lithuanian","lit","lt") to "Lithuanian"
         )
         return entries.firstOrNull { e -> e.first.any { value == it || value.startsWith("$it ") || value.contains(" $it ") || value.contains("($it)") } }?.second
     }
@@ -1871,7 +1888,7 @@ private fun playerQualityLabel(stream: PlayerStream):String {
     return "Auto"
 }
 private fun subtitleLanguageCode(label:String):String=when(playerLanguageName(label)) {
-    "Hindi"->"hi";"Bangla"->"bn";"English"->"en";"Urdu"->"ur";"Korean"->"ko";"Japanese"->"ja";"Chinese"->"zh";"Tamil"->"ta";"Telugu"->"te";"Arabic"->"ar";"Spanish"->"es";"French"->"fr";else->label.take(3).lowercase()
+    "Hindi"->"hi";"Bangla"->"bn";"English"->"en";"Urdu"->"ur";"Korean"->"ko";"Japanese"->"ja";"Chinese"->"zh";"Tamil"->"ta";"Telugu"->"te";"Arabic"->"ar";"Spanish"->"es";"French"->"fr";"German"->"de";"Portuguese"->"pt";"Russian"->"ru";"Turkish"->"tr";"Italian"->"it";"Dutch"->"nl";"Polish"->"pl";"Thai"->"th";"Indonesian"->"id";"Malay"->"ms";"Persian"->"fa";"Kannada"->"kn";"Malayalam"->"ml";"Vietnamese"->"vi";"Filipino"->"tl";"Ukrainian"->"uk";"Greek"->"el";"Hebrew"->"he";"Swedish"->"sv";"Norwegian"->"no";"Danish"->"da";"Finnish"->"fi";"Czech"->"cs";"Hungarian"->"hu";"Romanian"->"ro";"Bulgarian"->"bg";"Croatian"->"hr";"Serbian"->"sr";"Slovak"->"sk";"Slovenian"->"sl";"Estonian"->"et";"Latvian"->"lv";"Lithuanian"->"lt";else->label.take(3).lowercase()
 }
 private fun playerTime(ms:Long):String {
     val t=ms.coerceAtLeast(0L)/1000L
