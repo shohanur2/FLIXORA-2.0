@@ -1721,7 +1721,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }
                                 Column(Modifier.padding(start = 12.dp)) {
                                     Text("S${downloadSeason.toString().padStart(2, '0')} E${ep.toString().padStart(2, '0')}", color = Color.White, fontSize = 16.sp)
-                                    Text("Video • ${downloadQuality}", color = PlayerMuted, fontSize = 12.sp)
+                                    Text("Video • ${downloadQuality} • Size and duration detected from source", color = PlayerMuted, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -1733,7 +1733,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                     } else {
                         Text(item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 18.dp))
-                        Text("Movie • ${downloadQuality}", color = PlayerMuted, fontSize = 12.sp)
+                        Text("Movie • ${downloadQuality} • Size and duration detected from source", color = PlayerMuted, fontSize = 11.sp)
                     }
                 }
                 Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1755,12 +1755,16 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             val stream = if (item.isSeries) {
                                                 val resolved = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
                                                 val options = parsePlayerStreams(resolved)
-                                                options.firstOrNull { it.quality.contains(downloadQuality, true) && it.kind.lowercase() in listOf("mp4", "file", "direct") }
-                                                    ?: options.firstOrNull { it.kind.lowercase() in listOf("mp4", "file", "direct") }
-                                            } else resource
-                                            if (stream != null && (stream.kind.lowercase() in listOf("mp4", "file", "direct") || stream.url.substringBefore("?").endsWith(".mp4", true))) {
+                                                options.firstOrNull { it.quality.contains(downloadQuality, true) }
+                                                    ?: options.firstOrNull { it.url.substringBefore("?").let { u -> u.endsWith(".m3u8", true) || u.endsWith(".mp4", true) } }
+                                                    ?: options.firstOrNull()
+                                            } else {
+                                                streams.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
+                                                    ?: streams.firstOrNull { it.label == downloadResource } ?: resource
+                                            }
+                                            if (stream != null && (stream.url.substringBefore("?").let { it.endsWith(".m3u8", true) || it.endsWith(".mp4", true) } || stream.kind.lowercase() in listOf("mp4", "file", "direct", "hls", "m3u8"))) {
                                                 val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
-                                                FlixoraDownloadStore.enqueue(context, item.title, label, item.cover, stream.url, stream.headers)
+                                                FlixoraDownloadStore.enqueue(context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality)
                                                 started++
                                             }
                                         }
