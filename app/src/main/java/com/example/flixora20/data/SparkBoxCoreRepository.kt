@@ -7,6 +7,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 data class FlixoraMediaItem(
@@ -61,6 +64,7 @@ object SparkBoxCoreRepository {
     private val seasonsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONArray>>()
     private val streamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val streamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+    private val playbackPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private suspend fun <T> cachedRequest(
         cache: ConcurrentHashMap<String, CacheEntry<T>>,
@@ -364,21 +368,26 @@ object SparkBoxCoreRepository {
      * detail, first playable season/episode when applicable, and stream links
      * before the user presses Watch Now. The player reuses these cached results.
      */
-    suspend fun prewarmPlayback(item: FlixoraMediaItem): JSONObject? =
-        withContext(Dispatchers.IO) {
-            val detail = playDetail(item)
-            var season = 0
-            var episode = 0
-            if (item.isSeries) {
-                val availableSeasons = seasons(item.id)
-                val firstSeason = availableSeasons.optJSONObject(0)
-                    ?: return@withContext null
-                season = firstSeason.optInt("se")
-                val episodes = firstSeason.optJSONArray("episodes")
-                    ?: return@withContext null
-                episode = episodes.optInt(0)
-                if (season <= 0 || episode <= 0) return@withContext null
+    fun prewarmPlayback(item: FlixoraMediaItem) {
+        // This scope outlives the details screen so navigating to Watch Now
+        // cannot cancel the request that the Player is about to reuse.
+        playbackPrewarmScope.launch {
+            runCatching {
+                val detail = playDetail(item)
+                var season = 0
+                var episode = 0
+                if (item.isSeries) {
+                    val availableSeasons = seasons(item.id)
+                    val firstSeason = availableSeasons.optJSONObject(0)
+                        ?: return@runCatching
+                    season = firstSeason.optInt("se")
+                    val episodes = firstSeason.optJSONArray("episodes")
+                        ?: return@runCatching
+                    episode = episodes.optInt(0)
+                    if (season <= 0 || episode <= 0) return@runCatching
+                }
+                streams(detail, season, episode, item.isSeries)
             }
-            streams(detail, season, episode, item.isSeries)
         }
+    }
 }
