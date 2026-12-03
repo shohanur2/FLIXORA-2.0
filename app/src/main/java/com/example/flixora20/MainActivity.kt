@@ -1938,7 +1938,7 @@ private fun SearchScreen(
                     Text("No results found", color = MutedText, fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp))
                 } else {
-                    itemsIndexed(searchResults, key = { _, item -> "search-result-" + item.id }) { _, item ->
+                    itemsIndexed(searchResults, key = { index, item -> "search-result-$index-" + item.id }) { _, item ->
                         SearchResultListRow(item = item, onClick = { onItemClick(item) })
                     }
                 }
