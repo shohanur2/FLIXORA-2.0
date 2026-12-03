@@ -440,7 +440,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         label = "flixoraHeroZoom"
     )
     val navigateToSector: (Int) -> Unit = { index ->
-        selectedNavigation = index.coerceIn(0, 3)
+        selectedNavigation = index.coerceIn(0, 4)
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
         selectedCategory = -1
         showSearch = false
@@ -638,7 +638,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         return
     }
 
-    if (selectedNavigation == 2 || selectedNavigation == 3) {
+    if (selectedNavigation == 3) {\n        FlixoraDownloadsScreen()\n        MiniPlayerLayer(\n            session = miniPlayerSession,\n            isSystemPipMode = isSystemPipMode,\n            onExpand = expandMiniPlayer,\n            onClose = closeMiniPlayer\n        )\n        return\n    }\n\n    if (selectedNavigation == 2 || selectedNavigation == 4) {
         NavigationSectorScreen(
             title = if (selectedNavigation == 2) "Saved" else "Me",
             selectedNavigation = selectedNavigation,
@@ -1542,7 +1542,7 @@ private fun BottomNavigationBar(
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
-        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Me", "Profile") { onNavigate(3) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }\n        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
     }
 }
 
@@ -1670,7 +1670,7 @@ private fun OriginalNavigationGlyph(label: String, selected: Boolean) {
                     drawPath(screen, iconColor, style = line)
                 }
             }
-            "Library" -> {
+            "Downloads" -> {\n                drawLine(iconColor, point(12f, 2f), point(12f, 15f), line)\n                drawLine(iconColor, point(7f, 10f), point(12f, 15f), line)\n                drawLine(iconColor, point(17f, 10f), point(12f, 15f), line)\n                drawLine(iconColor, point(4f, 21f), point(20f, 21f), line)\n            }\n            "Library" -> {
                 val backSheet = Path().apply {
                     moveTo(4f * sx, 6f * sy)
                     lineTo(2f * sx, 6f * sy)
