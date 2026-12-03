@@ -29,7 +29,7 @@ private val DownloadPanel = Color(0xFF191919)
 private val DownloadMuted = Color(0xFF9A9A9A)
 
 @Composable
-internal fun FlixoraDownloadsScreen(onBack: (() -> Unit)? = null) {
+internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit) {
     val context = LocalContext.current
     var records by remember { mutableStateOf(FlixoraDownloadStore.all(context)) }
     var playing by remember { mutableStateOf<FlixoraDownload?>(null) }
@@ -50,7 +50,7 @@ internal fun FlixoraDownloadsScreen(onBack: (() -> Unit)? = null) {
             Text("${records.size} files", color = DownloadMuted, fontSize = 12.sp)
         }
         if (records.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("↓", color = DownloadGold, fontSize = 42.sp, fontWeight = FontWeight.Bold)
                     Text("No downloads yet", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -58,7 +58,7 @@ internal fun FlixoraDownloadsScreen(onBack: (() -> Unit)? = null) {
                 }
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(records, key = { it.id }) { item ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DownloadPanel).padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -97,6 +97,7 @@ internal fun FlixoraDownloadsScreen(onBack: (() -> Unit)? = null) {
                 }
             }
         }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { navigationBar() }
     }
 }
 
