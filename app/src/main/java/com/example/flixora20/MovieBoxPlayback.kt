@@ -769,7 +769,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                 if (isLandscape) {
                     Row(
                         Modifier.align(Alignment.BottomStart)
-                            .padding(start = 20.dp, bottom = 66.dp)
+                            .padding(start = 20.dp, bottom = 96.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 sceneLocked = true
@@ -786,7 +786,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     }
                     Row(
                         Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 30.dp, bottom = 62.dp)
+                            .padding(end = 30.dp, bottom = 96.dp)
                             .clickable {
                                 player?.let { active ->
                                     val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
@@ -903,8 +903,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
 
                 if (isLandscape && sceneLocked && showUnlockHint) {
                     Row(
-                        Modifier.align(Alignment.CenterStart)
-                            .padding(start = 18.dp)
+                        Modifier.align(Alignment.BottomStart)
+                            .padding(start = 20.dp, bottom = 96.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 sceneLocked = false
