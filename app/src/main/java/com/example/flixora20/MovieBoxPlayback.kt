@@ -1595,7 +1595,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     Text("‹ Back", color = PlayerMuted, fontSize = 12.sp, modifier = Modifier.clickable { showResourcePanel = false }.padding(4.dp), fontFamily = PlayerRoboto)
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                streams.distinctBy { playerLanguageName(it.label, item.language) }.forEach { stream ->
+                                streams.distinctBy { playerAudioLanguageName(it, item.language) }.forEach { stream ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
                                             selectedStream = stream
@@ -1603,7 +1603,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }.padding(vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(playerLanguageName(stream.language.ifBlank { stream.label }, item.language), color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                        Text(playerAudioLanguageName(stream, item.language), color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
                                         if (selectedStream == stream) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
                                     }
                                 }
