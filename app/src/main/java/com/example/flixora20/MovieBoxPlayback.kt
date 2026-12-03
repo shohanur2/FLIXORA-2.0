@@ -2097,6 +2097,16 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
     return resolve(raw) ?: resolve(fallback) ?: "Unknown language"
 }
 
+private fun playerAudioLanguageName(stream: PlayerStream, fallback: String = ""): String {
+    val resolved = playerLanguageName(stream.language.ifBlank { stream.label }, fallback)
+    if (resolved != "Unknown language") return resolved
+    val raw = stream.label.trim()
+    if (raw.equals("original", true) || raw.contains("original audio", true)) return "Original Audio"
+    return if (raw.isBlank() || raw.equals("audio", true) || raw.equals("aduio", true) ||
+        raw.contains("unknown", true) || raw.equals("null", true)) "Audio Track"
+    else raw.replace(Regex("(?i)aduio|unknown audio"), "Audio").take(32)
+}
+
 private fun playerQualityLabel(stream: PlayerStream):String {
     val source = stream.quality + " " + stream.label + " " + Uri.parse(stream.url).lastPathSegment.orEmpty()
     val resolution = Regex("(?i)\\b(2160|1440|1080|720|576|480|360)\\s*p?\\b").find(source)?.groupValues?.getOrNull(1)
@@ -2357,6 +2367,7 @@ private fun FlixoraReferenceSubtitlePopup(
             Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 13.dp, top = 15.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Subtitle", color = Color.White, fontSize = if (isLandscape) 22.sp else 19.sp, modifier = Modifier.weight(1f))
+                Text("‹ Back", color = gold, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClose).padding(horizontal = 8.dp, vertical = 6.dp))
                 FlixoraGlassToggle(selectedSubtitle != null || importedEnabled, onToggleSubtitle)
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2364,18 +2375,21 @@ private fun FlixoraReferenceSubtitlePopup(
                 FlixoraGlassToggle(bilingualEnabled, onBilingualChange)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp)) {
+                if (subtitles.isEmpty() && importedSubtitle == null) {
+                    Text("No subtitle tracks found. Use Download to search Bangla and other languages.", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                }
                 subtitles.forEach { subtitle ->
                     val language = playerLanguageName(subtitle.language.ifBlank { subtitle.label })
                     if (language != "Unknown language") {
                         Row(Modifier.fillMaxWidth().clickable { onSelectSubtitle(subtitle.label) }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(language, color = if (selectedSubtitle == subtitle.label && !importedEnabled) gold else Color.White,
+                            Text(language, color = if (selectedSubtitle == subtitle.label) gold else Color.White,
                                 fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
-                            if (selectedSubtitle == subtitle.label && !importedEnabled) Text("✓", color = gold, fontSize = 20.sp)
+                            if (selectedSubtitle == subtitle.label) Text("✓", color = gold, fontSize = 20.sp)
                         }
                     }
                 }
-                if (importedSubtitle != null) {
+                if (importedSubtitle != null && selectedSubtitle == null) {
                     Row(Modifier.fillMaxWidth().clickable(onClick = onSelectImported).padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(if (importedSubtitle.language == "und") "Imported subtitle" else playerLanguageName(importedSubtitle.language),
@@ -2405,16 +2419,19 @@ private fun FlixoraReferenceSubtitlePopup(
             }
             Column {
                 Row(Modifier.fillMaxWidth().height(1.dp).background(line)) {}
-                Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onStyle).padding(horizontal = 12.dp),
+                Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(0.85f).fillMaxHeight().clickable(onClick = onStyle).padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text("▧  Style", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp)
+                        Text("▧ Style", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp)
                     }
-                    Box(Modifier.width(1.dp).height(30.dp).background(line))
-                    Row(Modifier.weight(1f).fillMaxHeight().clickable {
-                        onDelayChange((delayMs + 500L).coerceAtMost(10000L))
-                    }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text("◉  Delay", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp)
+                    Box(Modifier.width(1.dp).height(42.dp).background(line))
+                    Column(Modifier.weight(1.4f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                            Text("−", color = gold, fontSize = 22.sp, modifier = Modifier.clickable { onDelayChange((delayMs - 500L).coerceAtLeast(-10000L)) }.padding(horizontal = 8.dp))
+                            Text(String.format(java.util.Locale.US, "%+.1fs", delayMs / 1000.0), color = Color.White, fontSize = 11.sp)
+                            Text("+", color = gold, fontSize = 22.sp, modifier = Modifier.clickable { onDelayChange((delayMs + 500L).coerceAtMost(10000L)) }.padding(horizontal = 8.dp))
+                        }
+                        Text("Reset", color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { onDelayChange(0L) })
                     }
                 }
             }
