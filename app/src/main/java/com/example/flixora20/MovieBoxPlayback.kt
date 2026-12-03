@@ -741,61 +741,26 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     }
                 }
 
-                if (isLandscape && playbackDuration > 0L) {
-                    Column(
+                if (isLandscape) {
+                    Row(
                         Modifier.align(Alignment.CenterEnd)
                             .padding(end = 18.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color(0xB8101010))
-                            .border(BorderStroke(1.dp, gold.copy(alpha = 0.72f)), RoundedCornerShape(22.dp))
-                            .padding(horizontal = 9.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xD9161616))
+                            .border(BorderStroke(1.dp, gold.copy(alpha = 0.9f)), RoundedCornerShape(20.dp))
+                            .clickable {
+                                player?.let { active ->
+                                    val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
+                                    active.seekTo(target)
+                                    playbackPosition = target
+                                }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Canvas(
-                            Modifier.width(22.dp).height(148.dp)
-                                .pointerInput(playbackDuration) {
-                                    detectTapGestures { point ->
-                                        val fraction = (1f - point.y / size.height).coerceIn(0f, 1f)
-                                        val target = (fraction * playbackDuration).toLong()
-                                        playbackPosition = target
-                                        player?.seekTo(target)
-                                    }
-                                }
-                                .pointerInput(playbackDuration) {
-                                    detectDragGestures { change, _ ->
-                                        val fraction = (1f - change.position.y / size.height).coerceIn(0f, 1f)
-                                        val target = (fraction * playbackDuration).toLong()
-                                        playbackPosition = target
-                                        player?.seekTo(target)
-                                        change.consume()
-                                    }
-                                }
-                        ) {
-                            val x = size.width / 2f
-                            val progress = (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f)
-                            drawLine(Color.White.copy(alpha = 0.30f), Offset(x, 0f), Offset(x, size.height), 3.dp.toPx(), cap = StrokeCap.Round)
-                            drawLine(gold, Offset(x, size.height), Offset(x, size.height * (1f - progress)), 3.4.dp.toPx(), cap = StrokeCap.Round)
-                            drawCircle(Color.White, 5.dp.toPx(), Offset(x, size.height * (1f - progress)))
-                        }
-                        Row(
-                            Modifier.clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF282016))
-                                .border(BorderStroke(1.dp, gold.copy(alpha = 0.9f)), RoundedCornerShape(18.dp))
-                                .clickable {
-                                    player?.let { active ->
-                                        val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                                        active.seekTo(target)
-                                        playbackPosition = target
-                                    }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            PlayerGlyph("forward", gold, 16.dp)
-                            Text("+60s", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
-                        }
+                        PlayerGlyph("forward", gold, 19.dp)
+                        Text("+60s", color = gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
                     }
                 }
 
@@ -1200,138 +1165,185 @@ private fun PlayerGestureSurface(
     var lastTapAt by remember { mutableStateOf(0L) }
     var lastTapSide by remember { mutableStateOf(-1) }
     var brightness by remember(activity) {
-        mutableStateOf(
-            activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
-        )
+        mutableStateOf(activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f)
     }
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier.pointerInput(player, isLandscape, activity) {
-            val topSafeZone = with(density) { 36.dp.toPx() }
-            val touchSlop = viewConfiguration.touchSlop
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                if (down.position.y <= topSafeZone) {
-                    waitForUpOrCancellation()
-                    return@awaitEachGesture
-                }
-                val start = down.position
-                val pointerId = down.id
-                val downAt = SystemClock.uptimeMillis()
-                var movedVertically = false
-                var longPressed = false
-                var pendingVerticalDelta = 0f
-                var previousY = start.y
-                var holdJob: Job? = null
-                var released = false
+    var feedbackType by remember { mutableStateOf("") }
+    var feedbackSide by remember { mutableStateOf(-1) }
+    var feedbackProgress by remember { mutableStateOf(0f) }
+    var feedbackNonce by remember { mutableStateOf(0) }
 
-                while (!released && !movedVertically && !longPressed) {
-                    val remainingLongPress = (500L - (SystemClock.uptimeMillis() - downAt)).coerceAtLeast(1L)
-                    val event = withTimeoutOrNull(remainingLongPress) { awaitPointerEvent() }
-                    if (event == null) {
-                        longPressed = true
-                        val rightSide = start.x >= size.width / 2f
-                        val activePlayer = player
-                        if (activePlayer != null) {
-                            if (rightSide) {
-                                val originalSpeed = activePlayer.playbackParameters.speed
-                                activePlayer.setPlaybackSpeed(maxOf(originalSpeed, 2.5f))
-                                holdJob = gestureScope.launch {
-                                    try {
-                                        while (isActive) kotlinx.coroutines.delay(100)
-                                    } finally {
-                                        activePlayer.setPlaybackSpeed(originalSpeed)
-                                    }
-                                }
-                            } else {
-                                holdJob = gestureScope.launch {
-                                    while (isActive) {
-                                        val next = (activePlayer.currentPosition - 2_000L).coerceAtLeast(0L)
-                                        activePlayer.seekTo(next)
-                                        kotlinx.coroutines.delay(250)
-                                    }
-                                }
-                            }
-                        }
-                        break
-                    }
-                    val change = event.changes.firstOrNull { it.id == pointerId } ?: continue
-                    val delta = change.position - start
-                    if (kotlin.math.abs(delta.y) > touchSlop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
-                        movedVertically = true
-                        pendingVerticalDelta = delta.y
-                        previousY = change.position.y
-                        change.consume()
-                        val steps = (pendingVerticalDelta / with(density) { 24.dp.toPx() }).toInt()
-                        if (steps != 0) {
-                            val rightSide = start.x >= size.width / 2f
-                            if (rightSide) {
-                                val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current - steps).coerceIn(0, maxVolume), 0)
-                            } else {
-                                brightness = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
-                                activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = brightness }
-                            }
-                            pendingVerticalDelta -= steps * with(density) { 24.dp.toPx() }
-                        }
-                    } else if (!change.pressed) {
-                        released = true
-                    }
-                }
+    LaunchedEffect(feedbackNonce) {
+        if (feedbackType.isNotEmpty()) {
+            kotlinx.coroutines.delay(1050)
+            if (feedbackNonce == feedbackNonce) feedbackType = ""
+        }
+    }
 
-                if (movedVertically) {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        val deltaY = change.position.y - previousY
-                        previousY = change.position.y
-                        pendingVerticalDelta += deltaY
-                        val stepSize = with(density) { 24.dp.toPx() }
-                        val steps = (pendingVerticalDelta / stepSize).toInt()
-                        val rightSide = start.x >= size.width / 2f
-                        if (steps != 0 && rightSide) {
-                            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                            val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current - steps).coerceIn(0, maxVolume), 0)
-                            pendingVerticalDelta -= steps * stepSize
-                        } else if (steps != 0) {
-                            val next = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
-                            if (next != brightness) {
-                                brightness = next
-                                activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = next }
+    Box(modifier = modifier.pointerInput(player, isLandscape, activity) {
+        val topSafeZone = with(density) { 40.dp.toPx() }
+        val touchSlop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (down.position.y <= topSafeZone) {
+                waitForUpOrCancellation()
+                return@awaitEachGesture
+            }
+            val start = down.position
+            val pointerId = down.id
+            val downAt = SystemClock.uptimeMillis()
+            var movedVertically = false
+            var longPressed = false
+            var pendingVerticalDelta = 0f
+            var previousY = start.y
+            var holdJob: Job? = null
+            var released = false
+
+            while (!released && !movedVertically && !longPressed) {
+                val remainingLongPress = (500L - (SystemClock.uptimeMillis() - downAt)).coerceAtLeast(1L)
+                val event = withTimeoutOrNull(remainingLongPress) { awaitPointerEvent() }
+                if (event == null) {
+                    longPressed = true
+                    val rightSide = start.x >= size.width / 2f
+                    val activePlayer = player
+                    if (activePlayer != null) {
+                        if (rightSide) {
+                            val originalSpeed = activePlayer.playbackParameters.speed
+                            activePlayer.setPlaybackSpeed(maxOf(originalSpeed, 2.5f))
+                            feedbackType = "Fast forward"
+                            feedbackSide = 1
+                            feedbackNonce++
+                            holdJob = gestureScope.launch {
+                                try {
+                                    while (isActive) kotlinx.coroutines.delay(100)
+                                } finally {
+                                    activePlayer.setPlaybackSpeed(originalSpeed)
+                                }
                             }
-                            pendingVerticalDelta -= steps * stepSize
+                        } else {
+                            feedbackType = "Rewind"
+                            feedbackSide = 0
+                            feedbackNonce++
+                            holdJob = gestureScope.launch {
+                                while (isActive) {
+                                    activePlayer.seekTo((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
+                                    kotlinx.coroutines.delay(250)
+                                }
+                            }
                         }
-                        change.consume()
-                        if (!change.pressed) break
                     }
+                    break
                 }
-                if (longPressed) {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (!change.pressed) break
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: continue
+                val delta = change.position - start
+                if (kotlin.math.abs(delta.y) > touchSlop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
+                    movedVertically = true
+                    pendingVerticalDelta = delta.y
+                    previousY = change.position.y
+                    change.consume()
+                } else if (!change.pressed) {
+                    released = true
+                }
+            }
+
+            if (movedVertically) {
+                val rightSide = start.x >= size.width / 2f
+                feedbackType = if (rightSide) "Volume" else "Brightness"
+                feedbackSide = if (rightSide) 1 else 0
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    val deltaY = change.position.y - previousY
+                    previousY = change.position.y
+                    pendingVerticalDelta += deltaY
+                    val stepSize = with(density) { 22.dp.toPx() }
+                    val steps = (pendingVerticalDelta / stepSize).toInt()
+                    if (steps != 0 && rightSide) {
+                        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        val next = (current - steps).coerceIn(0, maxVolume)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+                        feedbackProgress = next.toFloat() / maxVolume.toFloat()
+                        pendingVerticalDelta -= steps * stepSize
+                        feedbackNonce++
+                    } else if (steps != 0) {
+                        brightness = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
+                        activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = brightness }
+                        feedbackProgress = brightness
+                        pendingVerticalDelta -= steps * stepSize
+                        feedbackNonce++
                     }
-                    holdJob?.cancel()
-                } else if (!movedVertically) {
-                    val now = SystemClock.uptimeMillis()
-                    val side = if (start.x < size.width / 2f) 0 else 1
-                    if (now - lastTapAt <= 320L && side == lastTapSide && now - downAt < 500L) {
-                        player?.let { active ->
-                            val target = if (side == 0) (active.currentPosition - 10_000L).coerceAtLeast(0L)
-                            else (active.currentPosition + 10_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                            active.seekTo(target)
-                        }
-                        lastTapAt = 0L
-                        lastTapSide = -1
-                    } else {
-                        lastTapAt = now
-                        lastTapSide = side
+                    change.consume()
+                    if (!change.pressed) break
+                }
+                feedbackNonce++
+            } else if (longPressed) {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    if (!change.pressed) break
+                }
+                holdJob?.cancel()
+                feedbackType = ""
+            } else {
+                val now = SystemClock.uptimeMillis()
+                val side = if (start.x < size.width / 2f) 0 else 1
+                if (now - lastTapAt <= 320L && side == lastTapSide && now - downAt < 500L) {
+                    player?.let { active ->
+                        val target = if (side == 0) (active.currentPosition - 10_000L).coerceAtLeast(0L)
+                        else (active.currentPosition + 10_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
+                        active.seekTo(target)
                     }
+                    feedbackType = if (side == 0) "−10s" else "+10s"
+                    feedbackSide = side
+                    feedbackNonce++
+                    lastTapAt = 0L
+                    lastTapSide = -1
+                } else {
+                    lastTapAt = now
+                    lastTapSide = side
                 }
             }
         }
-    )
+    }) {
+        if (feedbackType == "Volume" || feedbackType == "Brightness") {
+            Row(
+                Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 24.dp)
+                    .width(158.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xD9161616))
+                    .border(BorderStroke(1.dp, Color(0x66D6AD55)), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                PlayerGlyph(if (feedbackType == "Volume") "audio" else "brightness", Color(0xFFD6AD55), 23.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(feedbackType, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(7.dp))
+                    Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                        drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                        drawRoundRect(Color(0xFFD6AD55), size = Size(size.width * feedbackProgress.coerceIn(0f, 1f), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                    }
+                }
+                Text("${(feedbackProgress.coerceIn(0f, 1f) * 100).toInt()}%", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        } else if (feedbackType == "−10s" || feedbackType == "+10s" || feedbackType == "Fast forward" || feedbackType == "Rewind") {
+            Row(
+                Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 28.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xD9161616))
+                    .border(BorderStroke(1.dp, Color(0x66D6AD55)), RoundedCornerShape(22.dp))
+                    .padding(horizontal = 17.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                PlayerGlyph(if (feedbackSide == 0) "rewind" else "forward", Color(0xFFD6AD55), 27.dp)
+                Text(feedbackType, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 
