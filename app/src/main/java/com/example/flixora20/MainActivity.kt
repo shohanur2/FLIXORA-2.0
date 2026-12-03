@@ -675,7 +675,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
 
     if (selectedNavigation == 4 && showMeSettings) {
         FlixoraSettingsScreen(onBack = { showMeSettings = false })
-        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.align(Alignment.BottomCenter))
+        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.fillMaxWidth())
         MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
@@ -696,7 +696,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             },
             onLogin = { Toast.makeText(appContext, "Login service is not connected yet", Toast.LENGTH_SHORT).show() }
         )
-        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.align(Alignment.BottomCenter))
+        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.fillMaxWidth())
         MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
@@ -1150,7 +1150,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             selectedNavigation = selectedNavigation,
             pulse = navPulse,
             onNavigate = navigateToSector,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.fillMaxWidth()
         )
     }
     MiniPlayerLayer(
@@ -1988,7 +1988,7 @@ private fun NavigationSectorScreen(
             selectedNavigation = selectedNavigation,
             pulse = pulse,
             onNavigate = onNavigate,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
