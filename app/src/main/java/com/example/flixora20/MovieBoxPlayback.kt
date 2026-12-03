@@ -1703,6 +1703,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     .padding(bottom = 20.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
+            val eps = seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty()
             Column(
                 Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.82f)
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
@@ -1754,7 +1755,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     }
                     Spacer(Modifier.height(12.dp))
                     if (item.isSeries) {
-                        val eps = seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty()
                         eps.forEach { ep ->
                             Row(Modifier.fillMaxWidth().clickable {
                                 downloadEpisodes = if (ep in downloadEpisodes) downloadEpisodes - ep else downloadEpisodes + ep
