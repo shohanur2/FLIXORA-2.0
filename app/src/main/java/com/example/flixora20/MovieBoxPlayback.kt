@@ -2007,36 +2007,51 @@ private fun PlayerAction(glyph:String,label:String,accent:Color,onClick:()->Unit
     }
 }
 private fun playerLanguageName(raw:String, fallback:String = ""):String {
-    fun match(source:String):String? {
+    val names = mapOf(
+        "hi" to "Hindi", "hin" to "Hindi", "hindi" to "Hindi",
+        "bn" to "Bangla", "ben" to "Bangla", "bangla" to "Bangla", "bengali" to "Bangla",
+        "en" to "English", "eng" to "English", "english" to "English",
+        "ur" to "Urdu", "urd" to "Urdu", "urdu" to "Urdu",
+        "ko" to "Korean", "kor" to "Korean", "korean" to "Korean",
+        "ja" to "Japanese", "jpn" to "Japanese", "japanese" to "Japanese",
+        "zh" to "Chinese", "zho" to "Chinese", "chi" to "Chinese", "chinese" to "Chinese",
+        "ta" to "Tamil", "tam" to "Tamil", "tamil" to "Tamil",
+        "te" to "Telugu", "tel" to "Telugu", "telugu" to "Telugu",
+        "ar" to "Arabic", "ara" to "Arabic", "arabic" to "Arabic",
+        "es" to "Spanish", "spa" to "Spanish", "spanish" to "Spanish",
+        "fr" to "French", "fra" to "French", "french" to "French",
+        "de" to "German", "deu" to "German", "ger" to "German", "german" to "German",
+        "pt" to "Portuguese", "por" to "Portuguese", "portuguese" to "Portuguese",
+        "ru" to "Russian", "rus" to "Russian", "russian" to "Russian",
+        "tr" to "Turkish", "tur" to "Turkish", "turkish" to "Turkish",
+        "it" to "Italian", "ita" to "Italian", "italian" to "Italian",
+        "nl" to "Dutch", "nld" to "Dutch", "dutch" to "Dutch",
+        "pl" to "Polish", "pol" to "Polish", "polish" to "Polish",
+        "th" to "Thai", "tha" to "Thai", "thai" to "Thai",
+        "id" to "Indonesian", "ind" to "Indonesian", "indonesian" to "Indonesian",
+        "ms" to "Malay", "msa" to "Malay", "malay" to "Malay",
+        "fa" to "Persian", "fas" to "Persian", "persian" to "Persian",
+        "kn" to "Kannada", "kan" to "Kannada", "kannada" to "Kannada",
+        "ml" to "Malayalam", "mal" to "Malayalam", "malayalam" to "Malayalam",
+        "vi" to "Vietnamese", "vie" to "Vietnamese", "vietnamese" to "Vietnamese",
+        "tl" to "Filipino", "fil" to "Filipino", "filipino" to "Filipino",
+        "uk" to "Ukrainian", "ukr" to "Ukrainian", "el" to "Greek", "ell" to "Greek",
+        "he" to "Hebrew", "heb" to "Hebrew", "sv" to "Swedish", "swe" to "Swedish",
+        "no" to "Norwegian", "nor" to "Norwegian", "da" to "Danish", "dan" to "Danish",
+        "fi" to "Finnish", "fin" to "Finnish", "cs" to "Czech", "ces" to "Czech",
+        "hu" to "Hungarian", "hun" to "Hungarian", "ro" to "Romanian", "ron" to "Romanian",
+        "bg" to "Bulgarian", "bul" to "Bulgarian", "hr" to "Croatian", "hrv" to "Croatian",
+        "sr" to "Serbian", "srp" to "Serbian", "sk" to "Slovak", "slk" to "Slovak",
+        "sl" to "Slovenian", "slv" to "Slovenian", "et" to "Estonian", "est" to "Estonian",
+        "lv" to "Latvian", "lav" to "Latvian", "lt" to "Lithuanian", "lit" to "Lithuanian"
+    )
+    fun resolve(source:String):String? {
         val value = source.trim().lowercase()
-        val entries = listOf(
-            listOf("hindi","hin","hi") to "Hindi", listOf("bangla","bengali","ben","bn") to "Bangla",
-            listOf("english","eng","en") to "English", listOf("urdu","urd","ur") to "Urdu",
-            listOf("korean","kor","ko") to "Korean", listOf("japanese","jpn","ja") to "Japanese",
-            listOf("chinese","chi","zho","zh") to "Chinese", listOf("tamil","tam","ta") to "Tamil",
-            listOf("telugu","tel","te") to "Telugu", listOf("arabic","ara","ar") to "Arabic",
-            listOf("spanish","spa","es") to "Spanish", listOf("french","fra","fr") to "French",
-            listOf("german","ger","deu","de") to "German", listOf("portuguese","por","pt") to "Portuguese",
-            listOf("russian","rus","ru") to "Russian", listOf("turkish","tur","tr") to "Turkish",
-            listOf("italian","ita","it") to "Italian", listOf("dutch","nld","nl") to "Dutch",
-            listOf("polish","pol","pl") to "Polish", listOf("thai","tha","th") to "Thai",
-            listOf("indonesian","ind","id") to "Indonesian", listOf("malay","msa","may","ms") to "Malay",
-            listOf("persian","fas","per","fa") to "Persian", listOf("kannada","kan","kn") to "Kannada",
-            listOf("malayalam","mal","ml") to "Malayalam", listOf("vietnamese","vie","vi") to "Vietnamese",
-            listOf("filipino","tagalog","tgl","tl") to "Filipino", listOf("ukrainian","ukr","uk") to "Ukrainian",
-            listOf("greek","ell","el") to "Greek", listOf("hebrew","heb","he") to "Hebrew",
-            listOf("swedish","swe","sv") to "Swedish", listOf("norwegian","nor","no") to "Norwegian",
-            listOf("danish","dan","da") to "Danish", listOf("finnish","fin","fi") to "Finnish",
-            listOf("czech","ces","cze","cs") to "Czech", listOf("hungarian","hun","hu") to "Hungarian",
-            listOf("romanian","ron","rum","ro") to "Romanian", listOf("bulgarian","bul","bg") to "Bulgarian",
-            listOf("croatian","hrv","hr") to "Croatian", listOf("serbian","srp","sr") to "Serbian",
-            listOf("slovak","slk","slo","sk") to "Slovak", listOf("slovenian","slv","sl") to "Slovenian",
-            listOf("estonian","est","et") to "Estonian", listOf("latvian","lav","lv") to "Latvian",
-            listOf("lithuanian","lit","lt") to "Lithuanian"
-        )
-        return entries.firstOrNull { e -> e.first.any { value == it || value.startsWith("$it ") || value.contains(" $it ") || value.contains("($it)") } }?.second
+        if (value.isBlank() || value in setOf("und", "unknown", "null", "n/a", "audio", "subtitle", "track")) return null
+        val code = value.substringBefore('-').substringBefore('_').substringBefore(' ')
+        return names[code] ?: names[value]
     }
-    return match(raw) ?: match(fallback) ?: "Audio"
+    return resolve(raw) ?: resolve(fallback) ?: "Unknown language"
 }
 
 private fun playerQualityLabel(stream: PlayerStream):String {
