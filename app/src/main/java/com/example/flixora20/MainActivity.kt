@@ -512,9 +512,9 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                 onRestoreConsumed = { restoredMiniPlayer = null },
                 onMinimize = { session ->
                     miniPlayerSession = session
+                    // Keep the previous Details page visible beneath the mini player.
+                    // The phone Back action then returns to Home without closing PiP.
                     showPlayer = false
-                    selectedItem = null
-                    selectedComingSoon = false
                     hostActivity?.setMiniPlayerActive(true)
                     hostActivity?.setActivePlayer(session.player)
                 }
@@ -524,14 +524,22 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                 item = currentItem,
                 onBack = { selectedItem = null; selectedComingSoon = false },
                 onPlay = {
-                    miniPlayerSession?.let { session ->
-                        session.player.pause()
-                        session.player.release()
-                        miniPlayerSession = null
-                        hostActivity?.setMiniPlayerActive(false)
-                        hostActivity?.setActivePlayer(null)
+                    val activeMini = miniPlayerSession
+                    if (activeMini != null && activeMini.item.id == currentItem.id) {
+                        expandMiniPlayer(activeMini)
+                    } else {
+                        // Match FLIXORA's original flow: warm the play-detail,
+                        // season and stream requests before entering the Player.
+                        SparkBoxCoreRepository.prewarmPlayback(currentItem)
+                        activeMini?.let { session ->
+                            session.player.pause()
+                            session.player.release()
+                            miniPlayerSession = null
+                            hostActivity?.setMiniPlayerActive(false)
+                            hostActivity?.setActivePlayer(null)
+                        }
+                        showPlayer = true
                     }
-                    showPlayer = true
                 }
             )
         }
