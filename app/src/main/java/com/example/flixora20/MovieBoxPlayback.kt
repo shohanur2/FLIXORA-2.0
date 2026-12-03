@@ -736,18 +736,22 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             try {
                 val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
                 val targets = if (item.isSeries) seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty() else listOf(0)
+                fun isDirectDownload(stream: PlayerStream): Boolean {
+                    val path = stream.url.substringBefore("?").lowercase()
+                    return path.endsWith(".mp4") || path.endsWith(".m3u8") ||
+                        stream.kind.lowercase() in listOf("mp4", "file", "direct", "hls", "m3u8")
+                }
                 for (episode in targets) {
-                    val candidate = if (item.isSeries) {
-                        val result = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
-                        val options = parsePlayerStreams(result)
-                        options.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
-                            ?: options.firstOrNull { it.label == downloadResource }
-                            ?: options.firstOrNull { it.quality.contains(downloadQuality, true) }
-                            ?: options.firstOrNull()
+                    val options = if (item.isSeries) {
+                        parsePlayerStreams(SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true))
                     } else {
-                        streams.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
-                            ?: streams.firstOrNull { it.label == downloadResource } ?: selectedStream
+                        val fresh = runCatching { SparkBoxCoreRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
+                        (fresh?.let { parsePlayerStreams(it) }.orEmpty() + streams + listOfNotNull(selectedStream)).distinctBy { it.url }
                     }
+                    val candidate = options.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) && isDirectDownload(it) }
+                        ?: options.firstOrNull { it.label == downloadResource && isDirectDownload(it) }
+                        ?: options.firstOrNull { it.quality.contains(downloadQuality, true) && isDirectDownload(it) }
+                        ?: options.firstOrNull { isDirectDownload(it) }
                     if (candidate != null) {
                         val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality) }.getOrNull()
                         if (estimate != null) found[episode] = estimate
