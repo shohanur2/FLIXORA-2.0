@@ -157,12 +157,15 @@ fun MovieBoxDetailsScreen(
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Text(item.title, color = PlayerText, fontSize = 23.sp, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
             Spacer(Modifier.height(8.dp))
-            Text(
-                listOf(item.year, item.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }, if (item.isSeries) "Series" else "Movie")
-                    .filterNotNull().filter { it.isNotBlank() }.joinToString("  •  "),
-                color = PlayerMuted,
-                fontSize = 12.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item.year, color = PlayerMuted, fontSize = 12.sp, fontFamily = PlayerRoboto)
+                item.rating.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.width(8.dp))
+                    FlixoraGoldenRating(it, 12.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(if (item.isSeries) "Series" else "Movie", color = PlayerMuted, fontSize = 12.sp, fontFamily = PlayerRoboto)
+            }
             Spacer(Modifier.height(12.dp))
             Text(
                 description.ifBlank { if (loading) "Loading details…" else "No description available." },
@@ -220,6 +223,21 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     var recommendationsLoading by remember(item.id) { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val playerContentHorizontalPadding = when {
+        configuration.screenWidthDp < 360 -> 12.dp
+        configuration.screenWidthDp >= 600 -> 24.dp
+        else -> 16.dp
+    }
+    val playerContentTitleSize = when {
+        configuration.screenWidthDp < 360 -> 18.sp
+        configuration.screenWidthDp < 400 -> 20.sp
+        else -> 21.sp
+    }
+    val playerOverlayTitleSize = when {
+        configuration.screenWidthDp < 360 -> 12.sp
+        configuration.screenWidthDp < 400 -> 13.sp
+        else -> 14.sp
+    }
     val activity = context as? Activity
 
     LaunchedEffect(player) {
@@ -497,9 +515,9 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                 )
                 Column(
                     Modifier.fillMaxSize().padding(
-                        start = if (isLandscape) 18.dp else 10.dp,
-                        end = if (isLandscape) 18.dp else 10.dp,
-                        top = 8.dp,
+                        start = if (isLandscape) 18.dp else if (configuration.screenWidthDp < 360) 6.dp else 10.dp,
+                        end = if (isLandscape) 18.dp else if (configuration.screenWidthDp < 360) 6.dp else 10.dp,
+                        top = if (configuration.screenHeightDp < 640) 4.dp else 8.dp,
                         bottom = if (isLandscape) 10.dp else 5.dp
                     ),
                     verticalArrangement = Arrangement.SpaceBetween
@@ -511,7 +529,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                             Text(
                                 item.title,
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = playerOverlayTitleSize,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = PlayerRoboto,
                                 maxLines = 1
@@ -824,13 +842,13 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
             Column(
                 Modifier.fillMaxWidth().weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 13.dp)
+                    .padding(horizontal = playerContentHorizontalPadding, vertical = 13.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         item.title,
                         color = PlayerText,
-                        fontSize = 21.sp,
+                        fontSize = playerContentTitleSize,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = PlayerRoboto,
                         maxLines = 1,
@@ -845,23 +863,32 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                             .padding(horizontal = 5.dp, vertical = 8.dp)
                     )
                 }
-                Text(
-                    listOf(
-                        item.rating.takeIf { it.isNotBlank() }?.let { "★ " + it },
-                        item.releaseDate.ifBlank { item.year },
-                        when (item.subjectType) {
-                            1 -> "Movie"
-                            2 -> "Web Series"
-                            3 -> "Drama"
-                            4 -> "Anime"
-                            6 -> "TV Show"
-                            else -> if (item.isSeries) "Series" else "Movie"
-                        }
-                    ).filterNotNull().filter { it.isNotBlank() }.joinToString("  •  "),
-                    color = PlayerMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 3.dp, bottom = 10.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(top = 3.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item.rating.takeIf { it.isNotBlank() }?.let {
+                        FlixoraGoldenRating(it, 12.sp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        listOf(
+                            item.releaseDate.ifBlank { item.year },
+                            when (item.subjectType) {
+                                1 -> "Movie"
+                                2 -> "Web Series"
+                                3 -> "Drama"
+                                4 -> "Anime"
+                                6 -> "TV Show"
+                                else -> if (item.isSeries) "Series" else "Movie"
+                            }
+                        ).filter { it.isNotBlank() }.joinToString("  •  "),
+                        color = PlayerMuted,
+                        fontSize = 12.sp,
+                        fontFamily = PlayerRoboto,
+                        maxLines = 1
+                    )
+                }
                 if (showInfo && item.description.isNotBlank()) {
                     Text(item.description, color = PlayerMuted, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
