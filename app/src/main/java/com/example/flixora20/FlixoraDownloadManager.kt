@@ -225,8 +225,8 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
             val lines=body.lines(); val variants=mutableListOf<Triple<String,Int,Long>>()
             for(i in lines.indices) if(lines[i].startsWith("#EXT-X-STREAM-INF")) {
                 val next=lines.drop(i+1).firstOrNull{it.isNotBlank()&&!it.startsWith("#")}?:continue
-                val height=Regex("RESOLUTION=\\\\d+x(\\\\d+)",RegexOption.IGNORE_CASE).find(lines[i])?.groupValues?.get(1)?.toIntOrNull()?:0
-                val bandwidth=Regex("BANDWIDTH=(\\\\d+)").find(lines[i])?.groupValues?.get(1)?.toLongOrNull()?:0L
+                val height=Regex("RESOLUTION=\\d+x(\\d+)",RegexOption.IGNORE_CASE).find(lines[i])?.groupValues?.get(1)?.toIntOrNull()?:0
+                val bandwidth=Regex("BANDWIDTH=(\\d+)").find(lines[i])?.groupValues?.get(1)?.toLongOrNull()?:0L
                 variants+=Triple(resolve(base,next),height,bandwidth)
             }
             val target=when { quality.contains("1080")->1080; quality.contains("720")->720; else->480 }
