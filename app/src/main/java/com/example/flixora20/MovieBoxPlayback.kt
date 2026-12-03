@@ -1,6 +1,15 @@
 package com.example.flixora20
 
 import android.net.Uri
+import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
+import androidx.core.graphics.drawable.toBitmap
+import coil.imageLoader
+import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.content.Intent
 import android.app.DownloadManager
@@ -102,6 +111,42 @@ private val PlayerRoboto = FontFamily(Font(R.font.roboto_variable, FontWeight.No
 private const val PLAYER_ERROR_MESSAGE = "FLIXORA\nWe couldn't load this video right now.\nPlease try again in a moment."
 
 private val PlayerBackground = Color(0xFF080808)
+
+private fun detailsArtworkGradient(bitmap: Bitmap): List<Color> {
+    var red = 0L
+    var green = 0L
+    var blue = 0L
+    var count = 0L
+    val stepX = (bitmap.width / 32).coerceAtLeast(1)
+    val stepY = (bitmap.height / 32).coerceAtLeast(1)
+    for (y in 0 until bitmap.height step stepY) {
+        for (x in 0 until bitmap.width step stepX) {
+            val pixel = bitmap.getPixel(x, y)
+            val alpha = android.graphics.Color.alpha(pixel)
+            val r = android.graphics.Color.red(pixel)
+            val g = android.graphics.Color.green(pixel)
+            val b = android.graphics.Color.blue(pixel)
+            val brightness = (r + g + b) / 3
+            if (alpha > 160 && brightness in 12..245) {
+                red += r
+                green += g
+                blue += b
+                count++
+            }
+        }
+    }
+    if (count == 0L) return listOf(PlayerBackground, PlayerBackground, PlayerBackground)
+    val r = (red.toFloat() / count / 255f).coerceIn(0f, 1f)
+    val g = (green.toFloat() / count / 255f).coerceIn(0f, 1f)
+    val b = (blue.toFloat() / count / 255f).coerceIn(0f, 1f)
+    fun shade(factor: Float) = Color(
+        red = (r * factor).coerceIn(0f, 1f),
+        green = (g * factor).coerceIn(0f, 1f),
+        blue = (b * factor).coerceIn(0f, 1f),
+        alpha = 1f
+    )
+    return listOf(shade(0.72f), shade(0.43f), shade(0.19f))
+}
 private val PlayerPanel = Color(0xFF191919)
 private val PlayerText = Color.White
 private val PlayerMuted = Color(0xFF9A9A9A)
@@ -125,6 +170,30 @@ fun MovieBoxDetailsScreen(
 ) {
     var detail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
+    val context = LocalContext.current
+    val artworkUrl = item.backdrop.ifBlank { item.cover }
+    var artworkPalette by remember(item.id) {
+        mutableStateOf(listOf(PlayerBackground, PlayerBackground, PlayerBackground))
+    }
+    val gradientTop by animateColorAsState(artworkPalette[0], animationSpec = tween(900), label = "detailsGradientTop")
+    val gradientMiddle by animateColorAsState(artworkPalette[1], animationSpec = tween(900), label = "detailsGradientMiddle")
+    val gradientBottom by animateColorAsState(artworkPalette[2], animationSpec = tween(900), label = "detailsGradientBottom")
+    LaunchedEffect(item.id, artworkUrl) {
+        artworkPalette = listOf(PlayerBackground, PlayerBackground, PlayerBackground)
+        if (artworkUrl.isNotBlank()) {
+            val sampled = runCatching {
+                val request = ImageRequest.Builder(context)
+                    .data(artworkUrl)
+                    .allowHardware(false)
+                    .build()
+                val drawable = context.imageLoader.execute(request).drawable
+                    ?: throw IllegalStateException("Artwork image unavailable")
+                val bitmap = drawable.toBitmap(width = 64, height = 64, config = Bitmap.Config.ARGB_8888)
+                withContext(Dispatchers.Default) { detailsArtworkGradient(bitmap) }
+            }.getOrNull()
+            if (sampled != null) artworkPalette = sampled
+        }
+    }
     LaunchedEffect(item.id) {
         loading = true
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
@@ -135,7 +204,7 @@ fun MovieBoxDetailsScreen(
         ?.takeIf { !it.isNullOrBlank() } ?: item.description
 
     Column(
-        modifier = Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding()
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(gradientTop, gradientMiddle, gradientBottom))).statusBarsPadding()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
