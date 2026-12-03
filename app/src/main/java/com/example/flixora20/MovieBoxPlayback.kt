@@ -1219,12 +1219,14 @@ private fun PlayerGestureSurface(
                 val downAt = SystemClock.uptimeMillis()
                 var movedVertically = false
                 var longPressed = false
-                var accumulated = 0f
+                var pendingVerticalDelta = 0f
+                var previousY = start.y
                 var holdJob: Job? = null
                 var released = false
 
                 while (!released && !movedVertically && !longPressed) {
-                    val event = withTimeoutOrNull(500L) { awaitPointerEvent() }
+                    val remainingLongPress = (500L - (SystemClock.uptimeMillis() - downAt)).coerceAtLeast(1L)
+                    val event = withTimeoutOrNull(remainingLongPress) { awaitPointerEvent() }
                     if (event == null) {
                         longPressed = true
                         val rightSide = start.x >= size.width / 2f
@@ -1256,19 +1258,21 @@ private fun PlayerGestureSurface(
                     val delta = change.position - start
                     if (kotlin.math.abs(delta.y) > touchSlop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
                         movedVertically = true
-                        accumulated = delta.y
+                        pendingVerticalDelta = delta.y
+                        previousY = change.position.y
                         change.consume()
-                        val rightSide = start.x >= size.width / 2f
-                        if (rightSide) {
-                            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                            val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            val steps = (accumulated / with(density) { 24.dp.toPx() }).toInt()
-                            val target = (current - steps).coerceIn(0, maxVolume)
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-                        } else {
-                            val steps = (accumulated / with(density) { 24.dp.toPx() })
-                            brightness = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
-                            activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = brightness }
+                        val steps = (pendingVerticalDelta / with(density) { 24.dp.toPx() }).toInt()
+                        if (steps != 0) {
+                            val rightSide = start.x >= size.width / 2f
+                            if (rightSide) {
+                                val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current - steps).coerceIn(0, maxVolume), 0)
+                            } else {
+                                brightness = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
+                                activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = brightness }
+                            }
+                            pendingVerticalDelta -= steps * with(density) { 24.dp.toPx() }
                         }
                     } else if (!change.pressed) {
                         released = true
@@ -1279,20 +1283,24 @@ private fun PlayerGestureSurface(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        val deltaY = change.position.y - start.y
+                        val deltaY = change.position.y - previousY
+                        previousY = change.position.y
+                        pendingVerticalDelta += deltaY
+                        val stepSize = with(density) { 24.dp.toPx() }
+                        val steps = (pendingVerticalDelta / stepSize).toInt()
                         val rightSide = start.x >= size.width / 2f
-                        val steps = (deltaY / with(density) { 24.dp.toPx() }).toInt()
-                        if (rightSide) {
+                        if (steps != 0 && rightSide) {
                             val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                            val base = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                            val target = (base - steps).coerceIn(0, maxVolume)
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-                        } else {
+                            val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (current - steps).coerceIn(0, maxVolume), 0)
+                            pendingVerticalDelta -= steps * stepSize
+                        } else if (steps != 0) {
                             val next = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
                             if (next != brightness) {
                                 brightness = next
                                 activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = next }
                             }
+                            pendingVerticalDelta -= steps * stepSize
                         }
                         change.consume()
                         if (!change.pressed) break
