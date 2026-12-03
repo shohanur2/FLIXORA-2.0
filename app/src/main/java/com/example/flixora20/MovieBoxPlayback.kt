@@ -327,7 +327,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
 
     LaunchedEffect(player) {
-        (activity as? MainActivity)?.setActivePlayer(player)
+        val hostActivity = activity as? MainActivity
+        hostActivity?.setActivePlayer(player)
+        if (player != null && hostActivity?.shouldStartPlayback() == false) {
+            player.pause()
+        }
         while (true) {
             player?.let { active ->
                 playbackPosition = active.currentPosition.coerceAtLeast(0L)
