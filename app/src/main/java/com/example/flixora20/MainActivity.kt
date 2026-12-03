@@ -643,7 +643,20 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         return
     }
 
-    if (selectedNavigation == 3) {\n        FlixoraDownloadsScreen {\n            BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)\n        }\n        MiniPlayerLayer(\n            session = miniPlayerSession,\n            isSystemPipMode = isSystemPipMode,\n            onExpand = expandMiniPlayer,\n            onClose = closeMiniPlayer\n        )\n        return\n    }\n\n    if (selectedNavigation == 2 || selectedNavigation == 4) {
+    if (selectedNavigation == 3) {
+        FlixoraDownloadsScreen {
+            BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
+        }
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
+        )
+        return
+    }
+
+    if (selectedNavigation == 2 || selectedNavigation == 4) {
         NavigationSectorScreen(
             title = if (selectedNavigation == 2) "Saved" else "Me",
             selectedNavigation = selectedNavigation,
@@ -1547,7 +1560,8 @@ private fun BottomNavigationBar(
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
-        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }\n        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
     }
 }
 
@@ -1675,7 +1689,13 @@ private fun OriginalNavigationGlyph(label: String, selected: Boolean) {
                     drawPath(screen, iconColor, style = line)
                 }
             }
-            "Downloads" -> {\n                drawLine(iconColor, point(12f, 2f), point(12f, 15f), line.width)\n                drawLine(iconColor, point(7f, 10f), point(12f, 15f), line.width)\n                drawLine(iconColor, point(17f, 10f), point(12f, 15f), line.width)\n                drawLine(iconColor, point(4f, 21f), point(20f, 21f), line.width)\n            }\n            "Library" -> {
+            "Downloads" -> {
+                drawLine(iconColor, point(12f, 2f), point(12f, 15f), line.width)
+                drawLine(iconColor, point(7f, 10f), point(12f, 15f), line.width)
+                drawLine(iconColor, point(17f, 10f), point(12f, 15f), line.width)
+                drawLine(iconColor, point(4f, 21f), point(20f, 21f), line.width)
+            }
+            "Library" -> {
                 val backSheet = Path().apply {
                     moveTo(4f * sx, 6f * sy)
                     lineTo(2f * sx, 6f * sy)
