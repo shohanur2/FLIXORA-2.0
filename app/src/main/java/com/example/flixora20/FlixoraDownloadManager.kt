@@ -198,6 +198,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
                 val name="segment_${segIndex.toString().padStart(5,'0')}.bin";val file=File(root,name)
                 if(!file.exists()||file.length()==0L) fetchToFile(seg.url,file,r.headers)
                 downloaded+=file.length()
+                if(total<=0L&&segIndex>0) total=downloaded*segments.size/segIndex
                 val now=System.currentTimeMillis();val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L)
                 update(r,downloaded,total,speed,"Downloading",duration);last=downloaded;lastAt=now
                 rewritten+=name
