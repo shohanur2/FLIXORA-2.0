@@ -298,6 +298,11 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
     var language by remember { mutableStateOf(MePreferences.language(context)) }
     var languageExpanded by remember { mutableStateOf(false) }
     var detailPage by remember { mutableStateOf<String?>(null) }
+    val appVersion = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "Unknown"
+    }
     BackHandler(enabled = detailPage != null) { detailPage = null }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080808)).statusBarsPadding().navigationBarsPadding()) {
@@ -308,13 +313,18 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(18.dp))
         }
-        if (detailPage != null) {
-            Column(Modifier.fillMaxSize().padding(20.dp)) {
+
+        if (detailPage == "About Us") {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                MeAboutUsContent(appVersion = appVersion)
+                Spacer(Modifier.height(28.dp))
+            }
+        } else if (detailPage != null) {
+            Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
                 Text(detailPage!!, color = MeGoldLight, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Text(
                     when (detailPage) {
-                        "About Us" -> "FLIXORA is your entertainment destination for movies, series, anime and dramas."
                         "Privacy Policy" -> "FLIXORA respects your privacy. Account and app data are handled according to the privacy practices published by FLIXORA."
                         "User Agreement" -> "By using FLIXORA, you agree to use the app lawfully and respect content rights and applicable terms."
                         else -> "Manage the privacy choices available in FLIXORA."
@@ -325,32 +335,57 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp).verticalScroll(rememberScrollState())) {
                 MeSettingsHeader("Your App and Preferences")
-                MeSettingsToggle("Notifications", "Receive app notifications", "notifications")
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(MeCharcoal).clickable { languageExpanded = true }.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("App Language", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(language, color = MeMuted, fontSize = 11.sp)
-                    }
-                    Text("Change  ▾", color = MeGoldLight, fontSize = 12.sp)
-                    DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
-                        listOf("English", "বাংলা", "हिन्दी", "اردو").forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { language = option; MePreferences.setLanguage(context, option); languageExpanded = false })
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
+                ) {
+                    MeSettingsToggle("Notifications", "Receive app notifications", "notifications")
+                    MeGroupDivider()
+                    Row(
+                        Modifier.fillMaxWidth().clickable { languageExpanded = true }.padding(horizontal = 15.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("文", color = MeGoldLight, fontSize = 21.sp)
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("App Language", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(language, color = MeMuted, fontSize = 11.sp)
+                        }
+                        Text("Change  ▾", color = MeGoldLight, fontSize = 12.sp)
+                        DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
+                            listOf("English", "বাংলা", "हिन्दी", "اردو").forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = {
+                                    language = option
+                                    MePreferences.setLanguage(context, option)
+                                    languageExpanded = false
+                                })
+                            }
                         }
                     }
+                    MeGroupDivider()
+                    MeSettingsToggle("Family Mode", "Enable family-friendly experience", "family_mode")
+                    MeGroupDivider()
+                    MeSettingsToggle("Download in Background", "Keep downloads running in background", "background_download", true)
+                    MeGroupDivider()
+                    MeSettingsToggle("Auto-save Downloads", "Save completed videos to your phone's file manager", "auto_save_downloads")
+                    MeGroupDivider()
+                    MeSettingsAction("Privacy Settings", "Manage privacy options") { detailPage = "Privacy Settings" }
                 }
-                MeSettingsToggle("Family Mode", "Enable family-friendly experience", "family_mode")
-                MeSettingsToggle("Download in Background", "Keep downloads running in background", "background_download", true)
-                MeSettingsToggle("Auto-save Downloads", "Save completed videos to your phone's file manager", "auto_save_downloads")
-                MeSettingsAction("Privacy Settings", "Manage privacy options") { detailPage = "Privacy Settings" }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 MeSettingsHeader("More Info or Support")
-                MeSettingsAction("Check Updates", "Check for the latest FLIXORA version") {
-                    Toast.makeText(context, "You're using the installed version. Update check will connect to releases.", Toast.LENGTH_LONG).show()
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
+                ) {
+                    MeSettingsAction("Check Updates", "Check for the latest FLIXORA version") {
+                        Toast.makeText(context, "You're using the installed version. Update check will connect to releases.", Toast.LENGTH_LONG).show()
+                    }
+                    MeGroupDivider()
+                    MeSettingsAction("About Us", "About FLIXORA") { detailPage = "About Us" }
+                    MeGroupDivider()
+                    MeSettingsAction("Privacy Policy", "Read our privacy policy") { detailPage = "Privacy Policy" }
+                    MeGroupDivider()
+                    MeSettingsAction("User Agreement", "Read the user agreement") { detailPage = "User Agreement" }
                 }
-                MeSettingsAction("About Us", "About FLIXORA") { detailPage = "About Us" }
-                MeSettingsAction("Privacy Policy", "Read our privacy policy") { detailPage = "Privacy Policy" }
-                MeSettingsAction("User Agreement", "Read the user agreement") { detailPage = "User Agreement" }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -362,14 +397,23 @@ private fun MeSettingsToggle(title: String, subtitle: String, key: String, defau
     val context = LocalContext.current
     var checked by remember(key) { mutableStateOf(MePreferences.get(context, key, default)) }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(MeCharcoal).padding(horizontal = 15.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(subtitle, color = MeMuted, fontSize = 11.sp)
         }
-        Switch(checked = checked, onCheckedChange = { checked = it; MePreferences.set(context, key, it) }, colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF161616), checkedTrackColor = MeGold, uncheckedThumbColor = Color.LightGray, uncheckedTrackColor = Color(0xFF555555)))
+        Switch(
+            checked = checked,
+            onCheckedChange = { checked = it; MePreferences.set(context, key, it) },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF161616),
+                checkedTrackColor = MeGold,
+                uncheckedThumbColor = Color.LightGray,
+                uncheckedTrackColor = Color(0xFF555555)
+            )
+        )
     }
 }
 
@@ -380,15 +424,161 @@ private fun MeSettingsHeader(title: String) {
 
 @Composable
 private fun MeSettingsAction(title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(MeCharcoal).clickable(onClick = onClick).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             Text(subtitle, color = MeMuted, fontSize = 11.sp)
         }
         Text("›", color = MeGoldLight, fontSize = 24.sp)
     }
 }
 
+@Composable
+private fun MeAboutUsContent(appVersion: String) {
+    Text(
+        "Your World of Entertainment",
+        color = MeGoldLight,
+        fontSize = 23.sp,
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = 29.sp
+    )
+    Spacer(Modifier.height(7.dp))
+    Text(
+        "Discover what FLIXORA is, what it offers and the vision behind it.",
+        color = MeMuted,
+        fontSize = 13.sp,
+        lineHeight = 19.sp
+    )
+    Spacer(Modifier.height(22.dp))
+
+    MeAboutSectionHeader("ABOUT FLIXORA")
+    MeAboutBody(
+        "Your World of Entertainment\n\nWelcome to FLIXORA — a modern entertainment platform designed to bring movies, discovery and community together in one place. FLIXORA aims to provide users with a smooth, convenient and enjoyable entertainment experience through a clean interface, organized movie collections and easy-to-use features. Whether you want to discover something new, explore movie details, save your favorites or connect with other movie lovers, FLIXORA is designed to make your experience simple and enjoyable."
+    )
+
+    Spacer(Modifier.height(20.dp))
+    MeAboutSectionHeader("WHAT FLIXORA OFFERS")
+    val offers = listOf(
+        "Explore Movies" to "Discover movies from different genres and categories. Explore a growing collection of entertainment content in one place.",
+        "Detailed Movie Information" to "Explore movie posters, backdrops, ratings, release dates, descriptions and other available details to help you choose what to watch.",
+        "Personalized Experience" to "Enjoy a modern, user-friendly interface designed to make browsing and exploring content easier.",
+        "Community" to "Connect with other FLIXORA members, share your thoughts, create posts and take part in entertainment discussions.",
+        "Private Messaging" to "Communicate privately with other community members through the messaging feature.",
+        "Saved Movies" to "Keep your favorite movies saved so you can easily find them again.",
+        "Continuous Improvements" to "We continuously aim to improve the platform with better performance, useful features and an enhanced user experience."
+    )
+    offers.forEachIndexed { index, offer ->
+        MeAboutNumberedItem(index + 1, offer.first, offer.second)
+    }
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("OUR MISSION")
+    MeAboutBody("Our mission is to make entertainment discovery easier and more enjoyable by bringing movie exploration, personal collections and community interaction together in one platform.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("OUR VISION")
+    MeAboutBody("Our vision is to grow FLIXORA into a modern, user-focused entertainment platform that values simplicity, innovation, reliability and user experience.\n\nWe believe entertainment is better when discovery and connection come together.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("APP INFORMATION")
+    MeAboutInfoRow("Application Name", "FLIXORA")
+    MeAboutInfoRow("Version", appVersion)
+    MeAboutInfoRow("Platform", "Android")
+    MeAboutInfoRow("Application Type", "Entertainment")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("DEVELOPER INFORMATION")
+    MeAboutBody("Developed & Maintained By")
+    Spacer(Modifier.height(8.dp))
+    MeShiningDeveloperName()
+    Spacer(Modifier.height(7.dp))
+    MeAboutBody("Founder & Developer of FLIXORA")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("COMMUNITY & PROMOTION TEAM")
+    MeAboutBody("Sakib Shorno\nMubin Dewan")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutBody("Thank you for being a part of FLIXORA. Your support motivates us to keep improving and building a better entertainment experience.")
+    Spacer(Modifier.height(16.dp))
+    Text("FLIXORA", color = MeGoldLight, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+    Text("Entertainment Beyond Boundaries.", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(8.dp))
+    Text("© FLIXORA. All Rights Reserved.", color = MeMuted, fontSize = 11.sp)
+    Spacer(Modifier.height(8.dp))
+    Text("FLIXORA  •  Entertainment Beyond Boundaries.", color = MeGoldLight, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun MeAboutSectionHeader(title: String) {
+    Text(
+        title,
+        style = androidx.compose.ui.text.TextStyle(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFFFFF4C7), Color(0xFFFFD76A), MeGold, Color(0xFFB8860B))
+            ),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            shadow = androidx.compose.ui.graphics.Shadow(color = Color(0x99D6AD45), blurRadius = 8f)
+        )
+    )
+    Spacer(Modifier.height(9.dp))
+}
+
+@Composable
+private fun MeAboutBody(text: String) {
+    Text(text, color = Color(0xFFCCCCCC), fontSize = 13.sp, lineHeight = 20.sp)
+}
+
+@Composable
+private fun MeAboutNumberedItem(number: Int, title: String, description: String) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 11.dp), verticalAlignment = Alignment.Top) {
+        Text("$number.", color = MeGoldLight, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(3.dp))
+            MeAboutBody(description)
+        }
+    }
+}
+
+@Composable
+private fun MeAboutInfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MeMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun MeShiningDeveloperName() {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition()
+    val shine by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 620f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(2400),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        )
+    )
+    Text(
+        "MD : SHOHANUR ISLAM SHRABON",
+        style = androidx.compose.ui.text.TextStyle(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFFFF7D6), Color(0xFFFFD34E), Color(0xFFFFFFFF), MeGold, Color(0xFFFFF0B0)),
+                start = androidx.compose.ui.geometry.Offset(shine, 0f),
+                end = androidx.compose.ui.geometry.Offset(shine + 260f, 0f)
+            ),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            shadow = androidx.compose.ui.graphics.Shadow(color = Color(0xCCD6AD45), blurRadius = 12f)
+        )
+    )
+}
 @Composable
 private fun MeSectionHeading(title: String) {
     Text(title, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), color = MeGoldLight, fontSize = 17.sp, fontWeight = FontWeight.Bold)
