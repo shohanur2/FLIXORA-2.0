@@ -17,6 +17,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.content.Context
+import android.net.Uri
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +46,39 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
 
 internal data class FlixoraSubtitleCue(val startMs: Long, val endMs: Long, val text: String)
+
+internal suspend fun loadPlayerSubtitleDocument(context: Context, subtitle: PlayerSubtitle): FlixoraSubtitleDocument = withContext(Dispatchers.IO) {
+    val uri = Uri.parse(subtitle.url)
+    val bytes = when (uri.scheme?.lowercase()) {
+        "file" -> File(uri.path ?: error("Subtitle file path is missing.")).readBytes()
+        "content" -> context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not open subtitle file.")
+        else -> {
+            val connection = (URL(subtitle.url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000; readTimeout = 30000
+                setRequestProperty("Accept", "text/plain, text/vtt, application/x-subrip, */*")
+                setRequestProperty("User-Agent", "FLIXORA/2.0 Android")
+            }
+            try {
+                require(connection.responseCode in 200..299) { "Subtitle download failed (HTTP \${connection.responseCode})." }
+                connection.inputStream.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192); var total = 0
+                    while (true) { val count = input.read(buffer); if (count < 0) break; total += count; require(total <= 5 * 1024 * 1024) { "Subtitle file is too large." }; output.write(buffer, 0, count) }
+                    output.toByteArray()
+                }
+            } finally { connection.disconnect() }
+        }
+    }
+    require(bytes.size in 8..(5 * 1024 * 1024)) { "Subtitle file is empty or too large." }
+    val text = when {
+        bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> bytes.copyOfRange(2, bytes.size - ((bytes.size - 2) % 2)).toString(Charsets.UTF_16LE)
+        bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> bytes.copyOfRange(2, bytes.size - ((bytes.size - 2) % 2)).toString(Charsets.UTF_16BE)
+        else -> bytes.toString(Charsets.UTF_8).removePrefix("\\uFEFF")
+    }
+    val pathExtension = uri.lastPathSegment.orEmpty().substringAfterLast('.', "").lowercase()
+    val extension = when { pathExtension in setOf("srt", "vtt", "ass", "ssa", "sub") -> pathExtension; text.trimStart().startsWith("WEBVTT", true) -> "vtt"; text.contains("[Script Info]", true) -> "ass"; else -> "srt" }
+    FlixoraSubtitleParser.parse(subtitle.label, subtitle.language.ifBlank { "und" }, text, extension)
+}
 internal data class FlixoraSubtitleDocument(val name: String, val language: String, val cues: List<FlixoraSubtitleCue>)
 internal data class FlixoraSubtitleStyle(
     val fontSize: Float = 20f,
@@ -198,7 +239,7 @@ internal fun FlixoraSubtitleStyleDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("Font size: ${fontSize.toInt()} sp", color = Color.White)
-                Slider(fontSize, { fontSize = it }, valueRange = 12f..60f)
+                Slider(fontSize, { fontSize = it }, valueRange = 12f..60f, colors = SliderDefaults.colors(thumbColor = Color(0xFFD6AD55), activeTrackColor = Color(0xFFD6AD55), inactiveTrackColor = Color(0xFFD6AD55).copy(alpha = 0.25f)))
                 Text("Text colour", color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     textColors.forEach { c ->
@@ -214,13 +255,13 @@ internal fun FlixoraSubtitleStyleDialog(
                     }
                 }
                 Text("Background opacity: ${(opacity * 100).toInt()}%", color = Color.White)
-                Slider(opacity, { opacity = it }, valueRange = 0f..1f)
+                Slider(opacity, { opacity = it }, valueRange = 0f..1f, colors = SliderDefaults.colors(thumbColor = Color(0xFFD6AD55), activeTrackColor = Color(0xFFD6AD55), inactiveTrackColor = Color(0xFFD6AD55).copy(alpha = 0.25f)))
                 Text("Vertical position: ${position.toInt()}%", color = Color.White)
-                Slider(position, { position = it }, valueRange = 5f..95f)
+                Slider(position, { position = it }, valueRange = 5f..95f, colors = SliderDefaults.colors(thumbColor = Color(0xFFD6AD55), activeTrackColor = Color(0xFFD6AD55), inactiveTrackColor = Color(0xFFD6AD55).copy(alpha = 0.25f)))
                 Text("Outline: ${"%.1f".format(outline)}", color = Color.White)
-                Slider(outline, { outline = it }, valueRange = 0f..5f)
+                Slider(outline, { outline = it }, valueRange = 0f..5f, colors = SliderDefaults.colors(thumbColor = Color(0xFFD6AD55), activeTrackColor = Color(0xFFD6AD55), inactiveTrackColor = Color(0xFFD6AD55).copy(alpha = 0.25f)))
                 Text("Shadow: ${"%.1f".format(shadow)}", color = Color.White)
-                Slider(shadow, { shadow = it }, valueRange = 0f..5f)
+                Slider(shadow, { shadow = it }, valueRange = 0f..5f, colors = SliderDefaults.colors(thumbColor = Color(0xFFD6AD55), activeTrackColor = Color(0xFFD6AD55), inactiveTrackColor = Color(0xFFD6AD55).copy(alpha = 0.25f)))
             }
         },
         confirmButton = {
