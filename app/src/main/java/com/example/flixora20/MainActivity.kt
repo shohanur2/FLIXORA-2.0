@@ -121,7 +121,7 @@ import java.util.Calendar
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
-private val RobotoFont = FontFamily.SansSerif
+private val RobotoFont = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
 private val OpenSansFont = FontFamily(
     Font(R.font.open_sans_variable, FontWeight.W300),
     Font(R.font.open_sans_variable, FontWeight.W400),
