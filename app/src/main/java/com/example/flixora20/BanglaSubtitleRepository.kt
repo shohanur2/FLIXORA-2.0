@@ -55,10 +55,11 @@ object BanglaSubtitleRepository {
                 }
                 if (!seen.add(identity)) continue
 
-                val extension = row.optString("format").lowercase()
-                    .takeIf { it in setOf("srt", "ass", "ssa", "vtt", "ttml", "xml") } ?: "srt"
-                val target = File(folder, "bn_${(title + season + episode + provider + identity).hashCode().toUInt().toString(16)}.$extension")
-                if (!target.isFile || target.length() < 16L) {
+                val baseName = "bn_${(title + season + episode + provider + identity).hashCode().toUInt().toString(16)}"
+                val cached = folder.listFiles()?.firstOrNull {
+                    it.name.startsWith("$baseName.") && it.isFile && it.length() >= 16L
+                }
+                val target = if (cached != null) cached else {
                     val downloadBody = if (row.has("subsourceId")) {
                         JSONObject()
                             .put("action", "download_subsource")
@@ -82,7 +83,9 @@ object BanglaSubtitleRepository {
                     if (encoded.isBlank()) continue
                     val bytes = Base64.decode(encoded, Base64.DEFAULT)
                     if (bytes.size < 16 || bytes.size > 5 * 1024 * 1024) continue
-                    target.writeBytes(bytes)
+                    val extension = downloaded.optString("extension").lowercase()
+                        .takeIf { it in setOf("srt", "ass", "ssa", "vtt", "ttml", "xml") } ?: "srt"
+                    File(folder, "$baseName.$extension").also { it.writeBytes(bytes) }
                 }
                 if (target.isFile && target.length() >= 16L) {
                     output += BanglaSubtitleTrack("Bangla • $provider", target.toURI().toString())
