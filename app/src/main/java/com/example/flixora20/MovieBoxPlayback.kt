@@ -1697,18 +1697,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             onDismissRequest = { if (!downloadStarting) showDownloadDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Column(
-                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.92f)
-                    .clip(RoundedCornerShape(18.dp)).background(Color(0xFF101010))
+            Box(
+                Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-                    coil.compose.AsyncImage(
-                        model = item.backdrop.ifBlank { item.cover },
-                        contentDescription = item.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                    )
-                }
+            Column(
+                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.78f)
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(Color(0xFF101010))
+            ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Download", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
@@ -1829,6 +1826,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         Text(if (downloadStarting) "Preparing…" else "↓  Download", color = Color(0xFF080808), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
             }
         }
     }
