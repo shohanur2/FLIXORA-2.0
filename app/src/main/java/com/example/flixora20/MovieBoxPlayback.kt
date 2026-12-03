@@ -300,13 +300,25 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
             if (parsed.isEmpty()) throw IllegalStateException("MovieBox returned no playable streams.")
             streams = parsed
             val rawSubs = result.optJSONArray("subtitles")
-            subtitles = buildList {
+            val sourceSubtitles = buildList {
                 if (rawSubs != null) for (i in 0 until rawSubs.length()) {
                     val sub = rawSubs.optJSONObject(i) ?: continue
                     val url = sub.optString("url")
                     if (url.startsWith("http")) add(PlayerSubtitle(sub.optString("label"), url))
                 }
             }
+            val hasNativeBangla = sourceSubtitles.any { playerLanguageName(it.label) == "Bangla" }
+            val additionalBangla = if (!hasNativeBangla) {
+                BanglaSubtitleRepository.findForPlayback(
+                    context = context,
+                    title = item.title,
+                    year = item.year,
+                    isSeries = item.isSeries,
+                    season = season,
+                    episode = episode
+                ).map { PlayerSubtitle(it.label, it.url) }
+            } else emptyList()
+            subtitles = sourceSubtitles + additionalBangla
             selectedStream = parsed.first()
             streamRevision += 1
         } catch (e: Exception) {
