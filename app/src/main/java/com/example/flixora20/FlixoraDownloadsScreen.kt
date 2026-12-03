@@ -113,7 +113,7 @@ private fun OfflineDownloadPlayer(item: FlixoraDownload, onBack: () -> Unit) {
     val context = LocalContext.current
     val player = remember(item.id) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(item.filePath))
+            setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(item.filePath))))
             prepare()
             playWhenReady = true
         }
