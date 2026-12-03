@@ -1783,41 +1783,43 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     Box(Modifier.weight(1.7f).clip(RoundedCornerShape(9.dp))
                         .background(Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFFFE6A0), Color(0xFFD6AD45))))
                         .clickable(enabled = !downloadStarting && (!item.isSeries || downloadEpisodes.isNotEmpty())) {
-                            val resource = streams.firstOrNull { it.label == downloadResource } ?: selectedStream
-                            if (resource == null) {
-                                Toast.makeText(context, "No download resource available", Toast.LENGTH_LONG).show()
-                            } else {
-                                downloadStarting = true
-                                scope.launch {
-                                    try {
-                                        val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
-                                        val targets = if (item.isSeries) downloadEpisodes.sorted() else listOf(0)
-                                        var started = 0
-                                        for (episode in targets) {
-                                            val stream = if (item.isSeries) {
-                                                val resolved = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
-                                                val options = parsePlayerStreams(resolved)
-                                                options.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
-                                                    ?: options.firstOrNull { it.label == downloadResource }
-                                                    ?: options.firstOrNull { it.quality.contains(downloadQuality, true) }
-                                                    ?: options.firstOrNull { it.url.substringBefore("?").let { u -> u.endsWith(".m3u8", true) || u.endsWith(".mp4", true) } }
-                                                    ?: options.firstOrNull()
-                                            } else {
-                                                streams.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
-                                                    ?: streams.firstOrNull { it.label == downloadResource } ?: resource
-                                            }
-                                            if (stream != null && (stream.url.substringBefore("?").let { it.endsWith(".m3u8", true) || it.endsWith(".mp4", true) } || stream.kind.lowercase() in listOf("mp4", "file", "direct", "hls", "m3u8"))) {
-                                                val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
-                                                FlixoraDownloadStore.enqueue(context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality)
-                                                started++
-                                            }
+                            downloadStarting = true
+                            scope.launch {
+                                try {
+                                    val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                                    val targets = if (item.isSeries) downloadEpisodes.sorted() else listOf(0)
+                                    var started = 0
+                                    fun isDirectDownload(stream: PlayerStream): Boolean {
+                                        val path = stream.url.substringBefore("?").lowercase()
+                                        return path.endsWith(".mp4") || path.endsWith(".m3u8") ||
+                                            stream.kind.lowercase() in listOf("mp4", "file", "direct", "hls", "m3u8")
+                                    }
+                                    for (episode in targets) {
+                                        val options = if (item.isSeries) {
+                                            parsePlayerStreams(SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true))
+                                        } else {
+                                            val fresh = runCatching { SparkBoxCoreRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
+                                            (fresh?.let { parsePlayerStreams(it) }.orEmpty() + streams + listOfNotNull(selectedStream)).distinctBy { it.url }
                                         }
-                                        Toast.makeText(context, if (started > 0) "$started download(s) added" else "Selected resource has no direct downloadable file.", Toast.LENGTH_LONG).show()
-                                        if (started > 0) showDownloadDialog = false
-                                    } catch (failure: Exception) {
-                                        Toast.makeText(context, failure.message ?: "Download could not start", Toast.LENGTH_LONG).show()
-                                    } finally { downloadStarting = false }
-                                }
+                                        val stream = options.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) && isDirectDownload(it) }
+                                            ?: options.firstOrNull { it.label == downloadResource && isDirectDownload(it) }
+                                            ?: options.firstOrNull { it.quality.contains(downloadQuality, true) && isDirectDownload(it) }
+                                            ?: options.firstOrNull { isDirectDownload(it) }
+                                        if (stream != null) {
+                                            val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
+                                            val metadata = downloadMetadata[episode]
+                                            FlixoraDownloadStore.enqueue(
+                                                context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality,
+                                                metadata?.second ?: 0L, item.rating, if (item.isSeries) "Series" else "Movie"
+                                            )
+                                            started++
+                                        }
+                                    }
+                                    Toast.makeText(context, if (started > 0) "$started download(s) added" else "No direct MP4/HLS source is available for this selection.", Toast.LENGTH_LONG).show()
+                                    if (started > 0) showDownloadDialog = false
+                                } catch (failure: Exception) {
+                                    Toast.makeText(context, failure.message ?: "Download could not start", Toast.LENGTH_LONG).show()
+                                } finally { downloadStarting = false }
                             }
                         }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
                         Text(if (downloadStarting) "Preparing…" else "↓  Download", color = Color(0xFF080808), fontSize = 16.sp, fontWeight = FontWeight.Bold)
