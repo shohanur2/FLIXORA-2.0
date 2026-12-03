@@ -62,11 +62,22 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit) {
                 items(records, key = { it.id }) { item ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(DownloadPanel).padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                            coil.compose.AsyncImage(
+                                model = item.poster.takeIf { it.isNotBlank() },
+                                contentDescription = item.title,
+                                modifier = Modifier.size(width = 62.dp, height = 88.dp).clip(RoundedCornerShape(8.dp)),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(item.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (item.rating.isNotBlank()) FlixoraGoldenRating(item.rating, 10.sp)
+                                    if (item.rating.isNotBlank()) Spacer(Modifier.width(6.dp))
+                                    Text(item.contentType.ifBlank { "Video" }, color = DownloadGold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
                                 Text(listOf(item.subtitle, item.quality, if (item.durationSeconds > 0) formatDownloadDuration(item.durationSeconds) else "").filter { it.isNotBlank() }.joinToString(" • "), color = DownloadMuted, fontSize = 11.sp)
+                                Text(item.status, color = if (item.status == "Completed") DownloadGold else DownloadMuted, fontSize = 11.sp)
                             }
-                            Text(item.status, color = if (item.status == "Completed") DownloadGold else DownloadMuted, fontSize = 11.sp)
                         }
                         Spacer(Modifier.height(10.dp))
                         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF353535))) {
