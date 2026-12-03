@@ -122,14 +122,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 private val RobotoFont = FontFamily.SansSerif
-private val OpenSansFont = FontFamily(
-    Font(R.font.open_sans_variable, FontWeight.W300),
-    Font(R.font.open_sans_variable, FontWeight.W400),
-    Font(R.font.open_sans_variable, FontWeight.W500),
-    Font(R.font.open_sans_variable, FontWeight.W600),
-    Font(R.font.open_sans_variable, FontWeight.W700),
-    Font(R.font.open_sans_variable, FontWeight.W800)
-)
 
 private val Background = Color(0xFF080808)
 private val Panel = Color(0xFF191919)
@@ -561,7 +553,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                     color = Accent,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = OpenSansFont
+                    fontFamily = RobotoFont
                 )
                 Spacer(Modifier.width(12.dp))
                 Row(
@@ -674,7 +666,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                                 fontSize = 30.sp,
                                 lineHeight = 34.sp,
                                 fontWeight = FontWeight.Black,
-                                fontFamily = OpenSansFont,
+                                fontFamily = RobotoFont,
                                 maxLines = 2,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
@@ -951,7 +943,7 @@ private fun CategoryScreen(
             ) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(category, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                Text(category, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = RobotoFont)
                 Text("Browse all $category", color = MutedText, fontSize = 12.sp)
             }
         }
@@ -986,7 +978,7 @@ private fun CategoryScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(item.title, color = MainText, fontSize = 11.sp, maxLines = 2,
-                        fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
+                        fontWeight = FontWeight.Medium, fontFamily = RobotoFont)
                 }
             }
             if (categoryItems.isEmpty()) {
@@ -1222,7 +1214,7 @@ private fun BrowseSectorScreen(
             ) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Browse", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                Text("Browse", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = RobotoFont)
                 Text("Discover movies, anime and series", color = MutedText, fontSize = 11.sp)
             }
         }
@@ -1308,7 +1300,7 @@ private fun BrowseSectorScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(item.title, color = MainText, fontSize = 11.sp, maxLines = 2,
-                        fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
+                        fontWeight = FontWeight.Medium, fontFamily = RobotoFont)
                 }
             }
             if (filtered.isEmpty()) {
@@ -1584,7 +1576,7 @@ private fun NavigationSectorScreen(
                 color = MainText,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = OpenSansFont
+                fontFamily = RobotoFont
             )
         }
         BottomNavigationBar(
@@ -1666,7 +1658,7 @@ private fun SearchScreen(
                 contentAlignment = Alignment.Center) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(10.dp))
             Text(if (showResultsPage) "Search Results" else "Search", color = MainText,
-                fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = RobotoFont)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(48.dp)
             .clip(RoundedCornerShape(24.dp)).background(Panel).padding(horizontal = 14.dp),
@@ -1909,7 +1901,7 @@ private fun TwoRowPosterRail(
                         Spacer(Modifier.height(4.dp))
                         Text(item.title, color = MainText, fontSize = 10.sp, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
+                            fontWeight = FontWeight.Medium, fontFamily = RobotoFont)
                     }
                 }
             }
@@ -2011,7 +2003,7 @@ private fun SectionHeading(title: String) {
         color = MainText,
         fontSize = 17.sp,
         fontWeight = FontWeight.SemiBold,
-        fontFamily = OpenSansFont,
+        fontFamily = RobotoFont,
         modifier = Modifier.padding(horizontal = 16.dp)
     )
 }
@@ -2111,7 +2103,7 @@ private fun ContentRow(
                 ) {
                     Text(item.title, color = MainText, fontSize = 10.sp, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Medium, fontFamily = OpenSansFont)
+                        fontWeight = FontWeight.Medium, fontFamily = RobotoFont)
                 }
             }
         }
@@ -2161,7 +2153,7 @@ private fun ComingSoonScreen(
                 modifier = Modifier.clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onBack).padding(horizontal = 12.dp, vertical = 10.dp))
             Spacer(Modifier.weight(1f))
-            Text("FLIXORA", color = Accent, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+            Text("FLIXORA", color = Accent, fontWeight = FontWeight.Bold, fontFamily = RobotoFont)
         }
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Panel)
@@ -2187,7 +2179,7 @@ private fun ComingSoonScreen(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.title, color = MainText, fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                    fontWeight = FontWeight.Bold, fontFamily = RobotoFont)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     item.rating.takeIf { it.isNotBlank() }?.let {
@@ -2215,7 +2207,7 @@ private fun ComingSoonScreen(
                 .padding(16.dp)
         ) {
             Text("Coming soon", color = Color(0xFFD6AD55),
-                fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = OpenSansFont)
+                fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = RobotoFont)
             Spacer(Modifier.height(10.dp))
             Text("Tap Give Me it to tell us how much you want it.",
                 color = MainText, fontSize = 13.sp)
