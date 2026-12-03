@@ -367,7 +367,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     var selectedComingSoon by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
     var miniPlayerSession by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
-    var restoredMiniPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    var restoredMiniPlayer by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     val hostActivity = LocalContext.current as? MainActivity
     val expandMiniPlayer: (FlixoraMiniPlayerSession) -> Unit = { session ->
         miniPlayerSession = null
@@ -496,15 +496,15 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                     showPlayer = false
                 },
                 isOnline = hasValidatedInternet,
-                existingPlayer = restoredMiniPlayer,
+                existingSession = restoredMiniPlayer,
                 onRestoreConsumed = { restoredMiniPlayer = null },
-                onMinimize = { activePlayer ->
-                    miniPlayerSession = FlixoraMiniPlayerSession(currentItem, activePlayer)
+                onMinimize = { session ->
+                    miniPlayerSession = session
                     showPlayer = false
                     selectedItem = null
                     selectedComingSoon = false
                     hostActivity?.setMiniPlayerActive(true)
-                    hostActivity?.setActivePlayer(activePlayer)
+                    hostActivity?.setActivePlayer(session.player)
                 }
             )
         } else {
