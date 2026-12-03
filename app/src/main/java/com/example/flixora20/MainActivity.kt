@@ -262,6 +262,13 @@ class MainActivity : ComponentActivity() {
         super.onUserLeaveHint()
     }
 
+    override fun onStop() {
+        // If the system PiP window is dismissed or PiP could not be entered,
+        // do not leave a hidden mini-player running in the background.
+        if (miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
+        super.onStop()
+    }
+
     override fun onPictureInPictureModeChanged(
         isInPictureInPictureMode: Boolean,
         newConfig: Configuration
