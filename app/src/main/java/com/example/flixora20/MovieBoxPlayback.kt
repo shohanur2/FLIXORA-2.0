@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -1310,7 +1311,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 if (showSubtitlePanel) {
                     FlixoraReferenceSubtitlePopup(
                         modifier = Modifier.align(Alignment.CenterEnd)
-                            .width(if (isLandscape) maxWidth * 0.40f else maxWidth * 0.94f)
+                            .fillMaxWidth(if (isLandscape) 0.40f else 0.94f)
                             .fillMaxHeight()
                             .padding(vertical = if (isLandscape) 7.dp else 12.dp, horizontal = 7.dp),
                         isLandscape = isLandscape,
