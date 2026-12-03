@@ -1193,7 +1193,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             showLanguagePanel -> {
                                 Text("AUDIO LANGUAGE", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                                 if (streams.isEmpty()) {
-                                    Text(playerLanguageName("", item.language), color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                    Text(playerLanguageName(item.language).takeUnless { it == "Unknown language" } ?: "Original Audio", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                                 } else streams.forEach { stream ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable { selectedStream = stream; showLanguagePanel = false }
@@ -1573,7 +1573,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(playerLanguageName(currentResource.language.ifBlank { currentResource.label }, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                            Text(playerAudioLanguageName(currentResource, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
                             Text("Current audio resource", color = PlayerMuted, fontSize = 10.sp, fontFamily = PlayerRoboto)
                         }
                         Text(if (showResourcePanel) "Close  ×" else "Change  ⌄", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
