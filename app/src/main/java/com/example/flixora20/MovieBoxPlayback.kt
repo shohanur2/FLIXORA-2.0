@@ -151,7 +151,7 @@ private val PlayerPanel = Color(0xFF191919)
 private val PlayerText = Color.White
 private val PlayerMuted = Color(0xFF9A9A9A)
 
-private data class PlayerStream(
+internal data class PlayerStream(
     val label: String,
     val url: String,
     val kind: String,
@@ -160,7 +160,7 @@ private data class PlayerStream(
     val quality: String = ""
 )
 
-private data class PlayerSubtitle(val label: String, val url: String)
+internal data class PlayerSubtitle(val label: String, val url: String)
 
 @Composable
 fun MovieBoxDetailsScreen(
@@ -280,23 +280,23 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingPlayer: ExoPlayer? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (ExoPlayer) -> Unit = {}) {
+fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var streams by remember(item.id) { mutableStateOf<List<PlayerStream>>(emptyList()) }
-    var subtitles by remember(item.id) { mutableStateOf<List<PlayerSubtitle>>(emptyList()) }
-    var seasons by remember(item.id) { mutableStateOf<List<Pair<Int, List<Int>>>>(emptyList()) }
-    var selectedSeason by remember(item.id) { mutableStateOf(1) }
-    var selectedEpisode by remember(item.id) { mutableStateOf(1) }
-    var selectedStream by remember(item.id) { mutableStateOf<PlayerStream?>(null) }
-    var streamRevision by remember(item.id) { mutableStateOf(0) }
-    var playbackDetail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
-    var player by remember(item.id) { mutableStateOf(existingPlayer) }
-    val hasRestoredPlayer = remember(item.id) { existingPlayer != null }
+    var streams by remember(item.id) { mutableStateOf(existingSession?.streams ?: emptyList()) }
+    var subtitles by remember(item.id) { mutableStateOf(existingSession?.subtitles ?: emptyList()) }
+    var seasons by remember(item.id) { mutableStateOf(existingSession?.seasons ?: emptyList()) }
+    var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: 1) }
+    var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: 1) }
+    var selectedStream by remember(item.id) { mutableStateOf(existingSession?.selectedStream) }
+    var streamRevision by remember(item.id) { mutableStateOf(existingSession?.streamRevision ?: 0) }
+    var playbackDetail by remember(item.id) { mutableStateOf(existingSession?.playbackDetail) }
+    var player by remember(item.id) { mutableStateOf(existingSession?.player) }
+    val hasRestoredPlayer = remember(item.id) { existingSession != null }
     var preservePlayerOnDispose by remember(item.id) { mutableStateOf(false) }
-    var loading by remember(item.id) { mutableStateOf(existingPlayer == null) }
+    var loading by remember(item.id) { mutableStateOf(existingSession == null) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
-    var playbackPosition by remember(item.id) { mutableStateOf(0L) }
+    var playbackPosition by remember(item.id) { mutableStateOf(existingSession?.player?.currentPosition ?: 0L) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
     var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
@@ -320,8 +320,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     }
     val activity = context as? Activity
 
-    LaunchedEffect(existingPlayer) {
-        if (existingPlayer != null) onRestoreConsumed()
+    LaunchedEffect(existingSession) {
+        if (existingSession != null) onRestoreConsumed()
     }
 
     LaunchedEffect(player) {
@@ -484,6 +484,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     }
 
     LaunchedEffect(selectedStream, subtitles, streamRevision) {
+        if (hasRestoredPlayer) return@LaunchedEffect
         val stream = selectedStream ?: return@LaunchedEffect
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
@@ -543,15 +544,15 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     var showQualityPanel by remember(item.id) { mutableStateOf(false) }
     var showSubtitlePanel by remember(item.id) { mutableStateOf(false) }
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
-    var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(null) }
+    var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(existingSession?.selectedSubtitle) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
     var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
-    var playbackSpeed by remember(item.id) { mutableStateOf(1f) }
-    var fitMode by remember(item.id) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var playbackSpeed by remember(item.id) { mutableStateOf(existingSession?.playbackSpeed ?: 1f) }
+    var fitMode by remember(item.id) { mutableStateOf(existingSession?.fitMode ?: AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val gold = Color(0xFFD6AD55)
     val glass = Color(0x99090909)
     var playerControlsVisible by remember(item.id) { mutableStateOf(true) }
@@ -847,7 +848,23 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                                 PlayerIconButton("pip", gold, glass, {
                                     player?.let { activePlayer ->
                                         preservePlayerOnDispose = true
-                                        onMinimize(activePlayer)
+                                        onMinimize(
+                                            FlixoraMiniPlayerSession(
+                                                item = item,
+                                                player = activePlayer,
+                                                streams = streams,
+                                                subtitles = subtitles,
+                                                seasons = seasons,
+                                                selectedSeason = selectedSeason,
+                                                selectedEpisode = selectedEpisode,
+                                                selectedStream = selectedStream,
+                                                streamRevision = streamRevision,
+                                                playbackDetail = playbackDetail,
+                                                selectedSubtitle = selectedSubtitle,
+                                                playbackSpeed = playbackSpeed,
+                                                fitMode = fitMode
+                                            )
+                                        )
                                     }
                                 })
                             } else {
@@ -1673,7 +1690,18 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
 
 internal data class FlixoraMiniPlayerSession(
     val item: FlixoraMediaItem,
-    val player: ExoPlayer
+    val player: ExoPlayer,
+    val streams: List<PlayerStream>,
+    val subtitles: List<PlayerSubtitle>,
+    val seasons: List<Pair<Int, List<Int>>>,
+    val selectedSeason: Int,
+    val selectedEpisode: Int,
+    val selectedStream: PlayerStream?,
+    val streamRevision: Int,
+    val playbackDetail: JSONObject?,
+    val selectedSubtitle: String?,
+    val playbackSpeed: Float,
+    val fitMode: Int
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
