@@ -713,6 +713,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var controlsActivityNonce by remember(item.id) { mutableStateOf(0) }
     var sceneLocked by remember(item.id) { mutableStateOf(false) }
     var showUnlockHint by remember(item.id) { mutableStateOf(false) }
+    val isAnyPlayerPanelOpen = showLanguagePanel || showQualityPanel || showSubtitlePanel ||
+        showSettingsPanel || showResourcePanel || showAllEpisodesPanel
 
     DisposableEffect(activity) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -760,11 +762,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    LaunchedEffect(playerControlsVisible, controlsActivityNonce) {
-        if (playerControlsVisible && !sceneLocked) {
+    LaunchedEffect(playerControlsVisible, controlsActivityNonce, isAnyPlayerPanelOpen, sceneLocked) {
+        // Keep every player section open until the user explicitly exits it.
+        // The normal 4-second control auto-hide only applies when no section is open.
+        if (playerControlsVisible && !sceneLocked && !isAnyPlayerPanelOpen) {
             kotlinx.coroutines.delay(4000)
-            playerControlsVisible = false
-            closePanels()
+            if (!isAnyPlayerPanelOpen) playerControlsVisible = false
         }
     }
     LaunchedEffect(showUnlockHint, sceneLocked) {
@@ -848,8 +851,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     isLandscape = isLandscape,
                     sceneLocked = sceneLocked,
                     onScreenTap = {
-                        playerControlsVisible = !playerControlsVisible
-                        if (playerControlsVisible) controlsActivityNonce++ else closePanels()
+                        if (!isAnyPlayerPanelOpen) {
+                            playerControlsVisible = !playerControlsVisible
+                            if (playerControlsVisible) controlsActivityNonce++
+                        }
                     },
                     onLockedTap = {
                         showUnlockHint = !showUnlockHint
