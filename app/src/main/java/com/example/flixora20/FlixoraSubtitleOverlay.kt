@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -159,6 +162,13 @@ internal fun FlixoraSubtitleOverlay(
                 fontSize = style.fontSize.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color.Black,
+                        blurRadius = (style.outline + style.shadow).coerceAtLeast(0.1f),
+                        offset = Offset(style.shadow, style.shadow)
+                    )
+                ),
                 modifier = Modifier.clip(RoundedCornerShape(4.dp))
                     .background(Color(style.backgroundColor).copy(alpha = style.backgroundOpacity))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
