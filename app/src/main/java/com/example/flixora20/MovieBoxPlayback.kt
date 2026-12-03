@@ -371,7 +371,7 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}) {
+internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var streams by remember(item.id) { mutableStateOf(existingSession?.streams ?: emptyList()) }
@@ -1544,9 +1544,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         downloadResource = selectedStream?.label.orEmpty()
                         showDownloadDialog = true
                     }
-                    PlayerAction("downloads", "View downloads", gold) {
-                        Toast.makeText(context, "Open Downloads from the bottom navigation.", Toast.LENGTH_SHORT).show()
-                    }
+                    PlayerAction("downloads", "View downloads", gold, onOpenDownloads)
                 }
 
                 Spacer(Modifier.height(18.dp))
