@@ -450,6 +450,10 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     var fitMode by remember(item.id) { mutableStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     val gold = Color(0xFFD6AD55)
     val glass = Color(0x99090909)
+    var playerControlsVisible by remember(item.id) { mutableStateOf(true) }
+    var controlsActivityNonce by remember(item.id) { mutableStateOf(0) }
+    var sceneLocked by remember(item.id) { mutableStateOf(false) }
+    var showUnlockHint by remember(item.id) { mutableStateOf(false) }
 
     DisposableEffect(activity) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -474,6 +478,20 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
         showResourcePanel = false
         showAllEpisodesPanel = false
     }
+    LaunchedEffect(playerControlsVisible, controlsActivityNonce) {
+        if (playerControlsVisible && !sceneLocked) {
+            kotlinx.coroutines.delay(4000)
+            playerControlsVisible = false
+            closePanels()
+        }
+    }
+    LaunchedEffect(showUnlockHint, sceneLocked) {
+        if (showUnlockHint && sceneLocked) {
+            kotlinx.coroutines.delay(2200)
+            showUnlockHint = false
+        }
+    }
+
     val handlePlayerBack = {
         when {
             showLanguagePanel || showQualityPanel || showSubtitlePanel || showSettingsPanel || showResourcePanel || showAllEpisodesPanel -> closePanels()
@@ -517,9 +535,16 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     context = context,
                     activity = activity,
                     isLandscape = isLandscape,
+                    sceneLocked = sceneLocked,
+                    onScreenTap = {
+                        playerControlsVisible = !playerControlsVisible
+                        if (playerControlsVisible) controlsActivityNonce++ else closePanels()
+                    },
+                    onLockedTap = { showUnlockHint = true },
                     modifier = Modifier.fillMaxSize()
                 )
 
+                if (playerControlsVisible) {
                 // FLIXORA Build 1685 player overlay: transparent top and bottom controls.
                 Box(
                     Modifier.fillMaxSize().background(
@@ -743,11 +768,25 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
 
                 if (isLandscape) {
                     Row(
-                        Modifier.align(Alignment.BottomCenter)
-                            .padding(bottom = 54.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xD9161616))
-                            .border(BorderStroke(1.dp, gold.copy(alpha = 0.9f)), RoundedCornerShape(20.dp))
+                        Modifier.align(Alignment.BottomStart)
+                            .padding(start = 20.dp, bottom = 66.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                sceneLocked = true
+                                showUnlockHint = false
+                                playerControlsVisible = false
+                                closePanels()
+                            }
+                            .padding(horizontal = 7.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PlayerGlyph("lock", Color.White, 17.dp)
+                        Text("Tap to lock", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Row(
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 30.dp, bottom = 62.dp)
                             .clickable {
                                 player?.let { active ->
                                     val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
@@ -755,12 +794,12 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                                     playbackPosition = target
                                 }
                             }
-                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        PlayerGlyph("forward", gold, 19.dp)
-                        Text("+60s", color = gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
+                        PlayerGlyph("forward", Color.White, 18.dp)
+                        Text("+60s", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
                     }
                 }
 
@@ -860,6 +899,28 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                         }
                     }
                 }
+                }
+
+                if (isLandscape && sceneLocked && showUnlockHint) {
+                    Row(
+                        Modifier.align(Alignment.CenterStart)
+                            .padding(start = 18.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                sceneLocked = false
+                                showUnlockHint = false
+                                playerControlsVisible = true
+                                controlsActivityNonce++
+                            }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        PlayerGlyph("unlock", Color.White, 18.dp)
+                        Text("Tap to unlock", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
                 if (loading) {
                     Text(
                         "Loading",
@@ -1157,6 +1218,9 @@ private fun PlayerGestureSurface(
     context: Context,
     activity: Activity?,
     isLandscape: Boolean,
+    sceneLocked: Boolean,
+    onScreenTap: () -> Unit,
+    onLockedTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -1164,6 +1228,7 @@ private fun PlayerGestureSurface(
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var lastTapAt by remember { mutableStateOf(0L) }
     var lastTapSide by remember { mutableStateOf(-1) }
+    var singleTapJob by remember { mutableStateOf<Job?>(null) }
     var brightness by remember(activity) {
         mutableStateOf(activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f)
     }
@@ -1180,7 +1245,7 @@ private fun PlayerGestureSurface(
         }
     }
 
-    Box(modifier = modifier.pointerInput(player, isLandscape, activity) {
+    Box(modifier = modifier.pointerInput(player, isLandscape, activity, sceneLocked, onScreenTap, onLockedTap) {
         val topSafeZone = with(density) { 40.dp.toPx() }
         val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
@@ -1190,6 +1255,11 @@ private fun PlayerGestureSurface(
                 return@awaitEachGesture
             }
             val start = down.position
+            if (sceneLocked) {
+                val lockedUp = waitForUpOrCancellation()
+                if (lockedUp != null) onLockedTap()
+                return@awaitEachGesture
+            }
             val pointerId = down.id
             val downAt = SystemClock.uptimeMillis()
             var movedVertically = false
@@ -1302,11 +1372,17 @@ private fun PlayerGestureSurface(
                     feedbackType = if (side == 0) "−10s" else "+10s"
                     feedbackSide = side
                     feedbackNonce++
+                    singleTapJob?.cancel()
                     lastTapAt = 0L
                     lastTapSide = -1
                 } else {
+                    singleTapJob?.cancel()
                     lastTapAt = now
                     lastTapSide = side
+                    singleTapJob = gestureScope.launch {
+                        kotlinx.coroutines.delay(330)
+                        onScreenTap()
+                    }
                 }
             }
         }
@@ -1314,11 +1390,11 @@ private fun PlayerGestureSurface(
         if (feedbackType == "Volume" || feedbackType == "Brightness") {
             Column(
                 Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
-                    .padding(horizontal = 30.dp),
+                    .padding(horizontal = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                PlayerGlyph(if (feedbackType == "Volume") "audio" else "brightness", Color(0xFFD6AD55), 20.dp)
+                PlayerGlyph(if (feedbackType == "Volume") "audio" else "brightness", Color.White, 20.dp)
                 Canvas(Modifier.width(7.dp).height(116.dp)) {
                     val progress = feedbackProgress.coerceIn(0f, 1f)
                     val barWidth = size.width
@@ -1332,7 +1408,7 @@ private fun PlayerGestureSurface(
                     val filledHeight = size.height * progress
                     if (filledHeight > 0f) {
                         drawRoundRect(
-                            color = Color(0xFFD6AD55),
+                            color = Color.White,
                             topLeft = Offset(0f, size.height - filledHeight),
                             size = Size(barWidth, filledHeight),
                             cornerRadius = radius
@@ -1360,14 +1436,11 @@ private fun PlayerGestureSurface(
             Row(
                 Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(horizontal = 28.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xD9161616))
-                    .border(BorderStroke(1.dp, Color(0x66D6AD55)), RoundedCornerShape(22.dp))
                     .padding(horizontal = 17.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                PlayerGlyph(if (feedbackSide == 0) "rewind" else "forward", Color(0xFFD6AD55), 27.dp)
+                PlayerGlyph(if (feedbackSide == 0) "rewind" else "forward", Color.White, 27.dp)
                 Text(feedbackType, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -1399,6 +1472,15 @@ private fun PlayerGlyph(name: String, color: Color, iconSize: androidx.compose.u
                 "pause" -> { drawRoundRect(color,Offset(6f*sx,4f*sy),Size(4f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)); drawRoundRect(color,Offset(14f*sx,4f*sy),Size(4f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(1f*sx)) }
                 "fullscreen" -> { listOf(Triple(4f to 9f,4f to 4f,9f to 4f),Triple(15f to 4f,20f to 4f,20f to 9f),Triple(4f to 15f,4f to 20f,9f to 20f),Triple(15f to 20f,20f to 20f,20f to 15f)).forEach { (a,b,c) -> drawLine(color,p(a.first,a.second),p(b.first,b.second),sw,cap=StrokeCap.Round); drawLine(color,p(b.first,b.second),p(c.first,c.second),sw,cap=StrokeCap.Round) } }
                 "subtitle" -> { drawRoundRect(color,Offset(2f*sx,4f*sy),Size(20f*sx,16f*sy),androidx.compose.ui.geometry.CornerRadius(3f*sx),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawLine(color,p(6f,10f),p(11f,10f),sw); drawLine(color,p(13f,10f),p(18f,10f),sw); drawLine(color,p(6f,14f),p(10f,14f),sw); drawLine(color,p(14f,14f),p(18f,14f),sw) }
+                "lock", "unlock" -> {
+                    drawRoundRect(color, Offset(4f*sx,10f*sy), Size(16f*sx,11f*sy), androidx.compose.ui.geometry.CornerRadius(2f*sx), style=androidx.compose.ui.graphics.drawscope.Stroke(sw))
+                    if (name == "lock") {
+                        drawArc(color, 180f, 180f, false, Offset(7f*sx,4f*sy), Size(10f*sx,12f*sy), style=androidx.compose.ui.graphics.drawscope.Stroke(sw, cap=StrokeCap.Round))
+                    } else {
+                        drawArc(color, 205f, 130f, false, Offset(7f*sx,4f*sy), Size(10f*sx,12f*sy), style=androidx.compose.ui.graphics.drawscope.Stroke(sw, cap=StrokeCap.Round))
+                    }
+                    drawCircle(color,1.2f*sx,p(12f,15f))
+                }
                 "brightness" -> { drawCircle(color,5f*sx,p(12f,12f),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); for(i in 0..7){val angle=i*Math.PI/4; drawLine(color,p((12+8*kotlin.math.cos(angle)).toFloat(),(12+8*kotlin.math.sin(angle)).toFloat()),p((12+10*kotlin.math.cos(angle)).toFloat(),(12+10*kotlin.math.sin(angle)).toFloat()),sw,cap=StrokeCap.Round)} }
                 "audio" -> { drawPath(Path().apply { moveTo(3f*sx,9f*sy); lineTo(7f*sx,9f*sy); lineTo(12f*sx,5f*sy); lineTo(12f*sx,19f*sy); lineTo(7f*sx,15f*sy); lineTo(3f*sx,15f*sy); close() },color); drawArc(color,-50f,100f,false,Offset(9f*sx,6f*sy),Size(12f*sx,12f*sy),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)) }
                 "settings" -> { drawCircle(color,7f*sx,p(12f,12f),style=androidx.compose.ui.graphics.drawscope.Stroke(sw)); drawCircle(color,2f*sx,p(12f,12f)); for(i in 0..7){val angle=i*Math.PI/4; drawLine(color,p((12+8*kotlin.math.cos(angle)).toFloat(),(12+8*kotlin.math.sin(angle)).toFloat()),p((12+10*kotlin.math.cos(angle)).toFloat(),(12+10*kotlin.math.sin(angle)).toFloat()),sw,cap=StrokeCap.Round)} }
