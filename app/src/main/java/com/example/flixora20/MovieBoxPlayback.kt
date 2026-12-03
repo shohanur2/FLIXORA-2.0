@@ -373,7 +373,7 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}) {
+internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, onPlaybackProgress: (FlixoraMediaItem, Long, Long) -> Unit = { _, _, _ -> }, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var streams by remember(item.id) { mutableStateOf(existingSession?.streams ?: emptyList()) }
@@ -418,18 +418,24 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (existingSession != null) onRestoreConsumed()
     }
 
-    LaunchedEffect(player) {
+    LaunchedEffect(player, item.id) {
         val currentPlayer = player
         val hostActivity = activity as? MainActivity
         hostActivity?.setActivePlayer(currentPlayer)
         if (currentPlayer != null && hostActivity?.shouldStartPlayback() == false) {
             currentPlayer.pause()
         }
+        var lastHistoryWriteAt = 0L
         while (true) {
             player?.let { active ->
                 playbackPosition = active.currentPosition.coerceAtLeast(0L)
                 playbackDuration = active.duration.takeIf { it > 0L } ?: 0L
                 playing = active.isPlaying
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (playbackDuration > 0L && now - lastHistoryWriteAt >= 1_000L) {
+                    onPlaybackProgress(item, playbackPosition, playbackDuration)
+                    lastHistoryWriteAt = now
+                }
             }
             kotlinx.coroutines.delay(350)
         }
