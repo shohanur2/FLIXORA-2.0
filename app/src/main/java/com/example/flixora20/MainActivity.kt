@@ -242,6 +242,11 @@ class MainActivity : ComponentActivity() {
         activePlayer = player
     }
 
+    fun shouldStartPlayback(): Boolean {
+        return miniPlayerActive || isInPictureInPictureMode ||
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+
     override fun onPause() {
         if (!miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
         super.onPause()
