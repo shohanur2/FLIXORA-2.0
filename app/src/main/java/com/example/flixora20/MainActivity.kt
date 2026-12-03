@@ -217,6 +217,13 @@ private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraH
 }
 
 class MainActivity : ComponentActivity() {
+    private var refreshConnectivity: (() -> Unit)? = null
+
+    override fun onResume() {
+        super.onResume()
+        window.decorView.postDelayed({ refreshConnectivity?.invoke() }, 1_200L)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -224,6 +231,9 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             var hasValidatedInternet by remember { mutableStateOf(OfflineConnectivity.hasValidatedInternet(this@MainActivity)) }
+            refreshConnectivity = {
+                hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
+            }
             LaunchedEffect(Unit) {
                 while (true) {
                     hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
@@ -593,6 +603,13 @@ private fun HomeScreen(hasValidatedInternet: Boolean) {
                     .height(520.dp)
                     .background(Background)
                     .clipToBounds()
+                    .clickable {
+                        heroItems.getOrNull(heroIndex)?.let { tappedItem ->
+                            selectedItem = tappedItem
+                            selectedComingSoon = isComingSoonItem(tappedItem)
+                            showPlayer = false
+                        }
+                    }
                     .pointerInput(heroItems.size) {
                         var dragDistance = 0f
                         detectHorizontalDragGestures(
