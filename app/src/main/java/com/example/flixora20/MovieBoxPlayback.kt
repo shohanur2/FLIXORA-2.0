@@ -98,7 +98,7 @@ import com.example.flixora20.data.SparkBoxCoreRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private val PlayerRoboto = FontFamily.SansSerif
+private val PlayerRoboto = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
 private const val PLAYER_ERROR_MESSAGE = "FLIXORA\nWe couldn't load this video right now.\nPlease try again in a moment."
 
 private val PlayerBackground = Color(0xFF080808)
