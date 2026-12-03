@@ -1698,7 +1698,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Box(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().navigationBarsPadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
             Column(
@@ -1779,7 +1779,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         Text(downloadMetadata[0]?.let { "${formatPlayerDownloadBytes(it.first)} • ${playerTime(it.second * 1000L)} • ${downloadQuality}" } ?: if (downloadMetadataLoading) "Checking size & duration…" else "Metadata unavailable", color = PlayerMuted, fontSize = 11.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (item.isSeries) "${downloadEpisodes.size} selected" else item.title.take(18), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Box(Modifier.weight(1.7f).clip(RoundedCornerShape(9.dp))
                         .background(Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFFFE6A0), Color(0xFFD6AD45))))
