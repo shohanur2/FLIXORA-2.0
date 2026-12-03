@@ -128,7 +128,7 @@ internal class FlixoraDownloadWorker(context: Context, params: WorkerParameters)
             var lastBytes = base
             var lastTime = System.currentTimeMillis()
             connection.inputStream.use { input ->
-                file.outputStream().buffered().use { output ->
+                java.io.FileOutputStream(file, append).buffered().use { output ->
                     if (append) {
                         // Existing bytes are retained; this stream writes only the remaining range.
                     }
