@@ -1167,7 +1167,7 @@ private fun CategoryScreen(
             }
             if (categoryItems.isEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Text("No $category content found in the current MovieBox home feed",
+                    Text("No titles found in this category.",
                         color = MutedText, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
