@@ -715,7 +715,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
-    var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }
+    var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }\n    var showDownloadDialog by remember(item.id) { mutableStateOf(false) }\n    var downloadSeason by remember(item.id) { mutableStateOf(selectedSeason) }\n    var downloadEpisodes by remember(item.id) { mutableStateOf(setOf(selectedEpisode)) }\n    var downloadQuality by remember(item.id) { mutableStateOf("720P") }\n    var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }\n    var downloadStarting by remember(item.id) { mutableStateOf(false) }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
@@ -1539,23 +1539,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         context.startActivity(Intent.createChooser(share, "Share ${item.title}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                     PlayerAction("download", "Download", gold) {
-                        val stream = selectedStream
-                        if (stream == null) Toast.makeText(context, "No download source available", Toast.LENGTH_SHORT).show()
-                        else if (stream.kind.lowercase() !in listOf("mp4", "file", "direct") && !stream.url.substringBefore("?").endsWith(".mp4", ignoreCase = true)) {
-                            Toast.makeText(context, "This source is streaming-only; direct download is unavailable.", Toast.LENGTH_LONG).show()
-                        } else runCatching {
-                            val request = DownloadManager.Request(Uri.parse(stream.url))
-                                .setTitle(item.title).setDescription("FLIXORA download")
-                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, item.title.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".mp4")
-                            stream.headers.forEach { (key, value) -> request.addRequestHeader(key, value) }
-                            (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                        }.onSuccess { Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show() }
-                            .onFailure { Toast.makeText(context, it.message ?: "Download could not start", Toast.LENGTH_LONG).show() }
+                        downloadSeason = selectedSeason
+                        downloadEpisodes = setOf(selectedEpisode)
+                        downloadResource = selectedStream?.label.orEmpty()
+                        showDownloadDialog = true
                     }
                     PlayerAction("downloads", "View downloads", gold) {
-                        runCatching { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            .onFailure { Toast.makeText(context, "Downloads screen unavailable", Toast.LENGTH_SHORT).show() }
+                        Toast.makeText(context, "Open Downloads from the bottom navigation.", Toast.LENGTH_SHORT).show()
                     }
                 }
 
@@ -1656,7 +1646,136 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     }
                 }
 
-                if (showAllEpisodesPanel) {
+                if (showDownloadDialog) {
+        Dialog(
+            onDismissRequest = { if (!downloadStarting) showDownloadDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.92f)
+                    .clip(RoundedCornerShape(18.dp)).background(Color(0xFF101010))
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+                    coil.compose.AsyncImage(
+                        model = item.backdrop.ifBlank { item.cover },
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Download", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("×", color = PlayerMuted, fontSize = 28.sp,
+                        modifier = Modifier.clickable(enabled = !downloadStarting) { showDownloadDialog = false }.padding(horizontal = 5.dp))
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1D20)).padding(13.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Resources", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("  Uploaded by FLIXORA", color = PlayerMuted, fontSize = 12.sp)
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            streams.forEach { stream ->
+                                val label = stream.language.ifBlank { stream.label.ifBlank { "Resource" } }
+                                SelectorChip(label, downloadResource == stream.label) { downloadResource = stream.label }
+                            }
+                        }
+                        if (item.isSeries && seasons.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                seasons.forEach { season ->
+                                    SelectorChip("Season ${season.first.toString().padStart(2, '0')}", downloadSeason == season.first) {
+                                        downloadSeason = season.first
+                                        downloadEpisodes = emptySet()
+                                    }
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("480P", "720P", "1080P").forEach { quality ->
+                                Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                    .background(if (downloadQuality == quality) Color(0xFF4B3A18) else Color(0xFF2B2C30))
+                                    .border(1.dp, if (downloadQuality == quality) gold else Color.Transparent, RoundedCornerShape(8.dp))
+                                    .clickable { downloadQuality = quality }.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center) {
+                                    Text(quality, color = if (downloadQuality == quality) gold else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (item.isSeries) {
+                        val eps = seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty()
+                        eps.forEach { ep ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                downloadEpisodes = if (ep in downloadEpisodes) downloadEpisodes - ep else downloadEpisodes + ep
+                            }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val checked = ep in downloadEpisodes
+                                Box(Modifier.size(22.dp).clip(CircleShape).background(if (checked) gold else Color.Transparent)
+                                    .border(1.5.dp, if (checked) gold else PlayerMuted, CircleShape), contentAlignment = Alignment.Center) {
+                                    if (checked) Text("✓", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Column(Modifier.padding(start = 12.dp)) {
+                                    Text("S${downloadSeason.toString().padStart(2, '0')} E${ep.toString().padStart(2, '0')}", color = Color.White, fontSize = 16.sp)
+                                    Text("Video • ${downloadQuality}", color = PlayerMuted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().clickable {
+                            downloadEpisodes = if (downloadEpisodes.size == eps.size) emptySet() else eps.toSet()
+                        }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (downloadEpisodes.size == eps.size) "●" else "○", color = gold, fontSize = 20.sp)
+                            Text("  Select All", color = Color.White, fontSize = 15.sp)
+                        }
+                    } else {
+                        Text(item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 18.dp))
+                        Text("Movie • ${downloadQuality}", color = PlayerMuted, fontSize = 12.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (item.isSeries) "${downloadEpisodes.size} selected" else item.title.take(18), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Box(Modifier.weight(1.7f).clip(RoundedCornerShape(9.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFFFE6A0), Color(0xFFD6AD45))))
+                        .clickable(enabled = !downloadStarting && (!item.isSeries || downloadEpisodes.isNotEmpty())) {
+                            val resource = streams.firstOrNull { it.label == downloadResource } ?: selectedStream
+                            if (resource == null) {
+                                Toast.makeText(context, "No download resource available", Toast.LENGTH_LONG).show()
+                            } else {
+                                downloadStarting = true
+                                scope.launch {
+                                    try {
+                                        val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                                        val targets = if (item.isSeries) downloadEpisodes.sorted() else listOf(0)
+                                        var started = 0
+                                        for (episode in targets) {
+                                            val stream = if (item.isSeries) {
+                                                val resolved = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
+                                                val options = parsePlayerStreams(resolved)
+                                                options.firstOrNull { it.quality.contains(downloadQuality, true) && it.kind.lowercase() in listOf("mp4", "file", "direct") }
+                                                    ?: options.firstOrNull { it.kind.lowercase() in listOf("mp4", "file", "direct") }
+                                            } else resource
+                                            if (stream != null && (stream.kind.lowercase() in listOf("mp4", "file", "direct") || stream.url.substringBefore("?").endsWith(".mp4", true))) {
+                                                val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
+                                                FlixoraDownloadStore.enqueue(context, item.title, label, item.cover, stream.url, stream.headers)
+                                                started++
+                                            }
+                                        }
+                                        Toast.makeText(context, if (started > 0) "$started download(s) added" else "Selected resource has no direct downloadable file.", Toast.LENGTH_LONG).show()
+                                        if (started > 0) showDownloadDialog = false
+                                    } catch (failure: Exception) {
+                                        Toast.makeText(context, failure.message ?: "Download could not start", Toast.LENGTH_LONG).show()
+                                    } finally { downloadStarting = false }
+                                }
+                            }
+                        }.padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                        Text(if (downloadStarting) "Preparing…" else "↓  Download", color = Color(0xFF080808), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAllEpisodesPanel) {
                     Dialog(
                         onDismissRequest = { showAllEpisodesPanel = false },
                         properties = DialogProperties(usePlatformDefaultWidth = false)
