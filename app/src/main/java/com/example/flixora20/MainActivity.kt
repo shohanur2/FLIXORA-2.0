@@ -2002,7 +2002,7 @@ private fun NavigationSectorScreen(
             selectedNavigation = selectedNavigation,
             pulse = pulse,
             onNavigate = onNavigate,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)
         )
     }
 }
