@@ -193,22 +193,8 @@ internal fun FlixoraMeScreen(
                             Text("👤", fontSize = 42.sp)
                         }
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Visitor", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Spacer(Modifier.weight(1f))
                     MeLoginButton(onClick = onLogin)
-                }
-                Spacer(Modifier.height(18.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF171717))
-                        .padding(13.dp),
-                    contentAlignment = Alignment.BottomStart
-                ) {
-                    Text("HOLLYWOOD  •  BOLLYWOOD  •  KOREAN  •  ANIME  •  DRAMA",
-                        color = Color(0xFFFFE5A0), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
