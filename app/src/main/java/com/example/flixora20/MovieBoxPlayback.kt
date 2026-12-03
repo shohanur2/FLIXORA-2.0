@@ -196,10 +196,7 @@ fun MovieBoxDetailsScreen(
     }
     LaunchedEffect(item.id) {
         loading = true
-        launch {
-            runCatching { SparkBoxCoreRepository.prewarmPlayback(item) }
-                .onFailure { android.util.Log.w("FLIXORA_PLAYER", "Playback prewarm failed", it) }
-        }
+        SparkBoxCoreRepository.prewarmPlayback(item)
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
         loading = false
     }
