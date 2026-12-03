@@ -169,6 +169,12 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
         if(segments.isEmpty()) error("HLS playlist contains no media segments")
         val keyFiles=mutableMapOf<String,String>()
         val rewritten=mutableListOf<String>();var segIndex=0;var downloaded=0L;var total=0L;var last=0L;var lastAt=System.currentTimeMillis()
+        segments.forEach { segment ->
+            val probe=connection(segment.url,r.headers)
+            try { probe.requestMethod="HEAD";probe.connect();total+=probe.getHeaderFieldLong("Content-Length",0L).coerceAtLeast(0L) }
+            catch(_:Exception) { }
+            finally { probe.disconnect() }
+        }
         for(line in lines) {
             if(line.startsWith("#EXT-X-KEY")&&line.contains("URI=")) {
                 val uri=Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)?:error("Unsupported HLS encryption key")
@@ -191,7 +197,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
                 val seg=segments.getOrNull(segIndex++)?:continue
                 val name="segment_${segIndex.toString().padStart(5,'0')}.bin";val file=File(root,name)
                 if(!file.exists()||file.length()==0L) fetchToFile(seg.url,file,r.headers)
-                downloaded+=file.length();total+=file.length()
+                downloaded+=file.length()
                 val now=System.currentTimeMillis();val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L)
                 update(r,downloaded,total,speed,"Downloading",duration);last=downloaded;lastAt=now
                 rewritten+=name
