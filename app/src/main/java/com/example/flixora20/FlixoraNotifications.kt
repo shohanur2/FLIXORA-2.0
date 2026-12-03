@@ -83,7 +83,7 @@ internal object FlixoraNotifications {
             .setContentTitle(download.title)
             .setContentText(message)
             .setSubText("FLIXORA Downloads")
-            .setContentIntent(downloadsIntent(context, download.id))
+            .setContentIntent(downloadsPendingIntent(context, download.id))
             .setAutoCancel(true)
             .setOngoing(false)
             .setOnlyAlertOnce(true)
