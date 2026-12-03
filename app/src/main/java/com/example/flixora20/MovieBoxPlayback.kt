@@ -529,6 +529,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 
     LaunchedEffect(item.id) {
         if (hasRestoredPlayer) return@LaunchedEffect
+        if (!isOnline) {
+            loading = false
+            error = "Connect to the internet to play this title."
+            return@LaunchedEffect
+        }
         try {
             // Match Build 1685: detail + season metadata start together, but
             // the selected Original stream starts as soon as detail is ready.
