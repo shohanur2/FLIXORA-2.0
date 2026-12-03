@@ -254,7 +254,7 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
                 finally { probe.disconnect() }
             }
             length.coerceAtLeast(0L) to 0L
-        } finally { if(c.connected) c.disconnect() }
+        } finally { c.disconnect() }
     } else {
         var base=url
         var c=open(base)
