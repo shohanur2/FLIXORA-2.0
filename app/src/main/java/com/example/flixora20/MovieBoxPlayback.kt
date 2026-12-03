@@ -730,16 +730,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var downloadQuality by remember(item.id) { mutableStateOf("720P") }
     var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }
     var downloadStarting by remember(item.id) { mutableStateOf(false) }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) Toast.makeText(context, "Notifications are disabled. You can enable them in Android Settings.", Toast.LENGTH_LONG).show()
-    }
-    LaunchedEffect(showDownloadDialog) {
-        if (showDownloadDialog && Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch("android.permission.POST_NOTIFICATIONS")
-        }
-    }
     var downloadResourceExpanded by remember(item.id) { mutableStateOf(false) }
     var downloadSeasonExpanded by remember(item.id) { mutableStateOf(false) }
     var downloadMetadata by remember(item.id) { mutableStateOf<Map<Int, Pair<Long, Long>>>(emptyMap()) }
