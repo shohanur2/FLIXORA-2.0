@@ -206,3 +206,41 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
         try{if(c.responseCode !in 200..299)error("HLS segment HTTP ${c.responseCode}");c.inputStream.use{input->FileOutputStream(file).use{input.copyTo(it,128*1024)}}}finally{c.disconnect()}
     }
 }
+
+
+internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String,String>, quality:String):Pair<Long,Long> = withContext(Dispatchers.IO) {
+    fun open(target:String, method:String="GET")=(URL(target).openConnection() as HttpURLConnection).apply {
+        requestMethod=method;connectTimeout=12000;readTimeout=18000;instanceFollowRedirects=true
+        headers.forEach{(k,v)->setRequestProperty(k,v)}
+    }
+    fun resolve(base:String,path:String)=URL(URL(base),path).toString()
+    if(!url.substringBefore("?").endsWith(".m3u8",true)) {
+        val c=open(url,"HEAD")
+        try { c.connect(); c.getHeaderFieldLong("Content-Length",0L).coerceAtLeast(0L) to 0L } finally { c.disconnect() }
+    } else {
+        var base=url
+        var c=open(base)
+        var body=try { c.inputStream.bufferedReader().use{it.readText()} } finally { c.disconnect() }
+        if(body.contains("#EXT-X-STREAM-INF")) {
+            val lines=body.lines(); val variants=mutableListOf<Triple<String,Int,Long>>()
+            for(i in lines.indices) if(lines[i].startsWith("#EXT-X-STREAM-INF")) {
+                val next=lines.drop(i+1).firstOrNull{it.isNotBlank()&&!it.startsWith("#")}?:continue
+                val height=Regex("RESOLUTION=\\\\d+x(\\\\d+)",RegexOption.IGNORE_CASE).find(lines[i])?.groupValues?.get(1)?.toIntOrNull()?:0
+                val bandwidth=Regex("BANDWIDTH=(\\\\d+)").find(lines[i])?.groupValues?.get(1)?.toLongOrNull()?:0L
+                variants+=Triple(resolve(base,next),height,bandwidth)
+            }
+            val target=when { quality.contains("1080")->1080; quality.contains("720")->720; else->480 }
+            base=variants.minByOrNull{kotlin.math.abs(it.second-target).toLong()*1000000L+it.third/1000000L}?.first?:error("No HLS quality variant")
+            c=open(base);body=try { c.inputStream.bufferedReader().use{it.readText()} } finally { c.disconnect() }
+        }
+        val durations=Regex("#EXTINF:([0-9.]+)").findAll(body).mapNotNull{it.groupValues[1].toDoubleOrNull()}.toList()
+        val segments=body.lines().map{it.trim()}.filter{it.isNotEmpty()&&!it.startsWith("#")}.map{resolve(base,it)}
+        var sampleBytes=0L
+        segments.take(3).forEach { segment ->
+            val h=open(segment,"HEAD")
+            try { h.connect(); sampleBytes+=h.getHeaderFieldLong("Content-Length",0L).coerceAtLeast(0L) } catch(_:Exception) {} finally { h.disconnect() }
+        }
+        val estimate=if(sampleBytes>0L&&segments.isNotEmpty()) sampleBytes*segments.size/minOf(3,segments.size).coerceAtLeast(1) else 0L
+        estimate to durations.sum().toLong()
+    }
+}
