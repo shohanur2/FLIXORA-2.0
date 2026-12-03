@@ -380,6 +380,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
     var selectedNavigation by remember { mutableIntStateOf(0) }
     var showMeSettings by remember { mutableStateOf(false) }
+    var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
@@ -452,6 +453,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         label = "flixoraHeroZoom"
     )
     val navigateToSector: (Int) -> Unit = { index ->
+        returnToMeFromSaved = false
         selectedNavigation = index.coerceIn(0, 4)
         showMeSettings = false
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
@@ -483,8 +485,13 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             selectedBrowseCategory != null -> { selectedBrowseCategory = null; selectedNavigation = 0 }
             selectedCategory >= 0 -> selectedCategory = -1
             selectedNavigation != 0 -> {
-                selectedNavigation = 0
-                selectedBrowseCategory = null
+                if (selectedNavigation == 2 && returnToMeFromSaved) {
+                    selectedNavigation = 4
+                    returnToMeFromSaved = false
+                } else {
+                    selectedNavigation = 0
+                    selectedBrowseCategory = null
+                }
             }
         }
     }
@@ -691,7 +698,10 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
         Box(Modifier.fillMaxSize()) {
             FlixoraMeScreen(
                 savedItems = savedItems,
-                onOpenSaved = { selectedNavigation = 2 },
+                onOpenSaved = {
+                    returnToMeFromSaved = true
+                    selectedNavigation = 2
+                },
                 onOpenItem = { item -> selectedItem = item; selectedComingSoon = isComingSoonItem(item); showPlayer = false },
                 onOpenSettings = { showMeSettings = true },
                 onFeedback = {
