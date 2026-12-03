@@ -281,7 +281,7 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}) {
+internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var streams by remember(item.id) { mutableStateOf(existingSession?.streams ?: emptyList()) }
