@@ -722,6 +722,36 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var downloadQuality by remember(item.id) { mutableStateOf("720P") }
     var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }
     var downloadStarting by remember(item.id) { mutableStateOf(false) }
+    var downloadMetadata by remember(item.id) { mutableStateOf<Map<Int, Pair<Long, Long>>>(emptyMap()) }
+    var downloadMetadataLoading by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(showDownloadDialog, downloadSeason, downloadQuality, downloadResource) {
+        if (showDownloadDialog) {
+            downloadMetadataLoading = true
+            val found = mutableMapOf<Int, Pair<Long, Long>>()
+            try {
+                val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                val targets = if (item.isSeries) seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty() else listOf(0)
+                for (episode in targets) {
+                    val candidate = if (item.isSeries) {
+                        val result = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
+                        val options = parsePlayerStreams(result)
+                        options.firstOrNull { it.quality.contains(downloadQuality, true) } ?: options.firstOrNull()
+                    } else {
+                        streams.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
+                            ?: streams.firstOrNull { it.label == downloadResource } ?: selectedStream
+                    }
+                    if (candidate != null) {
+                        val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality) }.getOrNull()
+                        if (estimate != null) found[episode] = estimate
+                    }
+                }
+            } catch (failure: Exception) {
+                android.util.Log.w("FLIXORA_DOWNLOAD", "Could not inspect download metadata", failure)
+            }
+            downloadMetadata = found
+            downloadMetadataLoading = false
+        }
+    }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
     val preferences = remember(context) { context.getSharedPreferences("flixora_player_actions", Context.MODE_PRIVATE) }
     var isSaved by remember(item.id) { mutableStateOf(preferences.getStringSet("my_list", emptySet())?.contains(item.id) == true) }
@@ -1721,7 +1751,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }
                                 Column(Modifier.padding(start = 12.dp)) {
                                     Text("S${downloadSeason.toString().padStart(2, '0')} E${ep.toString().padStart(2, '0')}", color = Color.White, fontSize = 16.sp)
-                                    Text("Video • ${downloadQuality} • Size and duration detected from source", color = PlayerMuted, fontSize = 11.sp)
+                                    Text(downloadMetadata[ep]?.let { "${formatPlayerDownloadBytes(it.first)} • ${playerTime(it.second * 1000L)} • ${downloadQuality}" } ?: if (downloadMetadataLoading) "Checking size & duration…" else "Metadata unavailable", color = PlayerMuted, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -1733,7 +1763,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                     } else {
                         Text(item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 18.dp))
-                        Text("Movie • ${downloadQuality} • Size and duration detected from source", color = PlayerMuted, fontSize = 11.sp)
+                        Text(downloadMetadata[0]?.let { "${formatPlayerDownloadBytes(it.first)} • ${playerTime(it.second * 1000L)} • ${downloadQuality}" } ?: if (downloadMetadataLoading) "Checking size & duration…" else "Metadata unavailable", color = PlayerMuted, fontSize = 11.sp)
                     }
                 }
                 Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
