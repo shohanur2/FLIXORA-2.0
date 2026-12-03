@@ -1770,19 +1770,28 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().clickable {
-                            downloadEpisodes = if (downloadEpisodes.size == eps.size) emptySet() else eps.toSet()
-                        }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (downloadEpisodes.size == eps.size) "●" else "○", color = gold, fontSize = 20.sp)
-                            Text("  Select All", color = Color.White, fontSize = 15.sp)
-                        }
                     } else {
                         Text(item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 18.dp))
                         Text(downloadMetadata[0]?.let { "${formatPlayerDownloadBytes(it.first)} • ${playerTime(it.second * 1000L)} • ${downloadQuality}" } ?: if (downloadMetadataLoading) "Checking size & duration…" else "Metadata unavailable", color = PlayerMuted, fontSize = 11.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (item.isSeries) "${downloadEpisodes.size} selected" else item.title.take(18), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (item.isSeries) {
+                        val allEpisodesSelected = downloadEpisodes.size == eps.size && eps.isNotEmpty()
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFF292929))
+                                .border(1.dp, gold.copy(alpha = 0.8f), RoundedCornerShape(9.dp))
+                                .clickable(enabled = !downloadStarting) {
+                                    downloadEpisodes = if (allEpisodesSelected) emptySet() else eps.toSet()
+                                }.padding(vertical = 13.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (allEpisodesSelected) "✓  Deselect All" else "□  Select All", color = gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Text(item.title.take(18), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    }
                     Box(Modifier.weight(1.7f).clip(RoundedCornerShape(9.dp))
                         .background(Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFFFE6A0), Color(0xFFD6AD45))))
                         .clickable(enabled = !downloadStarting && (!item.isSeries || downloadEpisodes.isNotEmpty())) {
