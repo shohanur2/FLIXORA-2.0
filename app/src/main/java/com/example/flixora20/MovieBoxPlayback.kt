@@ -229,7 +229,7 @@ fun MovieBoxDetailsScreen(
                 model = item.backdrop.ifBlank { item.cover },
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop
             )
         }
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
