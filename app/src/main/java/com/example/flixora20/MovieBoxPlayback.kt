@@ -1114,6 +1114,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color(0xF0141414))
                             .border(BorderStroke(1.dp, gold.copy(alpha = 0.72f)), RoundedCornerShape(12.dp))
+                            .heightIn(max = 520.dp)
+                            .verticalScroll(rememberScrollState())
                             .padding(14.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
