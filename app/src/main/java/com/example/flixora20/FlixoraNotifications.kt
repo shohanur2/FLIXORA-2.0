@@ -38,7 +38,7 @@ internal object FlixoraNotifications {
     private fun notificationId(id: String): Int = (id.hashCode() and 0x3fffffff).coerceAtLeast(1)
     private fun eventNotificationId(id: String): Int = notificationId(id) or 0x40000000
 
-    private fun downloadsIntent(context: Context, downloadId: String): PendingIntent {
+    internal fun downloadsPendingIntent(context: Context, downloadId: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             putExtra("flixora_open_downloads", true)
             putExtra("flixora_download_id", downloadId)
@@ -65,13 +65,14 @@ internal object FlixoraNotifications {
             .setContentTitle("Downloading: ${download.title}")
             .setContentText(text)
             .setSubText("FLIXORA • ${download.quality.ifBlank { "Video" }}")
-            .setContentIntent(downloadsIntent(context, download.id))
+            .setContentIntent(downloadsPendingIntent(context, download.id))
             .setProgress(100, download.percent, download.total <= 0L)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .build()
-        NotificationManagerCompat.from(context).notify(notificationId(download.id), notification)
+        val notifications = NotificationManagerCompat.from(context)
+        if (notifications.areNotificationsEnabled()) notifications.notify(notificationId(download.id), notification)
     }
 
     fun showDownloadStatus(context: Context, download: FlixoraDownload, message: String, completed: Boolean = false) {
@@ -87,7 +88,8 @@ internal object FlixoraNotifications {
             .setOngoing(false)
             .setOnlyAlertOnce(true)
             .build()
-        NotificationManagerCompat.from(context).notify(eventNotificationId(download.id), notification)
+        val notifications = NotificationManagerCompat.from(context)
+        if (notifications.areNotificationsEnabled()) notifications.notify(eventNotificationId(download.id), notification)
     }
 
     private fun formatBytes(bytes: Long): String {
