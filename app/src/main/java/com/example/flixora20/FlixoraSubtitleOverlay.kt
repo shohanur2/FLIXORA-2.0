@@ -189,7 +189,7 @@ internal fun FlixoraSubtitleOverlay(
         }
     }
     val cue = if (enabled) document?.cues?.firstOrNull {
-        position + delayMs >= it.startMs && position + delayMs <= it.endMs
+        position - delayMs >= it.startMs && position - delayMs <= it.endMs
     } else null
     if (cue != null) {
         val bottom = (100f - style.verticalPosition).coerceIn(5f, 95f)
