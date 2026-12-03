@@ -165,7 +165,7 @@ internal data class PlayerStream(
     val quality: String = ""
 )
 
-internal data class PlayerSubtitle(val label: String, val url: String)
+internal data class PlayerSubtitle(val label: String, val url: String, val language: String = "")
 
 private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
     val rawLinks = result.optJSONArray("links") ?: return emptyList()
@@ -215,9 +215,31 @@ private fun parsePlayerSubtitles(result: JSONObject): List<PlayerSubtitle> {
         for (i in 0 until rawSubs.length()) {
             val subtitle = rawSubs.optJSONObject(i) ?: continue
             val url = subtitle.optString("url")
-            if (url.startsWith("http")) {
-                add(PlayerSubtitle(subtitle.optString("label"), url))
-            }
+            if (!url.startsWith("http")) continue
+
+            // MovieBox subtitle entries may carry the language separately from
+            // the display label. Prefer structured language metadata over labels
+            // such as "Audio", "aduio", or generic track names.
+            val metadataLanguage = listOf(
+                "language", "lang", "languageName", "language_name",
+                "languageCode", "language_code", "langCode", "lang_code",
+                "srclang", "iso639", "iso639_1"
+            ).firstNotNullOfOrNull { key ->
+                when (val value = subtitle.opt(key)) {
+                    is JSONObject -> listOf("name", "label", "code", "iso639")
+                        .firstNotNullOfOrNull { nestedKey ->
+                            value.optString(nestedKey).takeIf { it.isNotBlank() && it != "null" }
+                        }
+                    null -> null
+                    else -> value.toString().trim().takeIf { it.isNotBlank() && it != "null" }
+                }
+            }.orEmpty()
+            val rawLabel = subtitle.optString("label").takeUnless { it == "null" }.orEmpty()
+            val language = listOf(metadataLanguage, rawLabel).firstNotNullOfOrNull { candidate ->
+                playerLanguageName(candidate).takeIf { it != "Unknown language" }
+            }.orEmpty()
+            val label = rawLabel.ifBlank { language.ifBlank { url } }
+            add(PlayerSubtitle(label, url, language))
         }
     }
 }
@@ -462,7 +484,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 val subtitleSource = enrichedSubtitles.ifEmpty { fastSubtitles }
                 subtitles = subtitleSource
                 val hasNativeBangla = subtitleSource.any {
-                    playerLanguageName(it.label) == "Bangla"
+                    playerLanguageName(it.language.ifBlank { it.label }) == "Bangla"
                 }
                 if (!hasNativeBangla) {
                     val additionalBangla = BanglaSubtitleRepository.findForPlayback(
@@ -616,7 +638,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 } ?: return@mapIndexedNotNull null
                 MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
                     .setMimeType(mime)
-                    .setLanguage(subtitleLanguageCode(subtitle.label))
+                    .setLanguage(subtitleLanguageCode(subtitle.language.ifBlank { subtitle.label }))
                     .setSelectionFlags(0)
                     .build()
             }
@@ -726,7 +748,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (selectedSubtitle == null) parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
         else {
             parameters.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            parameters.setPreferredTextLanguage(subtitleLanguageCode(selectedSubtitle!!))
+            val selectedLanguage = subtitles.firstOrNull { it.label == selectedSubtitle }?.language
+                .orEmpty().ifBlank { selectedSubtitle!! }
+            parameters.setPreferredTextLanguage(subtitleLanguageCode(selectedLanguage))
         }
         active.trackSelectionParameters = parameters.build()
     }
@@ -1217,15 +1241,17 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 if (subtitles.isEmpty()) {
                                     Text("No subtitle tracks available", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                                 } else subtitles.forEach { subtitle ->
-                                    val language = playerLanguageName(subtitle.label)
-                                    Row(Modifier.fillMaxWidth().clickable {
-                                        selectedSubtitle = subtitle.label
-                                        importedSubtitleEnabled = false
-                                        showSubtitlePanel = false
-                                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(language, color = Color.White, fontSize = 12.sp)
-                                        Spacer(Modifier.weight(1f))
-                                        if (selectedSubtitle == subtitle.label && !importedSubtitleEnabled) Text("✓", color = gold)
+                                    val language = playerLanguageName(subtitle.language.ifBlank { subtitle.label })
+                                    if (language != "Unknown language") {
+                                        Row(Modifier.fillMaxWidth().clickable {
+                                            selectedSubtitle = subtitle.label
+                                            importedSubtitleEnabled = false
+                                            showSubtitlePanel = false
+                                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(language, color = Color.White, fontSize = 12.sp)
+                                            Spacer(Modifier.weight(1f))
+                                            if (selectedSubtitle == subtitle.label && !importedSubtitleEnabled) Text("✓", color = gold)
+                                        }
                                     }
                                 }
                                 if (importedSubtitle != null) {
@@ -2046,10 +2072,22 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
         "lv" to "Latvian", "lav" to "Latvian", "lt" to "Lithuanian", "lit" to "Lithuanian"
     )
     fun resolve(source:String):String? {
-        val value = source.trim().lowercase()
-        if (value.isBlank() || value in setOf("und", "unknown", "null", "n/a", "audio", "subtitle", "track")) return null
-        val code = value.substringBefore('-').substringBefore('_').substringBefore(' ')
-        return names[code] ?: names[value]
+        val ignored = setOf("und", "unknown", "null", "n/a", "audio", "aduio", "subtitle", "subtitles", "track")
+        val tokens = source.trim().lowercase()
+            .split(Regex("[·•|,/()\\[\\]{}]+"))
+            .flatMap { it.trim().split(Regex("\\s+")) }
+        for (rawToken in tokens) {
+            val token = rawToken.trim('.', ':', ';', '_')
+            if (token.isBlank() || token in ignored) continue
+            val code = token.substringBefore('-').substringBefore('_')
+            names[code]?.let { return it }
+            names[token]?.let { return it }
+            // Also tolerate provider labels such as "English-Subtitle".
+            token.split('-').forEach { part ->
+                if (part !in ignored) names[part]?.let { return it }
+            }
+        }
+        return null
     }
     return resolve(raw) ?: resolve(fallback) ?: "Unknown language"
 }
@@ -2322,12 +2360,14 @@ private fun FlixoraReferenceSubtitlePopup(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp)) {
                 subtitles.forEach { subtitle ->
-                    val language = playerLanguageName(subtitle.label)
-                    Row(Modifier.fillMaxWidth().clickable { onSelectSubtitle(subtitle.label) }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(language, color = if (selectedSubtitle == subtitle.label && !importedEnabled) gold else Color.White,
-                            fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
-                        if (selectedSubtitle == subtitle.label && !importedEnabled) Text("✓", color = gold, fontSize = 20.sp)
+                    val language = playerLanguageName(subtitle.language.ifBlank { subtitle.label })
+                    if (language != "Unknown language") {
+                        Row(Modifier.fillMaxWidth().clickable { onSelectSubtitle(subtitle.label) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(language, color = if (selectedSubtitle == subtitle.label && !importedEnabled) gold else Color.White,
+                                fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
+                            if (selectedSubtitle == subtitle.label && !importedEnabled) Text("✓", color = gold, fontSize = 20.sp)
+                        }
                     }
                 }
                 if (importedSubtitle != null) {
