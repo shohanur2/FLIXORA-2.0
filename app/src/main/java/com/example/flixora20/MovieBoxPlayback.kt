@@ -1797,7 +1797,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             val stream = if (item.isSeries) {
                                                 val resolved = SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true)
                                                 val options = parsePlayerStreams(resolved)
-                                                options.firstOrNull { it.quality.contains(downloadQuality, true) }
+                                                options.firstOrNull { it.label == downloadResource && it.quality.contains(downloadQuality, true) }
+                                                    ?: options.firstOrNull { it.label == downloadResource }
+                                                    ?: options.firstOrNull { it.quality.contains(downloadQuality, true) }
                                                     ?: options.firstOrNull { it.url.substringBefore("?").let { u -> u.endsWith(".m3u8", true) || u.endsWith(".mp4", true) } }
                                                     ?: options.firstOrNull()
                                             } else {
