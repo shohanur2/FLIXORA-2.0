@@ -343,9 +343,18 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         playbackPosition = 0L
         try {
             val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
-            val result = SparkBoxCoreRepository.streams(
-                detail, season, episode, item.isSeries
-            )
+            val result = try {
+                SparkBoxCoreRepository.streams(detail, season, episode, item.isSeries)
+            } catch (firstFailure: Exception) {
+                android.util.Log.w(
+                    "FLIXORA_PLAYER",
+                    "Stream request failed; refreshing links once",
+                    firstFailure
+                )
+                SparkBoxCoreRepository.streams(
+                    detail, season, episode, item.isSeries, forceRefresh = true
+                )
+            }
             val rawLinks = result.optJSONArray("links")
             val parsed = buildList {
                 if (rawLinks != null) for (i in 0 until rawLinks.length()) {
@@ -362,15 +371,20 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             }
                         }
                     }
+                    val label = link.optString("label")
+                    val labelLanguage = label.split(" · ").firstOrNull().orEmpty().trim()
+                    val labelQuality = label.split(" · ").drop(1).joinToString(" · ").trim()
+                    val metadataLanguage = listOf("language", "audioLanguage", "audio_language", "lang", "languageName")
+                        .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+                    val metadataQuality = listOf("quality", "resolution", "definition", "videoQuality")
+                        .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
                     add(PlayerStream(
-                        label = link.optString("label"),
+                        label = label,
                         url = url,
                         kind = link.optString("kind"),
                         headers = headers,
-                        language = listOf("language", "audioLanguage", "audio_language", "lang", "languageName")
-                            .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty(),
-                        quality = listOf("quality", "resolution", "definition", "videoQuality")
-                            .firstNotNullOfOrNull { key -> link.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
+                        language = labelLanguage.ifBlank { metadataLanguage },
+                        quality = metadataQuality.ifBlank { labelQuality }
                     ))
                 }
             }
@@ -386,7 +400,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             }
             val hasNativeBangla = sourceSubtitles.any { playerLanguageName(it.label) == "Bangla" }
             subtitles = sourceSubtitles
-            selectedStream = parsed.first()
+            selectedStream = parsed.firstOrNull {
+                it.language.equals("Original", ignoreCase = true)
+            } ?: parsed.first()
             streamRevision += 1
             val subtitleRequestRevision = streamRevision
             if (!hasNativeBangla) {
