@@ -80,6 +80,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.Font
@@ -600,6 +601,29 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         showResourcePanel = false
         showAllEpisodesPanel = false
     }
+    val minimizePlayer: () -> Unit = {
+        player?.let { activePlayer ->
+            preservePlayerOnDispose = true
+            onMinimize(
+                FlixoraMiniPlayerSession(
+                    item = item,
+                    player = activePlayer,
+                    streams = streams,
+                    subtitles = subtitles,
+                    seasons = seasons,
+                    selectedSeason = selectedSeason,
+                    selectedEpisode = selectedEpisode,
+                    selectedStream = selectedStream,
+                    streamRevision = streamRevision,
+                    playbackDetail = playbackDetail,
+                    selectedSubtitle = selectedSubtitle,
+                    playbackSpeed = playbackSpeed,
+                    fitMode = fitMode
+                )
+            )
+        }
+    }
+
     LaunchedEffect(playerControlsVisible, controlsActivityNonce) {
         if (playerControlsVisible && !sceneLocked) {
             kotlinx.coroutines.delay(4000)
@@ -862,28 +886,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     showQualityPanel = false
                                     showSettingsPanel = false
                                 }
-                                PlayerIconButton("pip", gold, glass, {
-                                    player?.let { activePlayer ->
-                                        preservePlayerOnDispose = true
-                                        onMinimize(
-                                            FlixoraMiniPlayerSession(
-                                                item = item,
-                                                player = activePlayer,
-                                                streams = streams,
-                                                subtitles = subtitles,
-                                                seasons = seasons,
-                                                selectedSeason = selectedSeason,
-                                                selectedEpisode = selectedEpisode,
-                                                selectedStream = selectedStream,
-                                                streamRevision = streamRevision,
-                                                playbackDetail = playbackDetail,
-                                                selectedSubtitle = selectedSubtitle,
-                                                playbackSpeed = playbackSpeed,
-                                                fitMode = fitMode
-                                            )
-                                        )
-                                    }
-                                })
+                                PlayerIconButton("pip", gold, glass, minimizePlayer)
                             } else {
                                 PlayerControlPill("fit", "Fit") {
                                     fitMode = when (fitMode) {
@@ -897,6 +900,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     showLanguagePanel = false
                                     showQualityPanel = false
                                 }
+                                PlayerIconButton("pip", gold, glass, minimizePlayer)
                             }
                             PlayerIconButton("fullscreen", Color.White, glass, {
                                 activity?.requestedOrientation =
@@ -1756,17 +1760,92 @@ internal fun MiniPlayerLayer(
             modifier = Modifier.fillMaxSize().background(Color.Black)
         )
     } else {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val density = LocalDensity.current
+            val miniWidth = (maxWidth * 0.58f)
+                .coerceIn(180.dp, 280.dp)
+                .coerceAtMost(maxWidth - 16.dp)
+            val miniHeight = miniWidth * (9f / 16f) + 32.dp
+            val maxRight = (maxWidth - miniWidth - 8.dp).coerceAtLeast(8.dp)
+            val maxBottom = (maxHeight - miniHeight - 8.dp).coerceAtLeast(8.dp)
+            var miniRight by remember(activeSession.player) { mutableStateOf(14.dp) }
+            var miniBottom by remember(activeSession.player) { mutableStateOf(92.dp) }
+            val right = miniRight.coerceIn(8.dp, maxRight)
+            val bottom = miniBottom.coerceIn(8.dp, maxBottom)
+            val miniTitle = if (activeSession.item.isSeries) {
+                "${activeSession.item.title} · S${activeSession.selectedSeason.toString().padStart(2, '0')} E${activeSession.selectedEpisode.toString().padStart(2, '0')}"
+            } else {
+                activeSession.item.title
+            }
+
             Column(
                 Modifier
-                    .padding(end = 12.dp, bottom = 104.dp)
-                    .width(232.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xF20B0B0B))
-                    .border(1.dp, Color(0x99D6AD55), RoundedCornerShape(14.dp))
+                    .align(Alignment.BottomEnd)
+                    .offset(x = -right, y = -bottom)
+                    .width(miniWidth)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Color.Black)
+                    .border(1.dp, Color(0x99D6AD55), RoundedCornerShape(13.dp))
             ) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .height(32.dp)
+                        .background(Color(0xFF171717))
+                        .padding(start = 7.dp, end = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .pointerInput(activeSession.player, maxRight, maxBottom) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    val dx = with(density) { dragAmount.x.toDp() }
+                                    val dy = with(density) { dragAmount.y.toDp() }
+                                    miniRight = (miniRight - dx).coerceIn(8.dp, maxRight)
+                                    miniBottom = (miniBottom - dy).coerceIn(8.dp, maxBottom)
+                                }
+                            }
+                            .clickable { onExpand(activeSession) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⋮", color = Color(0xFFFFD76A), fontSize = 17.sp)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            miniTitle,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        if (playing) "Ⅱ" else "▶",
+                        color = Color(0xFFFFD76A),
+                        fontSize = 16.sp,
+                        modifier = Modifier.clickable {
+                            if (activeSession.player.isPlaying) activeSession.player.pause()
+                            else activeSession.player.play()
+                        }.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        "⤢",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        modifier = Modifier.clickable { onExpand(activeSession) }
+                            .padding(horizontal = 5.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        "×",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        modifier = Modifier.clickable { onClose(activeSession) }
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    )
+                }
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    Modifier.fillMaxWidth()
+                        .aspectRatio(16f / 9f)
                         .background(Color.Black)
                 ) {
                     AndroidView(
@@ -1780,53 +1859,6 @@ internal fun MiniPlayerLayer(
                         },
                         update = { view -> view.player = activeSession.player },
                         modifier = Modifier.fillMaxSize()
-                    )
-                    Text(
-                        "⤢",
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        modifier = Modifier.align(Alignment.TopEnd)
-                            .padding(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xAA000000))
-                            .clickable { onExpand(activeSession) }
-                            .padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        activeSession.item.title,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        if (playing) "Ⅱ" else "▶",
-                        color = Color(0xFFFFD76A),
-                        fontSize = 17.sp,
-                        modifier = Modifier.clickable {
-                            if (activeSession.player.isPlaying) activeSession.player.pause()
-                            else activeSession.player.play()
-                        }.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                    Text(
-                        "⤢",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        modifier = Modifier.clickable { onExpand(activeSession) }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                    )
-                    Text(
-                        "×",
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        modifier = Modifier.clickable { onClose(activeSession) }
-                            .padding(start = 5.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
                     )
                 }
             }
