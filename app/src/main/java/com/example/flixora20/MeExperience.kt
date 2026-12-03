@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -179,8 +180,22 @@ internal fun FlixoraMeScreen(
             )
         )
 
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(20.dp))) {
-            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF4A3B20), Color(0xFF171717), Color(0xFF242424)))).padding(16.dp)) {
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                .aspectRatio(1080f / 600f)
+                .clip(RoundedCornerShape(20.dp))
+        ) {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(id = R.drawable.me_header_background),
+                contentDescription = "Me profile header background",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.42f))))
+            )
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(84.dp).clip(CircleShape).background(Color(0xFF393126))
