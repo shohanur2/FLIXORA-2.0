@@ -87,7 +87,7 @@ if "pub async fn streams_fast(" not in source:
 
 source = ffi.read_text()
 if 'pub extern "C" fn sparkbox_streams_fast(' not in source:
-    anchor = "/// subjectType →"
+    anchor = "/// " + chr(96) + "subjectType" + chr(96) + " →"
     method = """/// Fast first-play stream resolution: Original variant and inline captions only.
 #[no_mangle]
 pub extern "C" fn sparkbox_streams_fast(
