@@ -319,16 +319,17 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
                 MeAboutUsContent(appVersion = appVersion)
                 Spacer(Modifier.height(28.dp))
             }
+        } else if (detailPage == "Privacy Policy") {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                MePrivacyPolicyContent()
+                Spacer(Modifier.height(28.dp))
+            }
         } else if (detailPage != null) {
             Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
                 Text(detailPage!!, color = MeGoldLight, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    when (detailPage) {
-                        "Privacy Policy" -> "FLIXORA respects your privacy. Account and app data are handled according to the privacy practices published by FLIXORA."
-                        "User Agreement" -> "By using FLIXORA, you agree to use the app lawfully and respect content rights and applicable terms."
-                        else -> "Manage the privacy choices available in FLIXORA."
-                    },
+                    if (detailPage == "User Agreement") "By using FLIXORA, you agree to use the app lawfully and respect content rights and applicable terms." else "Manage the privacy choices available in FLIXORA.",
                     color = Color(0xFFCCCCCC), fontSize = 14.sp, lineHeight = 21.sp
                 )
             }
@@ -433,6 +434,100 @@ private fun MeSettingsAction(title: String, subtitle: String, onClick: () -> Uni
             Text(subtitle, color = MeMuted, fontSize = 11.sp)
         }
         Text("›", color = MeGoldLight, fontSize = 24.sp)
+    }
+}
+
+@Composable
+private fun MePrivacyPolicyContent() {
+    val context = LocalContext.current
+    Text("FLIXORA – Privacy Policy", color = MeGoldLight, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 29.sp)
+    Spacer(Modifier.height(16.dp))
+    MeAboutBody("Welcome to FLIXORA!\n\nAt FLIXORA, your privacy is important to us. We are committed to protecting your personal information and providing you with a safe, secure, and enjoyable entertainment experience.\n\nThis Privacy Policy explains how FLIXORA collects, uses, stores, and protects information when you use our application and services.\n\nBy using FLIXORA, you agree to the terms described in this Privacy Policy.")
+
+    Spacer(Modifier.height(20.dp))
+    MeAboutSectionHeader("1. INFORMATION WE COLLECT")
+    MeAboutBody("FLIXORA may collect limited information necessary to provide and improve its services. Depending on how you use the application, this may include:")
+    MePrivacyBullet("Account Information", "If you register using your Google account, we may receive basic account information such as your email address and account identifier.")
+    MePrivacyBullet("Guest Account", "You can access supported features using a Guest Account without registering with an email address.")
+    MePrivacyBullet("Device Information", "Basic technical information, such as device type, operating system, and app version, may be processed for compatibility and troubleshooting.")
+    MePrivacyBullet("Usage Information", "Certain app activity, such as playback progress or account synchronization information, may be processed to provide features like Resume Watching and Android–TV Login Sync.")
+    MeAboutBody("We do not intend to collect unnecessary personal information.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("2. HOW WE USE YOUR INFORMATION")
+    MeAboutBody("Information may be used for the following purposes:")
+    listOf("To provide and maintain FLIXORA services.","To manage user accounts and login synchronization.","To improve video playback and application performance.","To provide features such as Resume Watching.","To troubleshoot bugs and technical issues.","To improve user experience and application stability.","To provide important service-related notifications.").forEach { MePrivacyBullet(it) }
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("3. ACCOUNT & LOGIN")
+    MeAboutBody("FLIXORA supports different ways to access the application, including Google Sign-In and Guest Account access.\n\nIf you choose Google Sign-In, certain account information may be processed to authenticate your account and provide account-related features.\n\nIf you use a Guest Account, you may access supported features without providing Google account information.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("4. VIDEO DOWNLOADS & STORAGE")
+    MeAboutBody("FLIXORA provides video downloading functionality where supported.\n\nUsers may have the option to control whether downloaded videos are automatically handled by the device's file manager.\n\nAny storage or file access required for downloading is limited to providing the relevant functionality.\n\nFLIXORA does not claim ownership of files stored on your personal device.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("5. PERMISSIONS")
+    MeAboutBody("FLIXORA aims to request only the permissions necessary for its functionality.\n\nIf notification permission is requested, it is used to deliver relevant app notifications.\n\nWe do not intentionally request unnecessary device permissions.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("6. THIRD-PARTY SERVICES & CONTENT")
+    MeAboutBody("FLIXORA may use third-party services, content providers, or external platforms to provide certain features and content.\n\nThese third-party services may have their own privacy policies and terms of service.\n\nFLIXORA does not control the privacy practices of external websites or services. We encourage users to review their respective privacy policies when accessing them.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("7. DATA SECURITY")
+    MeAboutBody("We take reasonable measures to protect information against unauthorized access, alteration, disclosure, or destruction.\n\nHowever, no internet-based service or electronic storage system can guarantee absolute security.\n\nWe continuously aim to improve the security and reliability of our services.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("8. DATA RETENTION & DELETION")
+    MeAboutBody("We retain information only for as long as necessary to provide our services or fulfill legitimate operational requirements.\n\nUsers may contact our support team to request assistance regarding their account information or applicable data deletion requests.\n\nCertain information may need to be retained where required by applicable laws.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("9. CHILDREN'S PRIVACY")
+    MeAboutBody("FLIXORA is not intentionally designed to collect personal information from children without appropriate authorization.\n\nIf we become aware that personal information has been collected from a child without appropriate consent, we will take reasonable steps to address the situation.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("10. CHANGES TO THIS PRIVACY POLICY")
+    MeAboutBody("We may update this Privacy Policy from time to time to reflect changes in our application, services, or legal requirements.\n\nAny updates will be published on this page with a revised Last Updated date.\n\nWe encourage users to review this page periodically.")
+
+    Spacer(Modifier.height(18.dp))
+    MeAboutSectionHeader("11. CONTACT US")
+    MeAboutBody("If you have any questions, concerns, or requests regarding this Privacy Policy or your personal information, please contact the FLIXORA support team.")
+    Spacer(Modifier.height(10.dp))
+    MeAboutInfoRow("App Name", "FLIXORA")
+    Row(Modifier.fillMaxWidth().clickable {
+        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:flixora.verify@gmail.com"))) }
+    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Email", color = MeMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("flixora.verify@gmail.com", color = MeGoldLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+    Row(Modifier.fillMaxWidth().clickable {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://flixora-web-site.vercel.app/"))) }
+    }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Website", color = MeMuted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("flixora-web-site.vercel.app", color = MeGoldLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+
+    Spacer(Modifier.height(20.dp))
+    MeAboutBody("Thank you for choosing FLIXORA! ❤️\n\nYour privacy matters to us. We are continuously working to make your entertainment experience better, safer, and more enjoyable.")
+    Spacer(Modifier.height(10.dp))
+    Text("Team FLIXORA", color = MeGoldLight, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+}
+
+@Composable
+private fun MePrivacyBullet(title: String, description: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), verticalAlignment = Alignment.Top) {
+        Text("•", color = MeGoldLight, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            if (description == null) {
+                MeAboutBody(title)
+            } else {
+                Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                MeAboutBody(description)
+            }
+        }
     }
 }
 
