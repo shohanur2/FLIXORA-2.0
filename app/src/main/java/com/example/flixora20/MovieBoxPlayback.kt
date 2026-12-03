@@ -2274,7 +2274,7 @@ private fun playerQualityLabel(stream: PlayerStream):String {
 private fun subtitleLanguageCode(label:String):String=when(playerLanguageName(label)) {
     "Hindi"->"hi";"Bangla"->"bn";"English"->"en";"Urdu"->"ur";"Korean"->"ko";"Japanese"->"ja";"Chinese"->"zh";"Tamil"->"ta";"Telugu"->"te";"Arabic"->"ar";"Spanish"->"es";"French"->"fr";"German"->"de";"Portuguese"->"pt";"Russian"->"ru";"Turkish"->"tr";"Italian"->"it";"Dutch"->"nl";"Polish"->"pl";"Thai"->"th";"Indonesian"->"id";"Malay"->"ms";"Persian"->"fa";"Kannada"->"kn";"Malayalam"->"ml";"Vietnamese"->"vi";"Filipino"->"tl";"Ukrainian"->"uk";"Greek"->"el";"Hebrew"->"he";"Swedish"->"sv";"Norwegian"->"no";"Danish"->"da";"Finnish"->"fi";"Czech"->"cs";"Hungarian"->"hu";"Romanian"->"ro";"Bulgarian"->"bg";"Croatian"->"hr";"Serbian"->"sr";"Slovak"->"sk";"Slovenian"->"sl";"Estonian"->"et";"Latvian"->"lv";"Lithuanian"->"lt";else->label.take(3).lowercase()
 }
-private fun playerTime(ms:Long):String {
+private fun formatPlayerDownloadBytes(bytes: Long): String = when {\n    bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)\n    bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)\n    else -> "$bytes B"\n}\nprivate fun playerTime(ms:Long):String {
     val t=ms.coerceAtLeast(0L)/1000L
     return (t/3600).toString()+":"+((t/60)%60).toString().padStart(2,'0')+":"+(t%60).toString().padStart(2,'0')
 }
