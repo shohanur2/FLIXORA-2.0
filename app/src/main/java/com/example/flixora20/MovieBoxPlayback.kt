@@ -728,7 +728,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var sceneLocked by remember(item.id) { mutableStateOf(false) }
     var showUnlockHint by remember(item.id) { mutableStateOf(false) }
     val isAnyPlayerPanelOpen = showLanguagePanel || showQualityPanel || showSubtitlePanel ||
-        showSettingsPanel || showResourcePanel || showAllEpisodesPanel
+        showSettingsPanel || showResourcePanel || showAllEpisodesPanel || showDownloadDialog
 
     DisposableEffect(activity) {
         onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
