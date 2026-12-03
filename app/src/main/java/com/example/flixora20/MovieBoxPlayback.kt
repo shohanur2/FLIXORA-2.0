@@ -2293,8 +2293,10 @@ private fun formatPlayerDownloadBytes(bytes: Long): String = when {
     bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
     else -> "$bytes B"
 }
-    val t=ms.coerceAtLeast(0L)/1000L
-    return (t/3600).toString()+":"+((t/60)%60).toString().padStart(2,'0')+":"+(t%60).toString().padStart(2,'0')
+
+private fun playerTime(ms: Long): String {
+    val t = ms.coerceAtLeast(0L) / 1000L
+    return (t / 3600).toString() + ":" + ((t / 60) % 60).toString().padStart(2, '0') + ":" + (t % 60).toString().padStart(2, '0')
 }
 
 @Composable
