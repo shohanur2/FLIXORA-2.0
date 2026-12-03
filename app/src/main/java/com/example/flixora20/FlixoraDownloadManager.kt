@@ -76,11 +76,19 @@ internal object FlixoraDownloadStore {
     fun pause(context:Context,id:String) {
         context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",true).apply()
         WorkManager.getInstance(context).cancelUniqueWork("flixora_download_$id")
-        get(context,id)?.let{put(context,it.copy(status="Paused",speed=0))}
+        get(context,id)?.let {
+            val paused = it.copy(status="Paused", speed=0)
+            put(context, paused)
+            FlixoraNotifications.showDownloadStatus(context, paused, "Download paused")
+        }
     }
     fun resume(context:Context,id:String) {
         context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",false).apply()
-        get(context,id)?.let{put(context,it.copy(status="Queued",speed=0))}
+        get(context,id)?.let {
+            val resumed = it.copy(status="Queued", speed=0)
+            put(context, resumed)
+            FlixoraNotifications.showDownloadStatus(context, resumed, "Download resumed")
+        }
         enqueueWork(context,id)
     }
     fun isPaused(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("paused_$id",false)
@@ -99,17 +107,18 @@ private data class HlsVariant(val url:String,val height:Int,val bandwidth:Long)
 private data class HlsSegment(val url:String,val duration:Double,val range:String?=null)
 
 internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
-    private fun createDownloadForegroundInfo(id:String,title:String):ForegroundInfo {
-        val manager=applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) manager.createNotificationChannel(NotificationChannel("flixora_downloads","FLIXORA downloads",NotificationManager.IMPORTANCE_LOW))
+    private fun createDownloadForegroundInfo(download: FlixoraDownload):ForegroundInfo {
+        FlixoraNotifications.createChannels(applicationContext)
         val notification=NotificationCompat.Builder(applicationContext,"flixora_downloads")
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Downloading with FLIXORA")
-            .setContentText(title)
+            .setContentTitle("Downloading: ${download.title}")
+            .setContentText("Preparing download…")
+            .setContentIntent(FlixoraNotifications.downloadsPendingIntent(applicationContext, download.id))
+            .setProgress(100, download.percent, download.total <= 0L)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
-        val notificationId=id.hashCode().and(0x7fffffff)
+        val notificationId=download.id.hashCode().and(0x3fffffff).coerceAtLeast(1)
         return if(Build.VERSION.SDK_INT>=29) ForegroundInfo(notificationId,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else ForegroundInfo(notificationId,notification)
     }
@@ -118,12 +127,17 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
     private fun readText(url:String,headers:Map<String,String>):String = connection(url,headers).let { c->try{c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()} }
     private fun resolve(url:String,base:String)=URL(URL(base),url).toString()
     private fun update(r:FlixoraDownload,downloaded:Long,total:Long,speed:Long,status:String,duration:Long=r.durationSeconds) {
-        FlixoraDownloadStore.put(applicationContext,r.copy(downloaded=downloaded,total=total,speed=speed,status=status,durationSeconds=duration))
+        val updated = r.copy(downloaded=downloaded,total=total,speed=speed,status=status,durationSeconds=duration)
+        FlixoraDownloadStore.put(applicationContext, updated)
+        when (status) {
+            "Downloading" -> FlixoraNotifications.showDownloadProgress(applicationContext, updated)
+            "Completed" -> FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Download completed • 100%", completed = true)
+        }
     }
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
         val id=inputData.getString("download_id")?:return@withContext Result.failure()
         var r=FlixoraDownloadStore.get(applicationContext,id)?:return@withContext Result.failure()
-        setForeground(createDownloadForegroundInfo(id, r.title))
+        setForeground(createDownloadForegroundInfo(r))
         val root=File(r.filePath).parentFile?:return@withContext Result.failure();root.mkdirs()
         try {
             val sourceText=if(r.sourceUrl.substringBefore("?").endsWith(".m3u8",true)) readText(r.sourceUrl,r.headers) else ""
@@ -134,7 +148,13 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
             if(FlixoraDownloadStore.isPaused(applicationContext,id)||isStopped) {
                 update(latest,latest.downloaded,latest.total,0,"Paused"); Result.success()
             } else {
-                update(latest,File(latest.filePath).length(),latest.total,0,"Failed"); Result.retry()
+                val failed = latest.copy(downloaded=File(latest.filePath).length(), speed=0, status="Failed")
+                FlixoraDownloadStore.put(applicationContext, failed)
+                FlixoraNotifications.showDownloadStatus(
+                    applicationContext, failed,
+                    "Download failed: ${e.message?.take(110)?.ifBlank { "Unknown error" } ?: "Unknown error"}"
+                )
+                Result.retry()
             }
         }
     }
