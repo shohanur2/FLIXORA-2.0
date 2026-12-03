@@ -674,29 +674,43 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     }
 
     if (selectedNavigation == 4 && showMeSettings) {
-        FlixoraSettingsScreen(onBack = { showMeSettings = false })
-        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxSize()) {
+            FlixoraSettingsScreen(onBack = { showMeSettings = false })
+            Box(
+                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                contentAlignment = Alignment.Center
+            ) {
+                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
+            }
+        }
         MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
 
     if (selectedNavigation == 4) {
-        FlixoraMeScreen(
-            savedItems = savedItems,
-            onOpenSaved = { selectedNavigation = 2 },
-            onOpenItem = { item -> selectedItem = item; selectedComingSoon = isComingSoonItem(item); showPlayer = false },
-            onOpenSettings = { showMeSettings = true },
-            onFeedback = {
-                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
-                    data = android.net.Uri.parse("mailto:")
-                    putExtra(android.content.Intent.EXTRA_SUBJECT, "FLIXORA Feedback")
-                }
-                runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "Send feedback").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    .onFailure { Toast.makeText(appContext, "No email app found", Toast.LENGTH_SHORT).show() }
-            },
-            onLogin = { Toast.makeText(appContext, "Login service is not connected yet", Toast.LENGTH_SHORT).show() }
-        )
-        BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector, modifier = Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxSize()) {
+            FlixoraMeScreen(
+                savedItems = savedItems,
+                onOpenSaved = { selectedNavigation = 2 },
+                onOpenItem = { item -> selectedItem = item; selectedComingSoon = isComingSoonItem(item); showPlayer = false },
+                onOpenSettings = { showMeSettings = true },
+                onFeedback = {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                        data = android.net.Uri.parse("mailto:")
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "FLIXORA Feedback")
+                    }
+                    runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "Send feedback").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        .onFailure { Toast.makeText(appContext, "No email app found", Toast.LENGTH_SHORT).show() }
+                },
+                onLogin = { Toast.makeText(appContext, "Login service is not connected yet", Toast.LENGTH_SHORT).show() }
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
+                contentAlignment = Alignment.Center
+            ) {
+                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
+            }
+        }
         MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
