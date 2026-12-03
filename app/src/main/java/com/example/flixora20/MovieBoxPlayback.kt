@@ -775,7 +775,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 sceneLocked = true
-                                showUnlockHint = false
+                                showUnlockHint = true
                                 playerControlsVisible = false
                                 closePanels()
                             }
@@ -987,8 +987,17 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                         maxLines = 1
                     )
                 }
-                if (showInfo && item.description.isNotBlank()) {
-                    Text(item.description, color = PlayerMuted, fontSize = 12.sp)
+                val playerInfoDescription = item.description.ifBlank {
+                    playbackDetail?.optString("description").orEmpty().ifBlank {
+                        playbackDetail?.optJSONObject("item")?.optString("description").orEmpty()
+                    }
+                }
+                if (showInfo) {
+                    Text(
+                        playerInfoDescription.ifBlank { "No description available." },
+                        color = PlayerMuted,
+                        fontSize = 12.sp
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
 
