@@ -5,6 +5,8 @@ import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import com.example.flixora20.data.ComingSoonRequestRepository
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.Toast
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
@@ -16,6 +18,8 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -301,6 +305,24 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (!granted) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Notifications are disabled. You can enable them in Android Settings.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             var isSystemPipMode by remember { mutableStateOf(isInPictureInPictureMode) }
             systemPipModeChanged = { active -> isSystemPipMode = active }
             var hasValidatedInternet by remember { mutableStateOf(OfflineConnectivity.hasValidatedInternet(this@MainActivity)) }
