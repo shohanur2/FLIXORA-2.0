@@ -65,6 +65,8 @@ object SparkBoxCoreRepository {
     private val seasonsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONArray>>()
     private val streamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val streamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+    private val fastStreamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
+    private val fastStreamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val playbackPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private suspend fun <T> cachedRequest(
@@ -378,6 +380,47 @@ object SparkBoxCoreRepository {
         }
     }
 
+    suspend fun streamsFast(
+        detail: JSONObject,
+        season: Int = 0,
+        episode: Int = 0,
+        isSeries: Boolean,
+        forceRefresh: Boolean = false
+    ): JSONObject {
+        val subject = detail.optString("subjectId")
+            .ifBlank { detail.optString("id").ifBlank { detail.optString("detailPath", detail.toString()) } }
+        val key = "$subject:$season:$episode:$isSeries"
+        if (forceRefresh) fastStreamsCache.remove(key)
+        return cachedRequest(
+            cache = fastStreamsCache,
+            inFlight = fastStreamsInFlight,
+            key = key,
+            ttlMillis = 30_000L,
+            copyValue = { JSONObject(it.toString()) }
+        ) {
+            val data = withContext(Dispatchers.IO) {
+                retry(1) {
+                    requireSuccess(
+                        SparkBoxNative.streamsFast(detail.toString(), season, episode, isSeries)
+                    )
+                }.optJSONObject("data")
+                    ?: throw IllegalStateException("MovieBox returned invalid fast stream data")
+            }
+            val links = data.optJSONArray("links") ?: JSONArray()
+            val hasPlayableLink = (0 until links.length()).any { index ->
+                val url = links.optJSONObject(index)?.optString("url").orEmpty()
+                val uri = runCatching { java.net.URI(url) }.getOrNull()
+                uri != null &&
+                    (uri.scheme == "http" || uri.scheme == "https") &&
+                    !uri.host.isNullOrBlank()
+            }
+            if (!hasPlayableLink) {
+                throw IllegalStateException("MovieBox returned no Original-first playback link")
+            }
+            data
+        }
+    }
+
     /**
      * Match FLIXORA's original details-page prewarm flow: resolve playback
      * detail, first playable season/episode when applicable, and stream links
@@ -392,19 +435,24 @@ object SparkBoxCoreRepository {
                 val detailRequest = async { playDetail(item) }
                 val seasonsRequest = if (item.isSeries) async { seasons(item.id) } else null
                 val detail = detailRequest.await()
-                var season = 0
-                var episode = 0
-                if (seasonsRequest != null) {
+                if (seasonsRequest == null) {
+                    streamsFast(detail, 0, 0, isSeries = false)
+                } else {
+                    // Start the same default first-episode request used by the
+                    // original player while season metadata continues loading.
+                    runCatching { streamsFast(detail, 1, 1, isSeries = true) }
                     val availableSeasons = seasonsRequest.await()
                     val firstSeason = availableSeasons.optJSONObject(0)
                         ?: return@runCatching
-                    season = firstSeason.optInt("se")
+                    val season = firstSeason.optInt("se")
                     val episodes = firstSeason.optJSONArray("episodes")
                         ?: return@runCatching
-                    episode = episodes.optInt(0)
+                    val episode = episodes.optInt(0)
                     if (season <= 0 || episode <= 0) return@runCatching
+                    if (season != 1 || episode != 1) {
+                        streamsFast(detail, season, episode, isSeries = true)
+                    }
                 }
-                streams(detail, season, episode, item.isSeries)
             }
         }
     }
