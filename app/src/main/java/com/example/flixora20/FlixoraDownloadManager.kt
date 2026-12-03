@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.media.MediaMetadataRetriever
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -27,7 +28,8 @@ internal data class FlixoraDownload(
     val id: String, val title: String, val subtitle: String, val poster: String,
     val sourceUrl: String, val headers: Map<String,String>, val filePath: String,
     val downloaded: Long, val total: Long, val speed: Long, val status: String,
-    val quality: String = "", val durationSeconds: Long = 0L
+    val quality: String = "", val durationSeconds: Long = 0L,
+    val rating: String = "", val contentType: String = ""
 ) {
     val percent: Int get() = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0,100) else 0
 }
@@ -43,7 +45,7 @@ internal object FlixoraDownloadStore {
                 val headers=buildMap { val it=h.keys(); while(it.hasNext()){val k=it.next();put(k,h.optString(k))} }
                 add(FlixoraDownload(o.optString("id"),o.optString("title"),o.optString("subtitle"),o.optString("poster"),
                     o.optString("url"),headers,o.optString("path"),o.optLong("downloaded"),o.optLong("total"),
-                    o.optLong("speed"),o.optString("status","Queued"),o.optString("quality"),o.optLong("duration")))
+                    o.optLong("speed"),o.optString("status","Queued"),o.optString("quality"),o.optLong("duration"),o.optString("rating"),o.optString("contentType")))
             }
         }
     }
@@ -54,17 +56,17 @@ internal object FlixoraDownloadStore {
             val h=JSONObject(); d.headers.forEach{(k,v)->h.put(k,v)}
             a.put(JSONObject().put("id",d.id).put("title",d.title).put("subtitle",d.subtitle).put("poster",d.poster)
                 .put("url",d.sourceUrl).put("headers",h).put("path",d.filePath).put("downloaded",d.downloaded)
-                .put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds))
+                .put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds).put("rating",d.rating).put("contentType",d.contentType))
         }
         context.getSharedPreferences(PREFS,0).edit().putString(KEY_RECORDS,a.toString()).apply()
     }
     fun enqueue(context:Context,title:String,subtitle:String,poster:String,url:String,headers:Map<String,String>,
-                quality:String,durationSeconds:Long=0L):String {
+                quality:String,durationSeconds:Long=0L,rating:String="",contentType:String=""):String {
         val id=UUID.randomUUID().toString()
         val ext=if(url.substringBefore("?").endsWith(".m3u8",true)) "m3u8" else "mp4"
         val dir=File(context.getExternalFilesDir(null),"downloads/$id"); dir.mkdirs()
         val file=File(dir,if(ext=="m3u8") "offline.m3u8" else "video.mp4")
-        put(context,FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued",quality,durationSeconds))
+        put(context,FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued",quality,durationSeconds,rating,contentType))
         enqueueWork(context,id); return id
     }
     private fun enqueueWork(context:Context,id:String) {
@@ -253,7 +255,12 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
                 try { probe.setRequestProperty("Range","bytes=0-0");probe.connect();length=probe.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()?:probe.getHeaderFieldLong("Content-Length",0L) }
                 finally { probe.disconnect() }
             }
-            length.coerceAtLeast(0L) to 0L
+            val retriever = MediaMetadataRetriever()
+            val durationSeconds = try {
+                retriever.setDataSource(url, headers)
+                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L
+            } catch (_: Exception) { 0L } finally { runCatching { retriever.release() } }
+            length.coerceAtLeast(0L) to durationSeconds
         } finally { c.disconnect() }
     } else {
         var base=url
@@ -274,7 +281,7 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
         val durations=Regex("#EXTINF:([0-9.]+)").findAll(body).mapNotNull{it.groupValues[1].toDoubleOrNull()}.toList()
         val segments=body.lines().map{it.trim()}.filter{it.isNotEmpty()&&!it.startsWith("#")}.map{resolve(base,it)}
         var sampleBytes=0L
-        segments.take(3).forEach { segment ->
+        segments.forEach { segment ->
             val h=open(segment,"HEAD")
             try {
                 h.connect()
@@ -288,7 +295,7 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
                 sampleBytes+=length.coerceAtLeast(0L)
             } catch(_:Exception) {} finally { h.disconnect() }
         }
-        val estimate=if(sampleBytes>0L&&segments.isNotEmpty()) sampleBytes*segments.size/minOf(3,segments.size).coerceAtLeast(1) else 0L
-        estimate to durations.sum().toLong()
+        val exactTotal=if(sampleBytes>0L) sampleBytes else 0L
+        exactTotal to durations.sum().toLong()
     }
 }
