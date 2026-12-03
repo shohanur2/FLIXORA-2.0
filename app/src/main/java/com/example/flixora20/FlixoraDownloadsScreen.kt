@@ -130,7 +130,11 @@ private fun OfflineDownloadPlayer(item: FlixoraDownload, onBack: () -> Unit) {
     }
 }
 
-private fun formatDownloadDuration(seconds: Long): String {\n    val h = seconds / 3600\n    val m = (seconds % 3600) / 60\n    return if (h > 0) String.format("%02d:%02d:%02d", h, m, seconds % 60) else String.format("%02d:%02d", m, seconds % 60)\n}\n\nprivate fun formatDownloadBytes(bytes: Long): String = when {
+private fun formatDownloadDuration(seconds: Long): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    return if (h > 0) String.format("%02d:%02d:%02d", h, m, seconds % 60) else String.format("%02d:%02d", m, seconds % 60)
+}
     bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
     bytes >= 1024L -> String.format("%.1f KB", bytes / 1024.0)
     else -> "${bytes} B"
