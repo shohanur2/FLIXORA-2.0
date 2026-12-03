@@ -543,6 +543,11 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                     showPlayer = false
                     hostActivity?.setMiniPlayerActive(true)
                     hostActivity?.setActivePlayer(session.player)
+                },
+                onOpenDownloads = {
+                    showPlayer = false
+                    selectedItem = null
+                    selectedNavigation = 3
                 }
             )
         } else {
