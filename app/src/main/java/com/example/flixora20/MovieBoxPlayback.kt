@@ -1698,11 +1698,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Box(
-                Modifier.fillMaxSize().navigationBarsPadding(),
+                Modifier.fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(bottom = 20.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
             Column(
-                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.78f)
+                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.82f)
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .background(Color(0xFF101010))
             ) {
