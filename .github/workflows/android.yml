@@ -58,6 +58,10 @@ jobs:
         working-directory: sparkbox-core-src
         run: python3 ../scripts/patch_sparkbox_home_diagnostics.py
 
+      - name: Add FLIXORA Build 1685 Original-first playback endpoint
+        working-directory: sparkbox-core-src
+        run: python3 ../scripts/patch_sparkbox_fast_stream.py
+
       - name: Build SparkBoxCore Android libraries
         working-directory: sparkbox-core-src
         run: |
