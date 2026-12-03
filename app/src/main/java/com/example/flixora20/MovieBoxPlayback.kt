@@ -1700,12 +1700,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             Box(
                 Modifier.fillMaxSize()
                     .navigationBarsPadding()
-                    .padding(bottom = 20.dp),
+                    .padding(bottom = 56.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
             val eps = seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty()
             Column(
-                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.82f)
+                Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.78f)
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .background(Color(0xFF101010))
             ) {
