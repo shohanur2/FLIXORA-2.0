@@ -157,6 +157,11 @@ Java_com_example_flixora20_data_SparkBoxNative_streams(JNIEnv *env, jobject, jst
     return call<StreamsFn>(env, "sparkbox_streams", json.c_str(), static_cast<int>(season), static_cast<int>(episode), isSeries == JNI_TRUE ? 1 : 0);
 }
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_flixora20_data_SparkBoxNative_streamsFast(JNIEnv *env, jobject, jstring detailJson, jint season, jint episode, jboolean isSeries) {
+    const std::string json = toUtf8(env, detailJson);
+    return call<StreamsFn>(env, "sparkbox_streams_fast", json.c_str(), static_cast<int>(season), static_cast<int>(episode), isSeries == JNI_TRUE ? 1 : 0);
+}
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_example_flixora20_data_SparkBoxNative_typeLabel(JNIEnv *env, jobject, jint subjectType) {
     return call<LabelFn>(env, "sparkbox_type_label", static_cast<int>(subjectType));
 }
