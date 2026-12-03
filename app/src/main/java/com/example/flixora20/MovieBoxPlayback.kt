@@ -1328,6 +1328,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         onBilingualChange = { bilingualEnabled = it },
                         onSelectStream = { selectedStream = it; showSubtitlePanel = false },
                         onSelectSubtitle = { selectedSubtitle = it; importedSubtitleEnabled = false; showSubtitlePanel = false },
+                        onSelectImported = { importedSubtitleEnabled = true; selectedSubtitle = null; showSubtitlePanel = false },
                         onToggleSubtitle = { enabled ->
                             if (!enabled) { selectedSubtitle = null; importedSubtitleEnabled = false }
                             else if (importedSubtitle != null) { importedSubtitleEnabled = true; selectedSubtitle = null }
@@ -2244,6 +2245,7 @@ private fun FlixoraReferenceSubtitlePopup(
     onBilingualChange: (Boolean) -> Unit,
     onSelectStream: (PlayerStream) -> Unit,
     onSelectSubtitle: (String) -> Unit,
+    onSelectImported: () -> Unit,
     onToggleSubtitle: (Boolean) -> Unit,
     onSearch: () -> Unit,
     onDownload: (FlixoraSubtitleOption) -> Unit,
@@ -2303,7 +2305,7 @@ private fun FlixoraReferenceSubtitlePopup(
                     }
                 }
                 if (importedSubtitle != null) {
-                    Row(Modifier.fillMaxWidth().clickable { onSelectSubtitle(importedSubtitle.language) }.padding(vertical = 10.dp),
+                    Row(Modifier.fillMaxWidth().clickable(onClick = onSelectImported).padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(if (importedSubtitle.language == "und") "Imported subtitle" else playerLanguageName(importedSubtitle.language),
                             color = if (importedEnabled) gold else Color.White, fontSize = if (isLandscape) 17.sp else 14.sp,
@@ -2321,6 +2323,13 @@ private fun FlixoraReferenceSubtitlePopup(
                         Text("↓", color = gold, fontSize = 18.sp)
                     }
                 }
+                Row(Modifier.fillMaxWidth().clickable(onClick = onSearch).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (providerLoading) "Searching…" else "Download", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = Color.White, fontSize = 24.sp)
+                }
+                Row(Modifier.fillMaxWidth().clickable(onClick = onImport).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Import from device", color = gold, fontSize = 12.sp)
+                }
                 if (providerMessage != null) Text(providerMessage, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
             }
             Column {
@@ -2331,20 +2340,10 @@ private fun FlixoraReferenceSubtitlePopup(
                         Text("▧  Style", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp)
                     }
                     Box(Modifier.width(1.dp).height(30.dp).background(line))
-                    Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onSearch).padding(horizontal = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text(if (providerLoading) "Loading…" else "↓  Download", color = Color.White, fontSize = if (isLandscape) 15.sp else 12.sp)
-                    }
-                }
-                Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onImport).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text("Import", color = gold, fontSize = 13.sp)
-                    }
                     Row(Modifier.weight(1f).fillMaxHeight().clickable {
                         onDelayChange((delayMs + 500L).coerceAtMost(10000L))
                     }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text("Delay  ${if (delayMs >= 0) "+" else ""}${"%.1f".format(delayMs / 1000f)}s", color = Color.White, fontSize = 12.sp)
+                        Text("◉  Delay", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp)
                     }
                 }
             }
