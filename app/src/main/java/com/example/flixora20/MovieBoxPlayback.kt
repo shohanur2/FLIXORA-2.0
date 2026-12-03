@@ -280,7 +280,7 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean) {
+fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, existingPlayer: ExoPlayer? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (ExoPlayer) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var streams by remember(item.id) { mutableStateOf<List<PlayerStream>>(emptyList()) }
@@ -291,8 +291,10 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     var selectedStream by remember(item.id) { mutableStateOf<PlayerStream?>(null) }
     var streamRevision by remember(item.id) { mutableStateOf(0) }
     var playbackDetail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
-    var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var loading by remember(item.id) { mutableStateOf(true) }
+    var player by remember(item.id) { mutableStateOf(existingPlayer) }
+    val hasRestoredPlayer = remember(item.id) { existingPlayer != null }
+    var preservePlayerOnDispose by remember(item.id) { mutableStateOf(false) }
+    var loading by remember(item.id) { mutableStateOf(existingPlayer == null) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackPosition by remember(item.id) { mutableStateOf(0L) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
@@ -318,7 +320,12 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     }
     val activity = context as? Activity
 
+    LaunchedEffect(existingPlayer) {
+        if (existingPlayer != null) onRestoreConsumed()
+    }
+
     LaunchedEffect(player) {
+        (activity as? MainActivity)?.setActivePlayer(player)
         while (true) {
             player?.let { active ->
                 playbackPosition = active.currentPosition.coerceAtLeast(0L)
@@ -436,7 +443,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     // reload recommendations that could not be fetched while disconnected.
     LaunchedEffect(isOnline, item.id) {
         if (!isOnline) return@LaunchedEffect
-        if (!loading && (error != null || streams.isEmpty())) {
+        if (!hasRestoredPlayer && !loading && (error != null || streams.isEmpty())) {
             resolve(selectedSeason, selectedEpisode)
         }
         if (recommendedItems.isEmpty()) {
@@ -445,6 +452,7 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
     }
 
     LaunchedEffect(item.id) {
+        if (hasRestoredPlayer) return@LaunchedEffect
         try {
             if (item.isSeries) {
                 val result = SparkBoxCoreRepository.seasons(item.id)
@@ -522,7 +530,13 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
 
     DisposableEffect(player) {
         val activePlayer = player
-        onDispose { activePlayer?.release() }
+        (activity as? MainActivity)?.setActivePlayer(activePlayer)
+        onDispose {
+            if (!preservePlayerOnDispose) {
+                activePlayer?.release()
+                (activity as? MainActivity)?.setActivePlayer(null)
+            }
+        }
     }
 
     var showLanguagePanel by remember(item.id) { mutableStateOf(false) }
@@ -831,8 +845,9 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                                     showSettingsPanel = false
                                 }
                                 PlayerIconButton("pip", gold, glass, {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                        activity?.enterPictureInPictureMode(PictureInPictureParams.Builder().build())
+                                    player?.let { activePlayer ->
+                                        preservePlayerOnDispose = true
+                                        onMinimize(activePlayer)
                                     }
                                 })
                             } else {
@@ -1653,4 +1668,123 @@ private fun SelectorChip(label: String, selected: Boolean, onClick: () -> Unit) 
             .padding(horizontal = 13.dp, vertical = 8.dp),
         fontSize = 12.sp
     )
+}
+
+
+internal data class FlixoraMiniPlayerSession(
+    val item: FlixoraMediaItem,
+    val player: ExoPlayer
+)
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+internal fun MiniPlayerLayer(
+    session: FlixoraMiniPlayerSession?,
+    isSystemPipMode: Boolean,
+    onExpand: (FlixoraMiniPlayerSession) -> Unit,
+    onClose: (FlixoraMiniPlayerSession) -> Unit
+) {
+    val activeSession = session ?: return
+    var playing by remember(activeSession.player) { mutableStateOf(activeSession.player.isPlaying) }
+    LaunchedEffect(activeSession.player) {
+        while (true) {
+            playing = activeSession.player.isPlaying
+            kotlinx.coroutines.delay(250)
+        }
+    }
+
+    if (isSystemPipMode) {
+        AndroidView(
+            factory = { viewContext ->
+                PlayerView(viewContext).apply {
+                    useController = true
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    player = activeSession.player
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                }
+            },
+            update = { view ->
+                view.player = activeSession.player
+                view.useController = true
+                view.showController()
+            },
+            modifier = Modifier.fillMaxSize().background(Color.Black)
+        )
+    } else {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+            Column(
+                Modifier
+                    .padding(end = 12.dp, bottom = 104.dp)
+                    .width(232.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xF20B0B0B))
+                    .border(1.dp, Color(0x99D6AD55), RoundedCornerShape(14.dp))
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .background(Color.Black)
+                ) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                useController = false
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                player = activeSession.player
+                                setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            }
+                        },
+                        update = { view -> view.player = activeSession.player },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Text(
+                        "⤢",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                            .padding(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xAA000000))
+                            .clickable { onExpand(activeSession) }
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        activeSession.item.title,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (playing) "Ⅱ" else "▶",
+                        color = Color(0xFFFFD76A),
+                        fontSize = 17.sp,
+                        modifier = Modifier.clickable {
+                            if (activeSession.player.isPlaying) activeSession.player.pause()
+                            else activeSession.player.play()
+                        }.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                    Text(
+                        "⤢",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        modifier = Modifier.clickable { onExpand(activeSession) }
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                    )
+                    Text(
+                        "×",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        modifier = Modifier.clickable { onClose(activeSession) }
+                            .padding(start = 5.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+                    )
+                }
+            }
+        }
+    }
 }
