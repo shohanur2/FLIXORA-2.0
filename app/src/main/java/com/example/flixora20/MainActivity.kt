@@ -227,6 +227,17 @@ class MainActivity : ComponentActivity() {
     private var miniPlayerActive = false
     private var activePlayer: ExoPlayer? = null
     private var systemPipModeChanged: ((Boolean) -> Unit)? = null
+    private var notificationNavigation: (() -> Unit)? = null
+
+    fun setNotificationNavigation(action: (() -> Unit)?) {
+        notificationNavigation = action
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("flixora_open_downloads", false)) notificationNavigation?.invoke()
+    }
 
     fun setMiniPlayerActive(active: Boolean) {
         miniPlayerActive = active
@@ -285,6 +296,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FlixoraNotifications.createChannels(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -378,7 +390,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
-    var selectedNavigation by remember { mutableIntStateOf(0) }
+    var selectedNavigation by remember { mutableIntStateOf(if ((LocalContext.current as? MainActivity)?.intent?.getBooleanExtra("flixora_open_downloads", false) == true) 3 else 0) }
     var showMeSettings by remember { mutableStateOf(false) }
     var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
@@ -391,6 +403,14 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     var miniPlayerSession by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     var restoredMiniPlayer by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     val hostActivity = LocalContext.current as? MainActivity
+    hostActivity?.setNotificationNavigation {
+        selectedNavigation = 3
+        selectedItem = null
+        selectedComingSoon = false
+        showPlayer = false
+        showSearch = false
+        showMeSettings = false
+    }
     val expandMiniPlayer: (FlixoraMiniPlayerSession) -> Unit = { session ->
         miniPlayerSession = null
         restoredMiniPlayer = session
