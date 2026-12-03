@@ -9,6 +9,14 @@ import android.widget.Toast
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.core.graphics.drawable.toBitmap
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.app.PictureInPictureParams
 import android.os.Build
 import android.content.res.Configuration
@@ -123,8 +131,52 @@ fun MovieBoxDetailsScreen(
     onBack: () -> Unit,
     onPlay: () -> Unit
 ) {
+    val context = LocalContext.current
+    var backdropTone by remember(item.id) { mutableStateOf(Color(0xFF080808)) }
+    val animatedBackdropTone by animateColorAsState(
+        targetValue = backdropTone,
+        animationSpec = tween(durationMillis = 900),
+        label = "detailsBackdropTone"
+    )
     var detail by remember(item.id) { mutableStateOf<JSONObject?>(null) }
     var loading by remember(item.id) { mutableStateOf(true) }
+    LaunchedEffect(item.id, item.backdrop, item.cover) {
+        val imageUrl = item.backdrop.ifBlank { item.cover }
+        if (imageUrl.isNotBlank()) {
+            val sampledTone = withContext(Dispatchers.IO) {
+                runCatching {
+                    val request = ImageRequest.Builder(context)
+                        .data(imageUrl)
+                        .allowHardware(false)
+                        .size(48, 48)
+                        .build()
+                    val result = context.imageLoader.execute(request) as? SuccessResult
+                        ?: return@runCatching null
+                    val bitmap = result.drawable.toBitmap(48, 48)
+                    var red = 0L
+                    var green = 0L
+                    var blue = 0L
+                    var count = 0L
+                    for (y in 0 until bitmap.height step 3) {
+                        for (x in 0 until bitmap.width step 3) {
+                            val pixel = bitmap.getPixel(x, y)
+                            red += android.graphics.Color.red(pixel)
+                            green += android.graphics.Color.green(pixel)
+                            blue += android.graphics.Color.blue(pixel)
+                            count++
+                        }
+                    }
+                    if (count == 0L) null else Color(
+                        red = (red.toFloat() / count / 255f * 0.28f).coerceIn(0f, 0.28f),
+                        green = (green.toFloat() / count / 255f * 0.28f).coerceIn(0f, 0.28f),
+                        blue = (blue.toFloat() / count / 255f * 0.28f).coerceIn(0f, 0.28f),
+                        alpha = 1f
+                    )
+                }.getOrNull()
+            }
+            if (sampledTone != null) backdropTone = sampledTone
+        }
+    }
     LaunchedEffect(item.id) {
         loading = true
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
@@ -135,7 +187,7 @@ fun MovieBoxDetailsScreen(
         ?.takeIf { !it.isNullOrBlank() } ?: item.description
 
     Column(
-        modifier = Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding()
+        modifier = Modifier.fillMaxSize().background(animatedBackdropTone).statusBarsPadding()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
