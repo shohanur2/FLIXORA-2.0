@@ -648,6 +648,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var showLanguagePanel by remember(item.id) { mutableStateOf(false) }
     var showQualityPanel by remember(item.id) { mutableStateOf(false) }
     var showSubtitlePanel by remember(item.id) { mutableStateOf(false) }
+    var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(existingSession?.selectedSubtitle) }
     val subtitlePrefs = remember(context) { context.getSharedPreferences("flixora_subtitle_style", Context.MODE_PRIVATE) }
     var importedSubtitle by remember(item.id) { mutableStateOf<FlixoraSubtitleDocument?>(null) }
     var importedSubtitleEnabled by remember(item.id) { mutableStateOf(false) }
@@ -688,7 +689,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
-    var selectedSubtitle by remember(item.id) { mutableStateOf<String?>(existingSession?.selectedSubtitle) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
     var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }
@@ -805,15 +805,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             val videoModifier = if (isLandscape) Modifier.fillMaxSize()
                 else Modifier.fillMaxWidth().aspectRatio(16f / 9f)
             Box(videoModifier.background(Color.Black)) {
-                FlixoraSubtitleOverlay(
-                    player = player,
-                    document = importedSubtitle,
-                    enabled = importedSubtitleEnabled,
-                    delayMs = subtitleDelayMs,
-                    style = subtitleStyle,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-
                 AndroidView(
                     factory = { vc ->
                         PlayerView(vc).apply {
@@ -828,6 +819,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         view.resizeMode = fitMode
                     },
                     modifier = Modifier.fillMaxSize()
+                )
+
+                FlixoraSubtitleOverlay(
+                    player = player,
+                    document = importedSubtitle,
+                    enabled = importedSubtitleEnabled,
+                    delayMs = subtitleDelayMs,
+                    style = subtitleStyle,
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 )
 
                 // Gesture surface stays inside the player viewport; the status-bar edge remains untouched.
