@@ -308,19 +308,28 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                 }
             }
             val hasNativeBangla = sourceSubtitles.any { playerLanguageName(it.label) == "Bangla" }
-            val additionalBangla = if (!hasNativeBangla) {
-                BanglaSubtitleRepository.findForPlayback(
-                    context = context,
-                    title = item.title,
-                    year = item.year,
-                    isSeries = item.isSeries,
-                    season = season,
-                    episode = episode
-                ).map { PlayerSubtitle(it.label, it.url) }
-            } else emptyList()
-            subtitles = sourceSubtitles + additionalBangla
+            subtitles = sourceSubtitles
             selectedStream = parsed.first()
             streamRevision += 1
+            val subtitleRequestRevision = streamRevision
+            if (!hasNativeBangla) {
+                scope.launch {
+                    val additionalBangla = BanglaSubtitleRepository.findForPlayback(
+                        context = context,
+                        title = item.title,
+                        year = item.year,
+                        isSeries = item.isSeries,
+                        season = season,
+                        episode = episode
+                    ).map { PlayerSubtitle(it.label, it.url) }
+                    if (additionalBangla.isNotEmpty() &&
+                        streamRevision == subtitleRequestRevision &&
+                        selectedSeason == season && selectedEpisode == episode
+                    ) {
+                        subtitles = sourceSubtitles + additionalBangla
+                    }
+                }
+            }
         } catch (e: Exception) {
             android.util.Log.e("FLIXORA_PLAYER", "Stream resolution failed", e)
             error = PLAYER_ERROR_MESSAGE
