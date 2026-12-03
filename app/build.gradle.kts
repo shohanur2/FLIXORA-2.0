@@ -24,16 +24,18 @@ android {
 
     signingConfigs {
         create("release") {
+            val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                ?: error("ANDROID_KEYSTORE_PASSWORD is not set")
             storeFile = file(
                 System.getenv("ANDROID_KEYSTORE_PATH")
                     ?: error("ANDROID_KEYSTORE_PATH is not set")
             )
-            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                ?: error("ANDROID_KEYSTORE_PASSWORD is not set")
+            storePassword = releaseStorePassword
             keyAlias = System.getenv("ANDROID_KEY_ALIAS")
                 ?: error("ANDROID_KEY_ALIAS is not set")
             keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                ?: error("ANDROID_KEY_PASSWORD is not set")
+                ?.takeIf { it.isNotEmpty() }
+                ?: releaseStorePassword
         }
     }
 
