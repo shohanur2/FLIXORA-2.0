@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import java.util.concurrent.ConcurrentHashMap
 
 data class FlixoraMediaItem(
@@ -340,11 +341,13 @@ object SparkBoxCoreRepository {
         detail: JSONObject,
         season: Int = 0,
         episode: Int = 0,
-        isSeries: Boolean
+        isSeries: Boolean,
+        forceRefresh: Boolean = false
     ): JSONObject {
         val subject = detail.optString("subjectId")
             .ifBlank { detail.optString("id").ifBlank { detail.optString("detailPath", detail.toString()) } }
         val key = "$subject:$season:$episode:$isSeries"
+        if (forceRefresh) streamsCache.remove(key)
         return cachedRequest(
             cache = streamsCache,
             inFlight = streamsInFlight,
@@ -352,7 +355,7 @@ object SparkBoxCoreRepository {
             ttlMillis = 30_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            withContext(Dispatchers.IO) {
+            val data = withContext(Dispatchers.IO) {
                 retry(1) {
                     requireSuccess(
                         SparkBoxNative.streams(detail.toString(), season, episode, isSeries)
@@ -360,6 +363,18 @@ object SparkBoxCoreRepository {
                 }.optJSONObject("data")
                     ?: throw IllegalStateException("MovieBox returned invalid stream data")
             }
+            val links = data.optJSONArray("links") ?: JSONArray()
+            val hasPlayableLink = (0 until links.length()).any { index ->
+                val url = links.optJSONObject(index)?.optString("url").orEmpty()
+                val uri = runCatching { java.net.URI(url) }.getOrNull()
+                uri != null &&
+                    (uri.scheme == "http" || uri.scheme == "https") &&
+                    !uri.host.isNullOrBlank()
+            }
+            if (!hasPlayableLink) {
+                throw IllegalStateException("MovieBox returned no usable playback links")
+            }
+            data
         }
     }
 
@@ -373,11 +388,14 @@ object SparkBoxCoreRepository {
         // cannot cancel the request that the Player is about to reuse.
         playbackPrewarmScope.launch {
             runCatching {
-                val detail = playDetail(item)
+                // FLIXORA resolves playback detail and seasons in parallel.
+                val detailRequest = async { playDetail(item) }
+                val seasonsRequest = if (item.isSeries) async { seasons(item.id) } else null
+                val detail = detailRequest.await()
                 var season = 0
                 var episode = 0
-                if (item.isSeries) {
-                    val availableSeasons = seasons(item.id)
+                if (seasonsRequest != null) {
+                    val availableSeasons = seasonsRequest.await()
                     val firstSeason = availableSeasons.optJSONObject(0)
                         ?: return@runCatching
                     season = firstSeason.optInt("se")
