@@ -722,6 +722,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var downloadQuality by remember(item.id) { mutableStateOf("720P") }
     var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }
     var downloadStarting by remember(item.id) { mutableStateOf(false) }
+    var downloadResourceExpanded by remember(item.id) { mutableStateOf(false) }
+    var downloadSeasonExpanded by remember(item.id) { mutableStateOf(false) }
     var downloadMetadata by remember(item.id) { mutableStateOf<Map<Int, Pair<Long, Long>>>(emptyMap()) }
     var downloadMetadataLoading by remember(item.id) { mutableStateOf(false) }
     LaunchedEffect(showDownloadDialog, downloadSeason, downloadQuality, downloadResource) {
@@ -1713,19 +1715,23 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             Text("Resources", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("  Uploaded by FLIXORA", color = PlayerMuted, fontSize = 12.sp)
                         }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            streams.forEach { stream ->
-                                val label = stream.language.ifBlank { stream.label.ifBlank { "Resource" } }
-                                SelectorChip(label, downloadResource == stream.label) { downloadResource = stream.label }
+                        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF4A4A4A), RoundedCornerShape(8.dp)).clickable { downloadResourceExpanded = true }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(streams.firstOrNull { it.label == downloadResource }?.let { playerAudioLanguageName(it, item.language) } ?: "Select resource", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text("⌄", color = PlayerMuted, fontSize = 16.sp)
+                                }
+                                DropdownMenu(expanded = downloadResourceExpanded, onDismissRequest = { downloadResourceExpanded = false }) {
+                                    streams.forEach { stream -> DropdownMenuItem(text = { Text(playerAudioLanguageName(stream, item.language)) }, onClick = { downloadResource = stream.label; downloadResourceExpanded = false }) }
+                                }
                             }
-                        }
-                        if (item.isSeries && seasons.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                seasons.forEach { season ->
-                                    SelectorChip("Season ${season.first.toString().padStart(2, '0')}", downloadSeason == season.first) {
-                                        downloadSeason = season.first
-                                        downloadEpisodes = emptySet()
-                                    }
+                            if (item.isSeries && seasons.isNotEmpty()) Box(Modifier.weight(1f)) {
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF4A4A4A), RoundedCornerShape(8.dp)).clickable { downloadSeasonExpanded = true }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Season ${downloadSeason.toString().padStart(2, "0")}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    Text("⌄", color = PlayerMuted, fontSize = 16.sp)
+                                }
+                                DropdownMenu(expanded = downloadSeasonExpanded, onDismissRequest = { downloadSeasonExpanded = false }) {
+                                    seasons.forEach { season -> DropdownMenuItem(text = { Text("Season ${season.first.toString().padStart(2, "0")}") }, onClick = { downloadSeason = season.first; downloadEpisodes = emptySet(); downloadSeasonExpanded = false }) }
                                 }
                             }
                         }
