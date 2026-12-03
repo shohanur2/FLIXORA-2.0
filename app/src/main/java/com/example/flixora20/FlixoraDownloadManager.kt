@@ -1,7 +1,6 @@
 package com.example.flixora20
 
 import android.content.Context
-import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -13,151 +12,197 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
 internal data class FlixoraDownload(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val poster: String,
-    val sourceUrl: String,
-    val headers: Map<String, String>,
-    val filePath: String,
-    val downloaded: Long,
-    val total: Long,
-    val speed: Long,
-    val status: String
+    val id: String, val title: String, val subtitle: String, val poster: String,
+    val sourceUrl: String, val headers: Map<String,String>, val filePath: String,
+    val downloaded: Long, val total: Long, val speed: Long, val status: String,
+    val quality: String = "", val durationSeconds: Long = 0L
 ) {
-    val percent: Int get() = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+    val percent: Int get() = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0,100) else 0
 }
 
 internal object FlixoraDownloadStore {
     private const val PREFS = "flixora_download_store"
     private const val KEY_RECORDS = "records"
-    private const val KEY_PAUSED = "paused"
-
     fun all(context: Context): List<FlixoraDownload> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RECORDS, "[]") ?: "[]"
-        val array = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        val a = runCatching { JSONArray(context.getSharedPreferences(PREFS,0).getString(KEY_RECORDS,"[]")) }.getOrDefault(JSONArray())
         return buildList {
-            for (i in 0 until array.length()) {
-                val o = array.optJSONObject(i) ?: continue
-                val h = o.optJSONObject("headers") ?: JSONObject()
-                val headers = buildMap { val keys = h.keys(); while (keys.hasNext()) { val k = keys.next(); put(k, h.optString(k)) } }
-                add(FlixoraDownload(o.optString("id"), o.optString("title"), o.optString("subtitle"),
-                    o.optString("poster"), o.optString("url"), headers, o.optString("path"),
-                    o.optLong("downloaded"), o.optLong("total"), o.optLong("speed"), o.optString("status", "Queued")))
+            for(i in 0 until a.length()) {
+                val o=a.optJSONObject(i)?:continue; val h=o.optJSONObject("headers")?:JSONObject()
+                val headers=buildMap { val it=h.keys(); while(it.hasNext()){val k=it.next();put(k,h.optString(k))} }
+                add(FlixoraDownload(o.optString("id"),o.optString("title"),o.optString("subtitle"),o.optString("poster"),
+                    o.optString("url"),headers,o.optString("path"),o.optLong("downloaded"),o.optLong("total"),
+                    o.optLong("speed"),o.optString("status","Queued"),o.optString("quality"),o.optLong("duration")))
             }
         }
     }
-
-    fun get(context: Context, id: String) = all(context).firstOrNull { it.id == id }
-
-    @Synchronized fun put(context: Context, record: FlixoraDownload) {
-        val records = all(context).filterNot { it.id == record.id } + record
-        val array = JSONArray()
-        records.forEach { r ->
-            val h = JSONObject(); r.headers.forEach { (k,v) -> h.put(k,v) }
-            array.put(JSONObject().put("id",r.id).put("title",r.title).put("subtitle",r.subtitle)
-                .put("poster",r.poster).put("url",r.sourceUrl).put("headers",h).put("path",r.filePath)
-                .put("downloaded",r.downloaded).put("total",r.total).put("speed",r.speed).put("status",r.status))
+    fun get(context:Context,id:String)=all(context).firstOrNull{it.id==id}
+    @Synchronized fun put(context:Context,r:FlixoraDownload) {
+        val a=JSONArray()
+        (all(context).filterNot{it.id==r.id}+r).forEach { d ->
+            val h=JSONObject(); d.headers.forEach{(k,v)->h.put(k,v)}
+            a.put(JSONObject().put("id",d.id).put("title",d.title).put("subtitle",d.subtitle).put("poster",d.poster)
+                .put("url",d.sourceUrl).put("headers",h).put("path",d.filePath).put("downloaded",d.downloaded)
+                .put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds))
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_RECORDS,array.toString()).apply()
+        context.getSharedPreferences(PREFS,0).edit().putString(KEY_RECORDS,a.toString()).apply()
     }
-
-    fun setPaused(context: Context, id: String, paused: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("paused_$id", paused).apply()
+    fun enqueue(context:Context,title:String,subtitle:String,poster:String,url:String,headers:Map<String,String>,
+                quality:String,durationSeconds:Long=0L):String {
+        val id=UUID.randomUUID().toString()
+        val ext=if(url.substringBefore("?").endsWith(".m3u8",true)) "m3u8" else "mp4"
+        val dir=File(context.getExternalFilesDir(null),"downloads/$id"); dir.mkdirs()
+        val file=File(dir,if(ext=="m3u8") "offline.m3u8" else "video.mp4")
+        put(context,FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued",quality,durationSeconds))
+        enqueueWork(context,id); return id
     }
-    fun isPaused(context: Context, id: String) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("paused_$id", false)
-
-    fun enqueue(context: Context, title: String, subtitle: String, poster: String, url: String, headers: Map<String,String>): String {
-        val id = UUID.randomUUID().toString()
-        val safe = title.replace(Regex("[^A-Za-z0-9._-]"), "_").take(70)
-        val file = File(File(context.getExternalFilesDir(null), "downloads"), "${safe}_${id.take(8)}.mp4")
-        file.parentFile?.mkdirs()
-        put(context, FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued"))
-        enqueueWork(context,id)
-        return id
+    private fun enqueueWork(context:Context,id:String) {
+        val req=OneTimeWorkRequestBuilder<FlixoraDownloadWorker>().setInputData(Data.Builder().putString("download_id",id).build()).addTag("flixora-download").build()
+        WorkManager.getInstance(context).enqueueUniqueWork("flixora_download_$id",ExistingWorkPolicy.REPLACE,req)
     }
-
-    fun enqueueWork(context: Context, id: String) {
-        val request = OneTimeWorkRequestBuilder<FlixoraDownloadWorker>()
-            .setInputData(Data.Builder().putString("download_id",id).build()).build()
-        WorkManager.getInstance(context).enqueueUniqueWork("flixora_download_$id", ExistingWorkPolicy.REPLACE, request)
-    }
-
-    fun pause(context: Context, id: String) {
-        setPaused(context,id,true)
+    fun pause(context:Context,id:String) {
+        context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",true).apply()
         WorkManager.getInstance(context).cancelUniqueWork("flixora_download_$id")
-        get(context,id)?.let { put(context,it.copy(status="Paused",speed=0)) }
+        get(context,id)?.let{put(context,it.copy(status="Paused",speed=0))}
     }
-
-    fun resume(context: Context, id: String) {
-        setPaused(context,id,false)
-        get(context,id)?.let { put(context,it.copy(status="Queued",speed=0)) }
+    fun resume(context:Context,id:String) {
+        context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",false).apply()
+        get(context,id)?.let{put(context,it.copy(status="Queued",speed=0))}
         enqueueWork(context,id)
+    }
+    fun isPaused(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("paused_$id",false)
+    fun delete(context:Context,id:String) {
+        WorkManager.getInstance(context).cancelUniqueWork("flixora_download_$id")
+        get(context,id)?.let{File(it.filePath).parentFile?.deleteRecursively()}
+        val a=JSONArray(); all(context).filterNot{it.id==id}.forEach{d->
+            val h=JSONObject();d.headers.forEach{(k,v)->h.put(k,v)}
+            a.put(JSONObject().put("id",d.id).put("title",d.title).put("subtitle",d.subtitle).put("poster",d.poster).put("url",d.sourceUrl).put("headers",h).put("path",d.filePath).put("downloaded",d.downloaded).put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds))
+        }
+        context.getSharedPreferences(PREFS,0).edit().putString(KEY_RECORDS,a.toString()).remove("paused_$id").apply()
     }
 }
 
-internal class FlixoraDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val id = inputData.getString("download_id") ?: return@withContext Result.failure()
-        val record = FlixoraDownloadStore.get(applicationContext,id) ?: return@withContext Result.failure()
-        if (FlixoraDownloadStore.isPaused(applicationContext,id)) return@withContext Result.success()
-        val file = File(record.filePath)
-        file.parentFile?.mkdirs()
-        var connection: HttpURLConnection? = null
+private data class HlsVariant(val url:String,val height:Int,val bandwidth:Long)
+private data class HlsSegment(val url:String,val duration:Double,val range:String?=null)
+
+internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
+    private fun connection(url:String,headers:Map<String,String>):HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout=25000;readTimeout=45000;instanceFollowRedirects=true;headers.forEach{(k,v)->setRequestProperty(k,v)} }
+    private fun readText(url:String,headers:Map<String,String>):String = connection(url,headers).let { c->try{c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()} }
+    private fun resolve(url:String,base:String)=URL(URL(base),url).toString()
+    private fun update(r:FlixoraDownload,downloaded:Long,total:Long,speed:Long,status:String,duration:Long=r.durationSeconds) {
+        FlixoraDownloadStore.put(applicationContext,r.copy(downloaded=downloaded,total=total,speed=speed,status=status,durationSeconds=duration))
+    }
+    override suspend fun doWork():Result=withContext(Dispatchers.IO) {
+        val id=inputData.getString("download_id")?:return@withContext Result.failure()
+        var r=FlixoraDownloadStore.get(applicationContext,id)?:return@withContext Result.failure()
+        val root=File(r.filePath).parentFile?:return@withContext Result.failure();root.mkdirs()
         try {
-            connection = (URL(record.sourceUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20000; readTimeout = 30000; instanceFollowRedirects = true
-                record.headers.forEach { (k,v) -> setRequestProperty(k,v) }
-                if (file.exists() && file.length() > 0) setRequestProperty("Range","bytes=${file.length()}-")
-                connect()
-            }
-            val code = connection.responseCode
-            if (code !in 200..299 && code != 206) throw IllegalStateException("HTTP $code")
-            val append = code == 206 && file.exists() && file.length() > 0
-            if (!append && file.exists()) file.delete()
-            val base = if (append) file.length() else 0L
-            val responseLength = connection.getHeaderFieldLong("Content-Length",-1L)
-            val total = if (responseLength > 0) base + responseLength else connection.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull() ?: -1L
-            FlixoraDownloadStore.put(applicationContext,record.copy(status="Downloading",downloaded=base,total=total))
-            var lastBytes = base
-            var lastTime = System.currentTimeMillis()
-            connection.inputStream.use { input ->
-                java.io.FileOutputStream(file, append).buffered().use { output ->
-                    if (append) {
-                        // Existing bytes are retained; this stream writes only the remaining range.
-                    }
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        if (isStopped || FlixoraDownloadStore.isPaused(applicationContext,id)) {
-                            FlixoraDownloadStore.get(applicationContext,id)?.let { FlixoraDownloadStore.put(applicationContext,it.copy(status="Paused",speed=0)) }
-                            return@withContext Result.success()
-                        }
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer,0,count)
-                        val now = System.currentTimeMillis()
-                        val bytes = file.length()
-                        val speed = if (now > lastTime) ((bytes-lastBytes)*1000L/(now-lastTime)).coerceAtLeast(0) else 0
-                        FlixoraDownloadStore.get(applicationContext,id)?.let { FlixoraDownloadStore.put(applicationContext,it.copy(downloaded=bytes,total=total,speed=speed,status="Downloading")) }
-                        setProgress(Data.Builder().putLong("downloaded",bytes).putLong("total",total).putLong("speed",speed).build())
-                        if (now-lastTime >= 900) { lastBytes=bytes; lastTime=now }
-                    }
-                }
-            }
-            val finalSize = file.length()
-            FlixoraDownloadStore.get(applicationContext,id)?.let {
-                FlixoraDownloadStore.put(applicationContext,it.copy(downloaded=finalSize,total=if(total>0) total else finalSize,speed=0,status="Completed"))
-            }
+            val sourceText=if(r.sourceUrl.substringBefore("?").endsWith(".m3u8",true)) readText(r.sourceUrl,r.headers) else ""
+            if(sourceText.isNotEmpty()) downloadHls(r,root,sourceText) else downloadFile(r,File(r.filePath))
             Result.success()
-        } catch (e: Exception) {
-            FlixoraDownloadStore.get(applicationContext,id)?.let { FlixoraDownloadStore.put(applicationContext,it.copy(downloaded=file.length(),speed=0,status=if(FlixoraDownloadStore.isPaused(applicationContext,id)) "Paused" else "Failed")) }
-            if (FlixoraDownloadStore.isPaused(applicationContext,id)) Result.success() else Result.retry()
-        } finally { connection?.disconnect() }
+        } catch(e:Exception) {
+            val latest=FlixoraDownloadStore.get(applicationContext,id)?:r
+            if(FlixoraDownloadStore.isPaused(applicationContext,id)||isStopped) {
+                update(latest,latest.downloaded,latest.total,0,"Paused"); Result.success()
+            } else {
+                update(latest,File(latest.filePath).length(),latest.total,0,"Failed"); Result.retry()
+            }
+        }
+    }
+    private fun downloadFile(r:FlixoraDownload,file:File) {
+        file.parentFile?.mkdirs()
+        val offset=if(file.exists())file.length() else 0L
+        val c=connection(r.sourceUrl,r.headers)
+        try {
+            if(offset>0)c.setRequestProperty("Range","bytes=$offset-")
+            c.connect()
+            val code=c.responseCode
+            if(code !in 200..299) error("Download server returned HTTP $code")
+            val append=offset>0&&code==206
+            if(!append&&file.exists())file.delete()
+            val base=if(append)offset else 0L
+            val len=c.getHeaderFieldLong("Content-Length",-1L)
+            val total=if(len>0)base+len else c.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()?:-1L
+            var downloaded=base;var last=base;var lastAt=System.currentTimeMillis()
+            c.inputStream.use{input->FileOutputStream(file,append).buffered().use{out->
+                val b=ByteArray(128*1024)
+                while(true){
+                    if(isStopped||FlixoraDownloadStore.isPaused(applicationContext,r.id))throw InterruptedException("Paused")
+                    val n=input.read(b);if(n<0)break;out.write(b,0,n);downloaded+=n
+                    val now=System.currentTimeMillis()
+                    if(now-lastAt>=800){val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L);update(r,downloaded,total,speed,"Downloading");last=downloaded;lastAt=now}
+                }
+            }}
+            update(r,file.length(),if(total>0)total else file.length(),0,"Completed")
+        }finally{c.disconnect()}
+    }
+    private fun downloadHls(r:FlixoraDownload,root:File,initial:String) {
+        var playlistUrl=r.sourceUrl
+        var text=initial
+        if(text.contains("#EXT-X-STREAM-INF")) {
+            val lines=text.lines();val variants=mutableListOf<HlsVariant>()
+            for(i in lines.indices) if(lines[i].startsWith("#EXT-X-STREAM-INF")) {
+                val next=lines.drop(i+1).firstOrNull{it.isNotBlank()&&!it.startsWith("#")}?:continue
+                val res=Regex("RESOLUTION=\\d+x(\\d+)",RegexOption.IGNORE_CASE).find(lines[i])?.groupValues?.get(1)?.toIntOrNull()?:0
+                val bw=Regex("BANDWIDTH=(\\d+)").find(lines[i])?.groupValues?.get(1)?.toLongOrNull()?:0L
+                variants+=HlsVariant(resolve(next,playlistUrl),res,bw)
+            }
+            val target=when{r.quality.contains("1080")->1080;r.quality.contains("720")->720;else->480}
+            val selected=variants.minByOrNull{ kotlin.math.abs(it.height-target).toLong()*1000000L+it.bandwidth/1000000L }?:error("No HLS variant found")
+            playlistUrl=selected.url;text=readText(playlistUrl,r.headers)
+            if(text.contains("#EXT-X-STREAM-INF")) error("Nested HLS master playlists are not supported by this source")
+        }
+        if(!text.contains("#EXT-X-ENDLIST")) error("This HLS source is live or incomplete; offline download needs a VOD playlist")
+        val lines=text.lines();val duration=lines.mapNotNull{Regex("#EXTINF:([0-9.]+)").find(it)?.groupValues?.get(1)?.toDoubleOrNull()}.sum().toLong()
+        val segments=mutableListOf<HlsSegment>()
+        for(i in lines.indices) if(lines[i].startsWith("#EXTINF:")) {
+            val next=lines.drop(i+1).firstOrNull{it.isNotBlank()&&!it.startsWith("#")}?:continue
+            val d=Regex("#EXTINF:([0-9.]+)").find(lines[i])?.groupValues?.get(1)?.toDoubleOrNull()?:0.0
+            segments+=HlsSegment(resolve(next,playlistUrl),d)
+        }
+        if(segments.isEmpty()) error("HLS playlist contains no media segments")
+        val keyFiles=mutableMapOf<String,String>()
+        val rewritten=mutableListOf<String>();var segIndex=0;var downloaded=0L;var total=0L;var last=0L;var lastAt=System.currentTimeMillis()
+        for(line in lines) {
+            if(line.startsWith("#EXT-X-KEY")&&line.contains("URI=")) {
+                val uri=Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)?:error("Unsupported HLS encryption key")
+                val method=Regex("METHOD=([^,]+)").find(line)?.groupValues?.get(1).orEmpty()
+                if(method!="AES-128") error("DRM-protected HLS cannot be saved for offline playback")
+                val absolute=resolve(uri,playlistUrl)
+                val local=keyFiles.getOrPut(absolute) {
+                    val keyName="key_${keyFiles.size}.bin";val c=connection(absolute,r.headers)
+                    try{c.inputStream.use{it.copyTo(FileOutputStream(File(root,keyName)))}}finally{c.disconnect()}
+                    keyName
+                }
+                rewritten+=line.replace(uri,local);continue
+            }
+            if(line.startsWith("#EXT-X-MAP")&&line.contains("URI=")) {
+                val uri=Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)?:error("Invalid HLS init map")
+                val absolute=resolve(uri,playlistUrl);val name="init.bin";fetchToFile(absolute,File(root,name),r.headers)
+                rewritten+=line.replace(uri,name);continue
+            }
+            if(line.isNotBlank()&&!line.startsWith("#")) {
+                val seg=segments.getOrNull(segIndex++)?:continue
+                val name="segment_${segIndex.toString().padStart(5,'0')}.bin";val file=File(root,name)
+                if(!file.exists()||file.length()==0L) fetchToFile(seg.url,file,r.headers)
+                downloaded+=file.length();total+=file.length()
+                val now=System.currentTimeMillis();val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L)
+                update(r,downloaded,total,speed,"Downloading",duration);last=downloaded;lastAt=now
+                rewritten+=name
+            } else rewritten+=line
+        }
+        File(r.filePath).writeText(rewritten.joinToString("\n"))
+        update(r,downloaded,total,0,"Completed",duration)
+    }
+    private fun fetchToFile(url:String,file:File,headers:Map<String,String>) {
+        if(FlixoraDownloadStore.isPaused(applicationContext,inputData.getString("download_id").orEmpty())||isStopped)throw InterruptedException("Paused")
+        val c=connection(url,headers)
+        try{if(c.responseCode !in 200..299)error("HLS segment HTTP ${c.responseCode}");c.inputStream.use{input->FileOutputStream(file).use{input.copyTo(it,128*1024)}}}finally{c.disconnect()}
     }
 }
