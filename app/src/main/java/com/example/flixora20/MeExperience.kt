@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -198,12 +199,12 @@ internal fun FlixoraMeScreen(
                         Text("Visitor", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text("Choose your avatar", color = MeMuted, fontSize = 12.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MeSmallAction("Random") {
+                            MeSmallAction("Random", onClick = {
                                 avatarUri = ""
                                 randomAvatar = (randomAvatar + 1) % avatarOptions.size
                                 MePreferences.setAvatar(context, "")
-                            }
-                            MeSmallAction("Gallery") { galleryPicker.launch(arrayOf("image/*")) }
+                            })
+                            MeSmallAction("Gallery", onClick = { galleryPicker.launch(arrayOf("image/*")) })
                         }
                     }
                     MeSmallAction("Login", onLogin, gold = true)
