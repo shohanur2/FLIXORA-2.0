@@ -1,12 +1,18 @@
 package com.example.flixora20
 
 import android.content.Context
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.ForegroundInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -91,6 +97,20 @@ private data class HlsVariant(val url:String,val height:Int,val bandwidth:Long)
 private data class HlsSegment(val url:String,val duration:Double,val range:String?=null)
 
 internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):CoroutineWorker(context,params) {
+    private fun createDownloadForegroundInfo(id:String,title:String):ForegroundInfo {
+        val manager=applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O) manager.createNotificationChannel(NotificationChannel("flixora_downloads","FLIXORA downloads",NotificationManager.IMPORTANCE_LOW))
+        val notification=NotificationCompat.Builder(applicationContext,"flixora_downloads")
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("Downloading with FLIXORA")
+            .setContentText(title)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        val notificationId=id.hashCode().and(0x7fffffff)
+        return if(Build.VERSION.SDK_INT>=29) ForegroundInfo(notificationId,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else ForegroundInfo(notificationId,notification)
+    }
     private fun connection(url:String,headers:Map<String,String>):HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout=25000;readTimeout=45000;instanceFollowRedirects=true;headers.forEach{(k,v)->setRequestProperty(k,v)} }
     private fun readText(url:String,headers:Map<String,String>):String = connection(url,headers).let { c->try{c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()} }
@@ -101,6 +121,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
         val id=inputData.getString("download_id")?:return@withContext Result.failure()
         var r=FlixoraDownloadStore.get(applicationContext,id)?:return@withContext Result.failure()
+        setForeground(createDownloadForegroundInfo(id, r.title))
         val root=File(r.filePath).parentFile?:return@withContext Result.failure();root.mkdirs()
         try {
             val sourceText=if(r.sourceUrl.substringBefore("?").endsWith(".m3u8",true)) readText(r.sourceUrl,r.headers) else ""
