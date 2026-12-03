@@ -656,6 +656,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var providerLoading by remember(item.id) { mutableStateOf(false) }
     var providerMessage by remember(item.id) { mutableStateOf<String?>(null) }
     var showSubtitleStyleDialog by remember(item.id) { mutableStateOf(false) }
+    var bilingualEnabled by remember(item.id) { mutableStateOf(false) }
     var subtitleDelayMs by remember(item.id) { mutableStateOf(subtitlePrefs.getLong("delay_ms", 0L)) }
     var subtitleStyle by remember(item.id) {
         mutableStateOf(FlixoraSubtitleStyle(
@@ -1106,7 +1107,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     }
                 }
 
-                if (showLanguagePanel || showQualityPanel || showSubtitlePanel || showSettingsPanel) {
+                if (showLanguagePanel || showQualityPanel || showSettingsPanel) {
                     Column(
                         Modifier.align(Alignment.BottomEnd)
                             .padding(end = 14.dp, bottom = if (isLandscape) 86.dp else 48.dp)
@@ -1304,6 +1305,75 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                     }
                 }
+                }
+
+                if (showSubtitlePanel) {
+                    FlixoraReferenceSubtitlePopup(
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .width(if (isLandscape) maxWidth * 0.40f else maxWidth * 0.94f)
+                            .fillMaxHeight()
+                            .padding(vertical = if (isLandscape) 7.dp else 12.dp, horizontal = 7.dp),
+                        isLandscape = isLandscape,
+                        streams = streams,
+                        subtitles = subtitles,
+                        importedSubtitle = importedSubtitle,
+                        importedEnabled = importedSubtitleEnabled,
+                        selectedSubtitle = selectedSubtitle,
+                        selectedStream = selectedStream,
+                        providerOptions = providerOptions,
+                        providerLoading = providerLoading,
+                        providerMessage = providerMessage,
+                        bilingualEnabled = bilingualEnabled,
+                        delayMs = subtitleDelayMs,
+                        onBilingualChange = { bilingualEnabled = it },
+                        onSelectStream = { selectedStream = it; showSubtitlePanel = false },
+                        onSelectSubtitle = { selectedSubtitle = it; importedSubtitleEnabled = false; showSubtitlePanel = false },
+                        onToggleSubtitle = { enabled ->
+                            if (!enabled) { selectedSubtitle = null; importedSubtitleEnabled = false }
+                            else if (importedSubtitle != null) { importedSubtitleEnabled = true; selectedSubtitle = null }
+                            else if (subtitles.isNotEmpty()) selectedSubtitle = subtitles.first().label
+                        },
+                        onSearch = {
+                            if (!providerLoading) {
+                                providerLoading = true
+                                providerMessage = null
+                                scope.launch {
+                                    runCatching {
+                                        SubtitleProviderRepository.search(item.title, item.year, item.isSeries, selectedSeason, selectedEpisode)
+                                    }.onSuccess { results ->
+                                        providerOptions = results
+                                        providerMessage = if (results.isEmpty()) "No provider subtitles found." else "${results.size} subtitle options found."
+                                    }.onFailure { providerMessage = it.message ?: "Subtitle search failed." }
+                                    providerLoading = false
+                                }
+                            }
+                        },
+                        onDownload = { option ->
+                            if (!providerLoading) {
+                                providerLoading = true
+                                providerMessage = "Downloading ${option.provider}…"
+                                scope.launch {
+                                    runCatching {
+                                        SubtitleProviderRepository.download(context, option, item.isSeries, selectedSeason, selectedEpisode)
+                                    }.onSuccess { document ->
+                                        importedSubtitle = document
+                                        importedSubtitleEnabled = true
+                                        selectedSubtitle = null
+                                        providerMessage = "${playerLanguageName(option.language)} subtitle loaded."
+                                        showSubtitlePanel = false
+                                    }.onFailure { providerMessage = it.message ?: "Could not download this subtitle." }
+                                    providerLoading = false
+                                }
+                            }
+                        },
+                        onImport = { subtitleImportLauncher.launch(arrayOf("text/*", "application/octet-stream", "application/x-subrip")) },
+                        onStyle = { showSubtitleStyleDialog = true },
+                        onDelayChange = {
+                            subtitleDelayMs = it
+                            subtitlePrefs.edit().putLong("delay_ms", it).apply()
+                        },
+                        onClose = { showSubtitlePanel = false }
+                    )
                 }
 
                 if (isLandscape && sceneLocked && showUnlockHint) {
@@ -2137,6 +2207,145 @@ internal fun MiniPlayerLayer(
                         update = { view -> view.player = activeSession.player },
                         modifier = Modifier.fillMaxSize()
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun FlixoraGlassToggle(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Box(
+        Modifier.width(46.dp).height(25.dp).clip(RoundedCornerShape(20.dp))
+            .background(if (enabled) Color(0xFFD6AD55) else Color(0xFF555555))
+            .clickable { onChange(!enabled) }.padding(3.dp),
+        contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(Modifier.size(19.dp).clip(CircleShape).background(Color.White))
+    }
+}
+
+@Composable
+private fun FlixoraReferenceSubtitlePopup(
+    modifier: Modifier,
+    isLandscape: Boolean,
+    streams: List<PlayerStream>,
+    subtitles: List<PlayerSubtitle>,
+    importedSubtitle: FlixoraSubtitleDocument?,
+    importedEnabled: Boolean,
+    selectedSubtitle: String?,
+    selectedStream: PlayerStream?,
+    providerOptions: List<FlixoraSubtitleOption>,
+    providerLoading: Boolean,
+    providerMessage: String?,
+    bilingualEnabled: Boolean,
+    delayMs: Long,
+    onBilingualChange: (Boolean) -> Unit,
+    onSelectStream: (PlayerStream) -> Unit,
+    onSelectSubtitle: (String) -> Unit,
+    onToggleSubtitle: (Boolean) -> Unit,
+    onSearch: () -> Unit,
+    onDownload: (FlixoraSubtitleOption) -> Unit,
+    onImport: () -> Unit,
+    onStyle: () -> Unit,
+    onDelayChange: (Long) -> Unit,
+    onClose: () -> Unit
+) {
+    val gold = Color(0xFFD6AD55)
+    val line = Color.White.copy(alpha = 0.13f)
+    Row(
+        modifier.clip(RoundedCornerShape(13.dp))
+            .background(Color(0xB8090909))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(13.dp))
+    ) {
+        Column(Modifier.weight(0.92f).fillMaxHeight()) {
+            Text("Audio", color = Color.White, fontSize = if (isLandscape) 22.sp else 19.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 17.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp)) {
+                Row(Modifier.fillMaxWidth().clickable {
+                    selectedStream?.let(onSelectStream)
+                }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Original Audio", color = Color.White, fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
+                    if (selectedStream == null || streams.firstOrNull() == selectedStream) Text("✓", color = gold, fontSize = 20.sp)
+                }
+                streams.distinctBy { it.language.ifBlank { it.label } }.forEach { stream ->
+                    val name = playerLanguageName(stream.language.ifBlank { stream.label })
+                    Row(Modifier.fillMaxWidth().clickable { onSelectStream(stream) }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (name == "Audio") stream.label.ifBlank { "Audio" } else "$name dub",
+                            color = if (selectedStream == stream) gold else Color.White,
+                            fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
+                        if (selectedStream == stream) Text("✓", color = gold, fontSize = 20.sp)
+                    }
+                }
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+        Column(Modifier.weight(1.38f).fillMaxHeight()) {
+            Row(Modifier.fillMaxWidth().padding(start = 17.dp, end = 13.dp, top = 15.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Subtitle", color = Color.White, fontSize = if (isLandscape) 22.sp else 19.sp, modifier = Modifier.weight(1f))
+                FlixoraGlassToggle(selectedSubtitle != null || importedEnabled, onToggleSubtitle)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Bilingual", color = Color.White, fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
+                FlixoraGlassToggle(bilingualEnabled, onBilingualChange)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 17.dp)) {
+                subtitles.forEach { subtitle ->
+                    val language = playerLanguageName(subtitle.label)
+                    Row(Modifier.fillMaxWidth().clickable { onSelectSubtitle(subtitle.label) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(language, color = if (selectedSubtitle == subtitle.label && !importedEnabled) gold else Color.White,
+                            fontSize = if (isLandscape) 17.sp else 14.sp, modifier = Modifier.weight(1f))
+                        if (selectedSubtitle == subtitle.label && !importedEnabled) Text("✓", color = gold, fontSize = 20.sp)
+                    }
+                }
+                if (importedSubtitle != null) {
+                    Row(Modifier.fillMaxWidth().clickable { onSelectSubtitle(importedSubtitle.language) }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (importedSubtitle.language == "und") "Imported subtitle" else playerLanguageName(importedSubtitle.language),
+                            color = if (importedEnabled) gold else Color.White, fontSize = if (isLandscape) 17.sp else 14.sp,
+                            modifier = Modifier.weight(1f))
+                        if (importedEnabled) Text("✓", color = gold, fontSize = 20.sp)
+                    }
+                }
+                providerOptions.forEach { option ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !providerLoading) { onDownload(option) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(playerLanguageName(option.language), color = Color.White, fontSize = 13.sp)
+                            Text(option.provider + " · " + option.releaseName.take(26), color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp, maxLines = 1)
+                        }
+                        Text("↓", color = gold, fontSize = 18.sp)
+                    }
+                }
+                if (providerMessage != null) Text(providerMessage, color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
+            }
+            Column {
+                Row(Modifier.fillMaxWidth().height(1.dp).background(line)) {}
+                Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onStyle).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Text("▧  Style", color = Color.White, fontSize = if (isLandscape) 16.sp else 13.sp)
+                    }
+                    Box(Modifier.width(1.dp).height(30.dp).background(line))
+                    Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onSearch).padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Text(if (providerLoading) "Loading…" else "↓  Download", color = Color.White, fontSize = if (isLandscape) 15.sp else 12.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().height(42.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).fillMaxHeight().clickable(onClick = onImport).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Text("Import", color = gold, fontSize = 13.sp)
+                    }
+                    Row(Modifier.weight(1f).fillMaxHeight().clickable {
+                        onDelayChange((delayMs + 500L).coerceAtMost(10000L))
+                    }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        Text("Delay  ${if (delayMs >= 0) "+" else ""}${"%.1f".format(delayMs / 1000f)}s", color = Color.White, fontSize = 12.sp)
+                    }
                 }
             }
         }
