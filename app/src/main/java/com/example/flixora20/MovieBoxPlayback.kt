@@ -1727,11 +1727,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             }
                             if (item.isSeries && seasons.isNotEmpty()) Box(Modifier.weight(1f)) {
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF4A4A4A), RoundedCornerShape(8.dp)).clickable { downloadSeasonExpanded = true }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Season ${downloadSeason.toString().padStart(2, "0")}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                    Text("Season ${downloadSeason.toString().padStart(2, '0')}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
                                     Text("⌄", color = PlayerMuted, fontSize = 16.sp)
                                 }
                                 DropdownMenu(expanded = downloadSeasonExpanded, onDismissRequest = { downloadSeasonExpanded = false }) {
-                                    seasons.forEach { season -> DropdownMenuItem(text = { Text("Season ${season.first.toString().padStart(2, "0")}") }, onClick = { downloadSeason = season.first; downloadEpisodes = emptySet(); downloadSeasonExpanded = false }) }
+                                    seasons.forEach { season -> DropdownMenuItem(text = { Text("Season ${season.first.toString().padStart(2, '0')}") }, onClick = { downloadSeason = season.first; downloadEpisodes = emptySet(); downloadSeasonExpanded = false }) }
                                 }
                             }
                         }
