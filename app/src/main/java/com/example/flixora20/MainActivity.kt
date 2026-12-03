@@ -5,6 +5,7 @@ import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import com.example.flixora20.data.ComingSoonRequestRepository
 import android.os.Bundle
+import android.widget.Toast
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.os.Build
@@ -410,6 +411,18 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+    val showOfflineMessage = {
+        Toast.makeText(appContext, "Connect to the internet to view this content.", Toast.LENGTH_SHORT).show()
+    }
+    val openHomeItem: (FlixoraMediaItem) -> Unit = { item ->
+        if (!hasValidatedInternet) {
+            showOfflineMessage()
+        } else {
+            selectedItem = item
+            selectedComingSoon = isComingSoonItem(item)
+            showPlayer = false
+        }
+    }
     val navPulseTransition = rememberInfiniteTransition(label = "flixoraLogoPulse")
     val navPulse by navPulseTransition.animateFloat(
         initialValue = 0f,
@@ -470,20 +483,26 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             feedError = null
             launch { preloadHomeArtwork(appContext, cached) }
         }
+        if (!hasValidatedInternet && cached.isEmpty()) {
+            feedError = "offline"
+        }
+    }
+
+    LaunchedEffect(hasValidatedInternet) {
+        if (!hasValidatedInternet) {
+            if (homeSections.isEmpty()) feedError = "offline"
+            return@LaunchedEffect
+        }
         runCatching {
             SparkBoxCoreRepository.setSafeContentFilter()
             SparkBoxCoreRepository.refreshHome(appContext)
+        }.onSuccess {
+            homeSections = it
+            feedError = null
+            launch { preloadHomeArtwork(appContext, it) }
+        }.onFailure {
+            if (homeSections.isEmpty()) feedError = "unavailable"
         }
-            .onSuccess {
-                homeSections = it
-                feedError = null
-                launch { preloadHomeArtwork(appContext, it) }
-            }
-            .onFailure {
-                if (homeSections.isEmpty()) {
-                    feedError = it.message ?: "Unable to load content"
-                }
-            }
     }
 
     if (selectedItem != null) {
@@ -531,6 +550,9 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                 item = currentItem,
                 onBack = { selectedItem = null; selectedComingSoon = false },
                 onPlay = {
+                    if (!hasValidatedInternet) {
+                        showOfflineMessage()
+                    } else {
                     val activeMini = miniPlayerSession
                     if (activeMini != null && activeMini.item.id == currentItem.id) {
                         expandMiniPlayer(activeMini)
@@ -546,6 +568,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                             hostActivity?.setActivePlayer(null)
                         }
                         showPlayer = true
+                    }
                     }
                 }
             )
@@ -564,7 +587,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             sections = homeSections,
             initialCategory = selectedBrowseCategory!!,
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
-            onItemClick = { selectedBrowseCategory = null; selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false },
+            onItemClick = { if (hasValidatedInternet) { selectedBrowseCategory = null; openHomeItem(it) } else showOfflineMessage() },
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
@@ -600,7 +623,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                     searchLoading = false
                 }
             },
-            onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false; showSearch = false },
+            onItemClick = { if (hasValidatedInternet) { showSearch = false; openHomeItem(it) } else showOfflineMessage() },
             onBack = { showSearch = false; keyboard?.hide() },
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
@@ -636,7 +659,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
             category = categories[selectedCategory],
             sections = homeSections,
             onBack = { selectedCategory = -1 },
-            onItemClick = { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
+            onItemClick = { openHomeItem(it) }
         )
         MiniPlayerLayer(
             session = miniPlayerSession,
@@ -743,11 +766,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                     .background(Background)
                     .clipToBounds()
                     .clickable {
-                        heroItems.getOrNull(heroIndex)?.let { tappedItem ->
-                            selectedItem = tappedItem
-                            selectedComingSoon = isComingSoonItem(tappedItem)
-                            showPlayer = false
-                        }
+                        heroItems.getOrNull(heroIndex)?.let(openHomeItem)
                     }
                     .pointerInput(heroItems.size) {
                         var dragDistance = 0f
@@ -908,9 +927,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                                         .clip(RoundedCornerShape(40.dp))
                                         .background(Color.White)
                                         .clickable {
-                                            selectedItem = heroItem
-                                            selectedComingSoon = isComingSoonItem(heroItem)
-                                            showPlayer = !selectedComingSoon
+                                            if (!hasValidatedInternet) showOfflineMessage()
+                                            else {
+                                                selectedItem = heroItem
+                                                selectedComingSoon = isComingSoonItem(heroItem)
+                                                showPlayer = !selectedComingSoon
+                                            }
                                         }
                                         .padding(horizontal = 20.dp, vertical = 11.dp),
                                     contentAlignment = Alignment.Center
@@ -952,11 +974,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                                         .size(40.dp)
                                         .border(1.2.dp, Color.White.copy(alpha = 0.82f), CircleShape)
                                         .clip(CircleShape)
-                                        .clickable {
-                                            selectedItem = heroItem
-                                            selectedComingSoon = isComingSoonItem(heroItem)
-                                            showPlayer = false
-                                        },
+                                        .clickable { openHomeItem(heroItem) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text("ⓘ", color = Color.White, fontSize = 19.sp)
@@ -1007,24 +1025,13 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
 
             if (visibleSections.isEmpty()) {
                 if (feedError != null) {
-                    Column(
+                    Text(
+                        if (feedError == "offline") "Connect to the internet to load your content."
+                        else "Content is temporarily unavailable. Please try again.",
+                        color = MutedText,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            "Content could not be loaded. Diagnostic details:",
-                            color = MutedText,
-                            fontSize = 12.sp
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            feedError.orEmpty(),
-                            color = Color(0xFFFFC857),
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-                if (feedError == null && homeSections.isNotEmpty()) {
-                    Text("No ${(categories.getOrNull(selectedCategory) ?: "Home")} content found in the current MovieBox feed.", color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    )
                 }
                 Spacer(Modifier.height(18.dp))
                 SectionHeading(categories.getOrNull(selectedCategory) ?: "Content")
@@ -1040,7 +1047,7 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                             selectedComingSoon = true
                             showPlayer = false
                         }
-                    }) { selectedItem = it; selectedComingSoon = isComingSoonItem(it); showPlayer = false }
+                    }) { openHomeItem(it) }
                     if (section.title.equals("Trending Now", ignoreCase = true)) {
                         BrowseCategoryStrip(sections = homeSections) {
                             selectedNavigation = 1
@@ -1482,7 +1489,7 @@ private fun BrowseSectorScreen(
             }
             if (filtered.isEmpty()) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                    Text("No matching content found in the available MovieBox feed",
+                    Text("No matching titles found.",
                         color = MutedText, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
