@@ -412,7 +412,8 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
-    var selectedNavigation by remember { mutableIntStateOf(if ((LocalContext.current as? MainActivity)?.intent?.getBooleanExtra("flixora_open_downloads", false) == true) 3 else 0) }
+    val initialSelectedNavigation = if ((LocalContext.current as? MainActivity)?.intent?.getBooleanExtra("flixora_open_downloads", false) == true) 3 else 0
+    var selectedNavigation by remember { mutableIntStateOf(initialSelectedNavigation) }
     var showMeSettings by remember { mutableStateOf(false) }
     var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
