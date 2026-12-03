@@ -14,9 +14,15 @@ import android.os.Build
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.app.Activity
+import android.os.SystemClock
+import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -35,6 +41,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.border
@@ -70,6 +77,8 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -502,6 +511,15 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                     modifier = Modifier.fillMaxSize()
                 )
 
+                // Gesture surface stays inside the player viewport; the status-bar edge remains untouched.
+                PlayerGestureSurface(
+                    player = player,
+                    context = context,
+                    activity = activity,
+                    isLandscape = isLandscape,
+                    modifier = Modifier.fillMaxSize()
+                )
+
                 // FLIXORA Build 1685 player overlay: transparent top and bottom controls.
                 Box(
                     Modifier.fillMaxSize().background(
@@ -719,6 +737,64 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                                     if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                     else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                             })
+                        }
+                    }
+                }
+
+                if (isLandscape && playbackDuration > 0L) {
+                    Column(
+                        Modifier.align(Alignment.CenterEnd)
+                            .padding(end = 18.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xB8101010))
+                            .border(BorderStroke(1.dp, gold.copy(alpha = 0.72f)), RoundedCornerShape(22.dp))
+                            .padding(horizontal = 9.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Canvas(
+                            Modifier.width(22.dp).height(148.dp)
+                                .pointerInput(playbackDuration) {
+                                    detectTapGestures { point ->
+                                        val fraction = (1f - point.y / size.height).coerceIn(0f, 1f)
+                                        val target = (fraction * playbackDuration).toLong()
+                                        playbackPosition = target
+                                        player?.seekTo(target)
+                                    }
+                                }
+                                .pointerInput(playbackDuration) {
+                                    detectDragGestures { change, _ ->
+                                        val fraction = (1f - change.position.y / size.height).coerceIn(0f, 1f)
+                                        val target = (fraction * playbackDuration).toLong()
+                                        playbackPosition = target
+                                        player?.seekTo(target)
+                                        change.consume()
+                                    }
+                                }
+                        ) {
+                            val x = size.width / 2f
+                            val progress = (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f)
+                            drawLine(Color.White.copy(alpha = 0.30f), Offset(x, 0f), Offset(x, size.height), 3.dp.toPx(), cap = StrokeCap.Round)
+                            drawLine(gold, Offset(x, size.height), Offset(x, size.height * (1f - progress)), 3.4.dp.toPx(), cap = StrokeCap.Round)
+                            drawCircle(Color.White, 5.dp.toPx(), Offset(x, size.height * (1f - progress)))
+                        }
+                        Row(
+                            Modifier.clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF282016))
+                                .border(BorderStroke(1.dp, gold.copy(alpha = 0.9f)), RoundedCornerShape(18.dp))
+                                .clickable {
+                                    player?.let { active ->
+                                        val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
+                                        active.seekTo(target)
+                                        playbackPosition = target
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PlayerGlyph("forward", gold, 16.dp)
+                            Text("+60s", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
                         }
                     }
                 }
@@ -1107,6 +1183,147 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
         }
     }
     }
+}
+
+
+@Composable
+private fun PlayerGestureSurface(
+    player: ExoPlayer?,
+    context: Context,
+    activity: Activity?,
+    isLandscape: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val gestureScope = rememberCoroutineScope()
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var lastTapAt by remember { mutableStateOf(0L) }
+    var lastTapSide by remember { mutableStateOf(-1) }
+    var brightness by remember(activity) {
+        mutableStateOf(
+            activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
+        )
+    }
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.pointerInput(player, isLandscape, activity) {
+            val topSafeZone = with(density) { 36.dp.toPx() }
+            val touchSlop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (down.position.y <= topSafeZone) {
+                    waitForUpOrCancellation()
+                    return@awaitEachGesture
+                }
+                val start = down.position
+                val pointerId = down.id
+                val downAt = SystemClock.uptimeMillis()
+                var movedVertically = false
+                var longPressed = false
+                var accumulated = 0f
+                var holdJob: Job? = null
+                var released = false
+
+                while (!released && !movedVertically && !longPressed) {
+                    val event = withTimeoutOrNull(500L) { awaitPointerEvent() }
+                    if (event == null) {
+                        longPressed = true
+                        val rightSide = start.x >= size.width / 2f
+                        val activePlayer = player
+                        if (activePlayer != null) {
+                            if (rightSide) {
+                                val originalSpeed = activePlayer.playbackParameters.speed
+                                activePlayer.setPlaybackSpeed(maxOf(originalSpeed, 2.5f))
+                                holdJob = gestureScope.launch {
+                                    try {
+                                        while (isActive) kotlinx.coroutines.delay(100)
+                                    } finally {
+                                        activePlayer.setPlaybackSpeed(originalSpeed)
+                                    }
+                                }
+                            } else {
+                                holdJob = gestureScope.launch {
+                                    while (isActive) {
+                                        val next = (activePlayer.currentPosition - 2_000L).coerceAtLeast(0L)
+                                        activePlayer.seekTo(next)
+                                        kotlinx.coroutines.delay(250)
+                                    }
+                                }
+                            }
+                        }
+                        break
+                    }
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: continue
+                    val delta = change.position - start
+                    if (kotlin.math.abs(delta.y) > touchSlop && kotlin.math.abs(delta.y) > kotlin.math.abs(delta.x)) {
+                        movedVertically = true
+                        accumulated = delta.y
+                        change.consume()
+                        val rightSide = start.x >= size.width / 2f
+                        if (rightSide) {
+                            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            val steps = (accumulated / with(density) { 24.dp.toPx() }).toInt()
+                            val target = (current - steps).coerceIn(0, maxVolume)
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                        } else {
+                            val steps = (accumulated / with(density) { 24.dp.toPx() })
+                            brightness = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
+                            activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = brightness }
+                        }
+                    } else if (!change.pressed) {
+                        released = true
+                    }
+                }
+
+                if (movedVertically) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        val deltaY = change.position.y - start.y
+                        val rightSide = start.x >= size.width / 2f
+                        val steps = (deltaY / with(density) { 24.dp.toPx() }).toInt()
+                        if (rightSide) {
+                            val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            val base = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            val target = (base - steps).coerceIn(0, maxVolume)
+                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                        } else {
+                            val next = (brightness - steps * 0.035f).coerceIn(0.02f, 1f)
+                            if (next != brightness) {
+                                brightness = next
+                                activity?.window?.attributes = activity.window.attributes.apply { screenBrightness = next }
+                            }
+                        }
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                }
+                if (longPressed) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) break
+                    }
+                    holdJob?.cancel()
+                } else if (!movedVertically) {
+                    val now = SystemClock.uptimeMillis()
+                    val side = if (start.x < size.width / 2f) 0 else 1
+                    if (now - lastTapAt <= 320L && side == lastTapSide && now - downAt < 500L) {
+                        player?.let { active ->
+                            val target = if (side == 0) (active.currentPosition - 10_000L).coerceAtLeast(0L)
+                            else (active.currentPosition + 10_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
+                            active.seekTo(target)
+                        }
+                        lastTapAt = 0L
+                        lastTapSide = -1
+                    } else {
+                        lastTapAt = now
+                        lastTapSide = side
+                    }
+                }
+            }
+        }
+    )
 }
 
 
