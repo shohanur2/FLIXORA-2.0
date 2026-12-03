@@ -229,6 +229,13 @@ class MainActivity : ComponentActivity() {
 
     fun setMiniPlayerActive(active: Boolean) {
         miniPlayerActive = active
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .setAutoEnterEnabled(active)
+                .build()
+            setPictureInPictureParams(params)
+        }
     }
 
     fun setActivePlayer(player: ExoPlayer?) {
