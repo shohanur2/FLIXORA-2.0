@@ -929,6 +929,12 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
                         Modifier.align(Alignment.BottomStart)
                             .padding(start = 20.dp, bottom = 116.dp)
                             .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                sceneLocked = false
+                                showUnlockHint = false
+                                playerControlsVisible = true
+                                controlsActivityNonce++
+                            }
                             .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp)
