@@ -743,8 +743,8 @@ fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick
 
                 if (isLandscape) {
                     Row(
-                        Modifier.align(Alignment.CenterEnd)
-                            .padding(end = 18.dp)
+                        Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = 54.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(Color(0xD9161616))
                             .border(BorderStroke(1.dp, gold.copy(alpha = 0.9f)), RoundedCornerShape(20.dp))
@@ -1173,9 +1173,10 @@ private fun PlayerGestureSurface(
     var feedbackNonce by remember { mutableStateOf(0) }
 
     LaunchedEffect(feedbackNonce) {
+        val nonceAtStart = feedbackNonce
         if (feedbackType.isNotEmpty()) {
             kotlinx.coroutines.delay(1050)
-            if (feedbackNonce == feedbackNonce) feedbackType = ""
+            if (feedbackNonce == nonceAtStart) feedbackType = ""
         }
     }
 
@@ -1311,29 +1312,51 @@ private fun PlayerGestureSurface(
         }
     }) {
         if (feedbackType == "Volume" || feedbackType == "Brightness") {
-            Row(
+            Column(
                 Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
-                    .padding(horizontal = 24.dp)
-                    .width(158.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xD9161616))
-                    .border(BorderStroke(1.dp, Color(0x66D6AD55)), RoundedCornerShape(18.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                    .padding(horizontal = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                PlayerGlyph(if (feedbackType == "Volume") "audio" else "brightness", Color(0xFFD6AD55), 23.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(feedbackType, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(7.dp))
-                    Canvas(Modifier.fillMaxWidth().height(4.dp)) {
-                        drawRoundRect(Color.White.copy(alpha = 0.22f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
-                        drawRoundRect(Color(0xFFD6AD55), size = Size(size.width * feedbackProgress.coerceIn(0f, 1f), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
+                PlayerGlyph(if (feedbackType == "Volume") "audio" else "brightness", Color(0xFFD6AD55), 20.dp)
+                Canvas(Modifier.width(7.dp).height(116.dp)) {
+                    val progress = feedbackProgress.coerceIn(0f, 1f)
+                    val barWidth = size.width
+                    val radius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.24f),
+                        topLeft = Offset(0f, 0f),
+                        size = Size(barWidth, size.height),
+                        cornerRadius = radius
+                    )
+                    val filledHeight = size.height * progress
+                    if (filledHeight > 0f) {
+                        drawRoundRect(
+                            color = Color(0xFFD6AD55),
+                            topLeft = Offset(0f, size.height - filledHeight),
+                            size = Size(barWidth, filledHeight),
+                            cornerRadius = radius
+                        )
                     }
                 }
-                Text("${(feedbackProgress.coerceIn(0f, 1f) * 100).toInt()}%", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${(feedbackProgress.coerceIn(0f, 1f) * 100).toInt()}%",
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
-        } else if (feedbackType == "−10s" || feedbackType == "+10s" || feedbackType == "Fast forward" || feedbackType == "Rewind") {
+        } else if (feedbackType == "−10s" || feedbackType == "+10s") {
+            Text(
+                text = feedbackType,
+                modifier = Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 40.dp),
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = PlayerRoboto
+            )
+        } else if (feedbackType == "Fast forward" || feedbackType == "Rewind") {
             Row(
                 Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(horizontal = 28.dp)
