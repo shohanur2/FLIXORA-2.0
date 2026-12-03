@@ -119,7 +119,7 @@ internal object FlixoraSubtitleParser {
     private fun parseMicroDvd(text: String): List<FlixoraSubtitleCue> {
         val result = mutableListOf<FlixoraSubtitleCue>()
         val fps = 25.0
-        val pattern = Regex("""^\\{(\\d+)}\\{(\\d+)}(.*)$""")
+        val pattern = Regex("""^\{(\d+)}\{(\d+)}(.*)$""")
         for (line in text.lineSequence()) {
             val m = pattern.matchEntire(line.trim()) ?: continue
             val start = ((m.groupValues[1].toLong() / fps) * 1000).toLong()
