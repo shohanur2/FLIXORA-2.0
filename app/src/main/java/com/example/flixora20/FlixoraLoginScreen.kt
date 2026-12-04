@@ -110,8 +110,8 @@ internal fun FlixoraLoginScreen(
                     Text("Create an account with your email and password.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
                     AuthField("Username (3–24 characters)", username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(24) })
                     AuthField("Gmail / Email address", email, { email = it }, keyboard = KeyboardType.Email)
-                    AuthField("Password", password, { password = it }, passwordVisible)
-                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible)
+                    AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password)
+                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible, KeyboardType.Password)
                     AuthButton("CREATE ACCOUNT", busy || username.length < 3 || !email.contains("@") || password.length < 8 || password != confirmPassword) {
                         busy = true
                         error = null
