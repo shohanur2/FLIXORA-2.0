@@ -1576,20 +1576,6 @@ private fun OfflineInfoDialog(onDismiss: () -> Unit, onRetry: () -> Unit, onSett
 }
 
 @Composable
-private fun OfflineFeatureRow(label: String, description: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(52.dp, 38.dp).border(1.dp, NavigationGold, RoundedCornerShape(7.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(label, color = NavigationGoldLight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(description, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
 private fun OfflineActionButton(label: String, gold: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier.clip(RoundedCornerShape(10.dp))
