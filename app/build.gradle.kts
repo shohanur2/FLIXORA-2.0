@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -120,7 +122,7 @@ val decodeRobotoSlabFont by tasks.registering {
     doLast {
         outputFont.asFile.parentFile.mkdirs()
         outputFont.asFile.writeBytes(
-            java.util.Base64.getMimeDecoder().decode(encodedFont.asFile.readText())
+            Base64.getMimeDecoder().decode(encodedFont.asFile.readText())
         )
     }
 }
