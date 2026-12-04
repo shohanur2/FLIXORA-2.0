@@ -93,7 +93,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                         setRequestProperty("Cache-Control", "no-cache")
                     }
                     try {
-                        if (connection.responseCode !in 200..299) error("Website returned HTTP ${connection.responseCode}")
+                        if (connection.responseCode !in 200..299) throw java.io.IOException("Website returned HTTP ${connection.responseCode}")
                         val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                         FlixoraUpdateInfo(
                             available = json.optBoolean("available", false),
@@ -151,32 +151,12 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                     }
                     try {
                         val response = connection.responseCode
-                        if (response !in 200..299) error("Download failed (HTTP $response)")
+                        if (response !in 200..299) throw java.io.IOException("Download failed (HTTP $response)")
                         val append = existingLength > 0L && response == HttpURLConnection.HTTP_PARTIAL
                         val startAt = if (append) existingLength else 0L
                         val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
                         val expectedTotal = if (contentLength > 0L) startAt + contentLength else 0L
                         var count = startAt
-                        connection.inputStream.use { input ->
-                            updateFile.outputStream().buffered().use { output ->
-                                if (append) {
-                                    // Re-open in append mode below; this branch is replaced before writing.
-                                }
-                            }
-                        }
-                        connection.inputStream.use { input ->
-                            updateFile.outputStream().let { raw ->
-                                raw.close()
-                            }
-                            updateFile.outputStream().buffered().use { output ->
-                                // The stream is re-opened in append mode when the server honours Range.
-                                if (append) {
-                                    output.close()
-                                    updateFile.outputStream().close()
-                                }
-                            }
-                        }
-                        // Stream the response in chunks so pause and cancel take effect promptly.
                         connection.inputStream.use { input ->
                             java.io.FileOutputStream(updateFile, append).buffered().use { output ->
                                 val buffer = ByteArray(64 * 1024)
