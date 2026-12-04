@@ -240,18 +240,41 @@ internal fun FlixoraMeScreen(
         }
 
         Spacer(Modifier.height(16.dp))
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(108.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF725323), Color(0xFF34302A), Color(0xFF171717))))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(64.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF303030))
                 .clickable(onClick = onConnectTv)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("▦", modifier = Modifier.align(Alignment.CenterEnd), color = Color.White.copy(alpha = 0.14f), fontSize = 72.sp)
-            Column(Modifier.align(Alignment.CenterStart)) {
-                Text("Sign In on TV", color = MeGoldLight, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Scan the QR code displayed on your TV", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+            Canvas(Modifier.size(30.dp)) {
+                val scale = size.width / 30f
+                fun point(x: Float, y: Float) = Offset(x * scale, y * scale)
+                val line = 2.1.dp.toPx()
+                val color = MeGoldLight
+                // QR scanner corner brackets
+                drawLine(color, point(3f, 11f), point(3f, 3f), line, cap = StrokeCap.Round)
+                drawLine(color, point(3f, 3f), point(11f, 3f), line, cap = StrokeCap.Round)
+                drawLine(color, point(19f, 3f), point(27f, 3f), line, cap = StrokeCap.Round)
+                drawLine(color, point(27f, 3f), point(27f, 11f), line, cap = StrokeCap.Round)
+                drawLine(color, point(3f, 19f), point(3f, 27f), line, cap = StrokeCap.Round)
+                drawLine(color, point(3f, 27f), point(11f, 27f), line, cap = StrokeCap.Round)
+                drawLine(color, point(19f, 27f), point(27f, 27f), line, cap = StrokeCap.Round)
+                drawLine(color, point(27f, 27f), point(27f, 19f), line, cap = StrokeCap.Round)
+                // QR pattern in the center
+                val module = 3.2f * scale
+                listOf(13f to 13f, 19f to 13f, 13f to 19f, 22f to 19f, 19f to 22f).forEach { (x, y) ->
+                    drawRect(color, topLeft = point(x, y), size = androidx.compose.ui.geometry.Size(module, module))
+                }
             }
+            Spacer(Modifier.width(13.dp))
+            Text(
+                "Sign in on TV",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
 
         Spacer(Modifier.height(22.dp))
