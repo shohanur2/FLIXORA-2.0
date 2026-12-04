@@ -1136,7 +1136,7 @@ private fun MeShiningUsername(username: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            username.ifBlank { "Account" }.uppercase(),
+            username.ifBlank { "Account" },
             modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
                 .background(Color(0xAA171717)).padding(horizontal = 12.dp, vertical = 11.dp),
             maxLines = 1,
