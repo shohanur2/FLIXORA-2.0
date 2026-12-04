@@ -91,6 +91,84 @@ internal object FlixoraDownloadStore {
         }
         enqueueWork(context,id)
     }
+
+    fun isAutoSaveEnabled(context: Context): Boolean =
+        context.getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
+            .getBoolean("auto_save_downloads", false)
+
+    fun saveCompleted(context: Context, download: FlixoraDownload): Boolean {
+        if (!isAutoSaveEnabled(context) || download.status != "Completed") return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val savedKey = "public_saved_${download.id}"
+        if (prefs.getBoolean(savedKey, false)) return true
+        val sourceRoot = File(download.filePath).parentFile ?: return false
+        if (!sourceRoot.exists()) return false
+        val safeTitle = download.title.replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            .trim('_', '.', '-').take(48).ifBlank { "FLIXORA_Video" }
+        val folderName = "${safeTitle}_${download.id.take(8)}"
+        val files = sourceRoot.walkTopDown().filter { it.isFile }.toList()
+        if (files.isEmpty()) return false
+
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val inserted = mutableListOf<android.net.Uri>()
+                try {
+                    files.forEach { source ->
+                        val relative = source.relativeTo(sourceRoot).invariantSeparatorsPath
+                        val subFolder = relative.substringBeforeLast('/', "")
+                        val targetPath = buildString {
+                            append(android.os.Environment.DIRECTORY_DOWNLOADS)
+                            append("/FLIXORA/").append(folderName)
+                            if (subFolder.isNotBlank()) append("/").append(subFolder)
+                            append("/")
+                        }
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, when (source.extension.lowercase()) {
+                                "mp4" -> "video/mp4"
+                                "m3u8" -> "application/vnd.apple.mpegurl"
+                                "jpg", "jpeg" -> "image/jpeg"
+                                "png" -> "image/png"
+                                else -> "application/octet-stream"
+                            })
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, targetPath)
+                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: error("Could not create public download file")
+                        inserted += uri
+                        resolver.openOutputStream(uri, "w")?.use { output ->
+                            source.inputStream().use { input -> input.copyTo(output, 128 * 1024) }
+                        } ?: error("Could not write public download file")
+                        resolver.update(uri, android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                        }, null, null)
+                    }
+                } catch (error: Exception) {
+                    inserted.forEach { runCatching { resolver.delete(it, null, null) } }
+                    throw error
+                }
+            } else {
+                val permission = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+                if (androidx.core.content.ContextCompat.checkSelfPermission(context, permission) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+                val publicRoot = File(
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "FLIXORA/$folderName"
+                )
+                files.forEach { source ->
+                    val target = File(publicRoot, source.relativeTo(sourceRoot).path)
+                    target.parentFile?.mkdirs()
+                    source.copyTo(target, overwrite = true)
+                }
+            }
+            prefs.edit().putBoolean(savedKey, true)
+                .putString("public_path_${download.id}", "Download/FLIXORA/$folderName").apply()
+            true
+        }.getOrDefault(false)
+    }
+
     fun isPaused(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("paused_$id",false)
     fun delete(context:Context,id:String) {
         WorkManager.getInstance(context).cancelUniqueWork("flixora_download_$id")
@@ -131,7 +209,12 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
         FlixoraDownloadStore.put(applicationContext, updated)
         when (status) {
             "Downloading" -> FlixoraNotifications.showDownloadProgress(applicationContext, updated)
-            "Completed" -> FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Download completed • 100%", completed = true)
+            "Completed" -> {
+                FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Download completed • 100%", completed = true)
+                if (FlixoraDownloadStore.saveCompleted(applicationContext, updated)) {
+                    FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Also saved to Download/FLIXORA")
+                }
+            }
         }
     }
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
