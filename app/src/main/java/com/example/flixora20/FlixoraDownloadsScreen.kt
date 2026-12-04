@@ -16,10 +16,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -29,19 +25,14 @@ private val DownloadPanel = Color(0xFF191919)
 private val DownloadMuted = Color(0xFF9A9A9A)
 
 @Composable
-internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit) {
+internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit, onPlayOffline: (FlixoraDownload) -> Unit) {
     val context = LocalContext.current
     var records by remember { mutableStateOf(FlixoraDownloadStore.all(context)) }
-    var playing by remember { mutableStateOf<FlixoraDownload?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
             records = FlixoraDownloadStore.all(context).sortedByDescending { it.status == "Downloading" }
             delay(700)
         }
-    }
-    if (playing != null) {
-        OfflineDownloadPlayer(item = playing!!, onBack = { playing = null })
-        return
     }
     Column(Modifier.fillMaxSize().background(DownloadBlack).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -92,7 +83,7 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit) {
                         Spacer(Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (item.status == "Completed" && File(item.filePath).exists()) {
-                                DownloadAction("Play Offline", true) { playing = item }
+                                DownloadAction("Play Offline", true) { onPlayOffline(item) }
                             } else if (item.status == "Downloading" || item.status == "Queued") {
                                 DownloadAction("Pause", false) { FlixoraDownloadStore.pause(context, item.id); records = FlixoraDownloadStore.all(context) }
                             } else if (item.status == "Paused" || item.status == "Failed") {
@@ -119,27 +110,6 @@ private fun DownloadAction(label: String, primary: Boolean, onClick: () -> Unit)
             .clickable(onClick = onClick).padding(horizontal = 15.dp, vertical = 9.dp))
 }
 
-@Composable
-private fun OfflineDownloadPlayer(item: FlixoraDownload, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember(item.id) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(item.filePath))))
-            prepare()
-            playWhenReady = true
-        }
-    }
-    DisposableEffect(player) { onDispose { player.release() } }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹  Downloads", color = DownloadGold, modifier = Modifier.clickable(onClick = onBack))
-            Spacer(Modifier.width(14.dp))
-            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-        AndroidView(factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).align(Alignment.CenterHorizontally))
-    }
-}
 
 private fun formatDownloadDuration(seconds: Long): String {
     val h = seconds / 3600
