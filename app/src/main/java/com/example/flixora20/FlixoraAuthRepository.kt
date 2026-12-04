@@ -120,14 +120,26 @@ internal object FlixoraAuthRepository {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val body = JSONObject()
-                .put("email", email.trim())
+                .put("email", email.trim().lowercase())
                 .put("password", password)
-                .put("data", JSONObject().put("username", username.trim().lowercase()))
+                .put("data", JSONObject().put("username", username.trim()))
             val response = request("/auth/v1/signup", body)
             val user = response.optJSONObject("user") ?: response
             if (user.optString("id").isBlank()) {
                 throw IllegalStateException("Signup could not be completed. Please try again.")
             }
+            Unit
+        }
+    }
+
+    suspend fun resendSignupOtp(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            request(
+                "/auth/v1/resend",
+                JSONObject()
+                    .put("type", "signup")
+                    .put("email", email.trim().lowercase())
+            )
             Unit
         }
     }
@@ -143,7 +155,7 @@ internal object FlixoraAuthRepository {
                 "/auth/v1/verify",
                 JSONObject()
                     .put("type", "signup")
-                    .put("email", email.trim())
+                    .put("email", email.trim().lowercase())
                     .put("token", otp.trim())
             )
             val session = parseSession(response, username.trim())
