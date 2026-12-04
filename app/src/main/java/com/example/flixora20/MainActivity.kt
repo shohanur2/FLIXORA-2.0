@@ -137,15 +137,19 @@ import org.json.JSONObject
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 
-private val RobotoFont = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
-private val OpenSansFont = FontFamily(
-    Font(R.font.open_sans_variable, FontWeight.W300),
-    Font(R.font.open_sans_variable, FontWeight.W400),
-    Font(R.font.open_sans_variable, FontWeight.W500),
-    Font(R.font.open_sans_variable, FontWeight.W600),
-    Font(R.font.open_sans_variable, FontWeight.W700),
-    Font(R.font.open_sans_variable, FontWeight.W800)
+private val RobotoSlabFont = FontFamily(
+    Font(R.font.roboto_slab_variable, FontWeight.W100),
+    Font(R.font.roboto_slab_variable, FontWeight.W200),
+    Font(R.font.roboto_slab_variable, FontWeight.W300),
+    Font(R.font.roboto_slab_variable, FontWeight.W400),
+    Font(R.font.roboto_slab_variable, FontWeight.W500),
+    Font(R.font.roboto_slab_variable, FontWeight.W600),
+    Font(R.font.roboto_slab_variable, FontWeight.W700),
+    Font(R.font.roboto_slab_variable, FontWeight.W800),
+    Font(R.font.roboto_slab_variable, FontWeight.W900)
 )
+private val RobotoFont = RobotoSlabFont
+private val OpenSansFont = RobotoSlabFont
 
 private val Background = Color(0xFF080808)
 private val Panel = Color(0xFF191919)
