@@ -140,8 +140,8 @@ internal object FlixoraAuthRepository {
             FlixoraSecureStore.write(context, session.toJson())
             FlixoraAuthState("signed_in", session.email, session.username)
         }.getOrElse {
-            FlixoraSecureStore.clear(context)
-            null
+            // Keep the local account session when the device is temporarily offline.
+            FlixoraAuthState("signed_in", stored.optString("email"), stored.optString("username"))
         }
     }
 
