@@ -274,10 +274,15 @@ class MainActivity : ComponentActivity() {
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestPermission()
             ) { granted ->
-                if (!granted) {
+                if (granted) {
+                    com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                        .addOnSuccessListener { FlixoraDeviceRegistration.register(this@MainActivity, it) }
+                } else {
+                    getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
+                        .edit().putBoolean("notifications", false).apply()
                     Toast.makeText(
                         this@MainActivity,
-                        "Notifications are disabled. You can enable them in Android Settings.",
+                        "Notifications permission was not granted.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
