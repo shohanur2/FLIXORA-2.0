@@ -74,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -393,6 +394,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var loading by remember(item.id) { mutableStateOf(existingSession == null) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackNetworkMessage by remember(item.id) { mutableStateOf<String?>(null) }
+    val latestIsOnline = rememberUpdatedState(isOnline)
     var playbackPosition by remember(item.id) { mutableStateOf(existingSession?.player?.currentPosition ?: 0L) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
@@ -678,7 +680,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    DisposableEffect(player, isOnline) {
+    DisposableEffect(player) {
         val activePlayer = player
         val listener = object : Player.Listener {
             override fun onPlayerError(playerError: PlaybackException) {
@@ -691,7 +693,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 
                 // A single short retry handles brief network flaps. If still offline,
                 // the connectivity effect retries after Android reports reconnection.
-                if (isOnline && activePlayer != null) {
+                if (latestIsOnline.value && activePlayer != null) {
                     scope.launch {
                         kotlinx.coroutines.delay(1_200L)
                         if (player === activePlayer && activePlayer.playerError != null) {
