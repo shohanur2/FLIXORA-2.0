@@ -38,6 +38,12 @@ internal fun FlixoraLoginScreen(
     val scope = rememberCoroutineScope()
     var isSignup by remember { mutableStateOf(false) }
     var awaitingOtp by remember { mutableStateOf(false) }
+    var isForgotPassword by remember { mutableStateOf(false) }
+    var awaitingRecoveryOtp by remember { mutableStateOf(false) }
+    var recoveryEmail by remember { mutableStateOf("") }
+    var recoveryOtp by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmNewPassword by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var identifier by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -79,7 +85,7 @@ internal fun FlixoraLoginScreen(
                 )
             )
             Text(
-                if (awaitingOtp) "VERIFY YOUR EMAIL" else if (isSignup) "CREATE YOUR ACCOUNT" else "WELCOME BACK",
+                if (awaitingRecoveryOtp) "RESET YOUR PASSWORD" else if (awaitingOtp) "VERIFY YOUR EMAIL" else if (isForgotPassword) "ACCOUNT RECOVERY" else if (isSignup) "CREATE YOUR ACCOUNT" else "WELCOME BACK",
                 color = AuthGoldLight,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -91,7 +97,37 @@ internal fun FlixoraLoginScreen(
                     .background(Color(0xE9161616))
                     .padding(20.dp)
             ) {
-                if (awaitingOtp) {
+                if (awaitingRecoveryOtp) {
+                    Text("Set a new password", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Enter the recovery code sent to $recoveryEmail, then choose a new password.", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
+                    AuthField("6-digit recovery code", recoveryOtp, { recoveryOtp = it.filter(Char::isDigit).take(6) }, keyboard = KeyboardType.Number)
+                    AuthField("New password (minimum 8 characters)", newPassword, { newPassword = it }, passwordVisible, KeyboardType.Password)
+                    AuthField("Confirm new password", confirmNewPassword, { confirmNewPassword = it }, passwordVisible, KeyboardType.Password)
+                    AuthButton("VERIFY & UPDATE PASSWORD", busy || recoveryOtp.length != 6 || newPassword.length < 8 || newPassword != confirmNewPassword) {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val result = FlixoraAuthRepository.verifyPasswordResetOtpAndUpdate(
+                                context, recoveryEmail, recoveryOtp, newPassword
+                            )
+                            busy = false
+                            result.onSuccess(onAuthenticated).onFailure {
+                                error = it.message ?: "Password reset failed. Please try again."
+                            }
+                        }
+                    }
+                    Text(
+                        "Back to Login",
+                        color = AuthGoldLight,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clickable {
+                            isForgotPassword = false
+                            awaitingRecoveryOtp = false
+                            error = null
+                            notice = null
+                        }.padding(top = 18.dp)
+                    )
+                } else if (awaitingOtp) {
                     Text("Check your Gmail", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("Enter the verification code sent to $email", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
                     AuthField("6-digit verification code", otp, { otp = it.filter(Char::isDigit).take(6) }, keyboard = KeyboardType.Number)
@@ -105,6 +141,32 @@ internal fun FlixoraLoginScreen(
                         }
                     }
                     Text("Use the code from the FLIXORA verification email.", color = Color(0xFFBDBDBD), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                } else if (isForgotPassword) {
+                    Text("Forgot password?", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Enter the Gmail linked to your FLIXORA account. We will send a recovery code.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
+                    AuthField("Gmail / Email address", recoveryEmail, { recoveryEmail = it }, keyboard = KeyboardType.Email)
+                    AuthButton("SEND RECOVERY CODE", busy || !recoveryEmail.contains("@")) {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val result = FlixoraAuthRepository.sendPasswordResetOtp(recoveryEmail)
+                            busy = false
+                            result.onSuccess {
+                                awaitingRecoveryOtp = true
+                                notice = "Recovery code sent. Check your inbox and Spam folder."
+                            }.onFailure { error = it.message ?: "Could not send recovery code." }
+                        }
+                    }
+                    Text(
+                        "Back to Login",
+                        color = AuthGoldLight,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clickable {
+                            isForgotPassword = false
+                            error = null
+                            notice = null
+                        }.padding(top = 18.dp)
+                    )
                 } else if (isSignup) {
                     Text("Sign up", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("Create an account with your email and password.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
@@ -154,6 +216,17 @@ internal fun FlixoraLoginScreen(
                             result.onSuccess(onAuthenticated).onFailure { error = it.message ?: "Login failed." }
                         }
                     }
+                    Text(
+                        "Forgot Password?",
+                        color = AuthGoldLight,
+                        fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.End).clickable {
+                            isForgotPassword = true
+                            recoveryEmail = if (identifier.contains("@")) identifier else ""
+                            error = null
+                            notice = null
+                        }.padding(top = 12.dp, bottom = 4.dp)
+                    )
                     Text(
                         "Don't have an Account? Sign-up",
                         color = AuthGoldLight,
