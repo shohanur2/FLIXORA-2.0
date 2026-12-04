@@ -332,7 +332,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 while (true) {
                     hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
-                    delay(12_000L)
+                    delay(2_000L)
                 }
             }
             MaterialTheme {
