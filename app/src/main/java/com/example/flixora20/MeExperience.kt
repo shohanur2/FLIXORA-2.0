@@ -225,16 +225,9 @@ internal fun FlixoraMeScreen(
                             Text("👤", fontSize = 42.sp)
                         }
                     }
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
                     if (accountMode == "signed_in") {
-                        Text(
-                            "@${username.ifBlank { "Account" }}",
-                            color = MeGoldLight,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xAA171717)).padding(horizontal = 13.dp, vertical = 10.dp)
-                        )
+                        MeShiningUsername(username)
                     } else {
                         MeLoginButton(onClick = onLogin)
                     }
@@ -1123,6 +1116,58 @@ private fun MeSectionHeading(title: String) {
 private fun MeEmptyPanel(message: String) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(12.dp)).background(MeCharcoal).padding(18.dp), contentAlignment = Alignment.Center) {
         Text(message, color = MeMuted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MeShiningUsername(username: String) {
+    val transition = rememberInfiniteTransition(label = "profile-username-shine")
+    val shine by transition.animateFloat(
+        initialValue = -220f,
+        targetValue = 520f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "profile-username-shine-offset"
+    )
+    Row(
+        modifier = Modifier.weight(1f),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            username.ifBlank { "Account" },
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                .background(Color(0xAA171717)).padding(horizontal = 12.dp, vertical = 11.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = androidx.compose.ui.text.TextStyle(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFFFF4C7),
+                        Color(0xFFFFD34E),
+                        Color.White,
+                        MeGold,
+                        Color(0xFFFFF0B0)
+                    ),
+                    start = Offset(shine, 0f),
+                    end = Offset(shine + 190f, 55f)
+                ),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color(0xCCD6AD45),
+                    blurRadius = 10f
+                )
+            )
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "✦",
+            color = MeGoldLight,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
     }
 }
 
