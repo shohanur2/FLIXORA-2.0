@@ -909,7 +909,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
         onDispose {
             controller?.show(WindowInsetsCompat.Type.statusBars())
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
     LaunchedEffect(isLandscape) {
