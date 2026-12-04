@@ -323,6 +323,12 @@ class MainActivity : ComponentActivity() {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
+            var authState by remember { mutableStateOf<FlixoraAuthState?>(null) }
+            var authChecked by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                authState = FlixoraAuthRepository.restore(this@MainActivity)
+                authChecked = true
+            }
             var isSystemPipMode by remember { mutableStateOf(isInPictureInPictureMode) }
             systemPipModeChanged = { active -> isSystemPipMode = active }
             var hasValidatedInternet by remember { mutableStateOf(OfflineConnectivity.hasValidatedInternet(this@MainActivity)) }
@@ -341,21 +347,41 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.material3.LocalTextStyle provides
                             androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = RobotoFont)
                     ) {
-                        Box(Modifier.fillMaxSize()) {
-                            HomeScreen(
-                                hasValidatedInternet = hasValidatedInternet,
-                                isSystemPipMode = isSystemPipMode
+                        when {
+                            !authChecked -> Box(
+                                Modifier.fillMaxSize().background(Background),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator(color = NavigationGold)
+                            }
+                            authState == null -> FlixoraLoginScreen(
+                                onAuthenticated = { state -> authState = state }
                             )
-                            if (!hasValidatedInternet && !isSystemPipMode) {
-                                OfflineStatusBanner(
-                                    onRetry = {
-                                        hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
+                            else -> Box(Modifier.fillMaxSize()) {
+                                HomeScreen(
+                                    hasValidatedInternet = hasValidatedInternet,
+                                    isSystemPipMode = isSystemPipMode,
+                                    authState = authState!!,
+                                    onLogout = {
+                                        FlixoraAuthRepository.logout(this@MainActivity)
+                                        authState = null
                                     },
-                                    onWifiSettings = {
-                                        OfflineConnectivity.openWifiSettings(this@MainActivity)
-                                    },
-                                    modifier = Modifier.align(Alignment.TopCenter)
+                                    onOpenLogin = {
+                                        FlixoraAuthRepository.logout(this@MainActivity)
+                                        authState = null
+                                    }
                                 )
+                                if (!hasValidatedInternet && !isSystemPipMode) {
+                                    OfflineStatusBanner(
+                                        onRetry = {
+                                            hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
+                                        },
+                                        onWifiSettings = {
+                                            OfflineConnectivity.openWifiSettings(this@MainActivity)
+                                        },
+                                        modifier = Modifier.align(Alignment.TopCenter)
+                                    )
+                                }
                             }
                         }
                     }
@@ -408,7 +434,13 @@ private fun OfflineStatusBanner(
 }
 
 @Composable
-private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) {
+private fun HomeScreen(
+    hasValidatedInternet: Boolean,
+    isSystemPipMode: Boolean,
+    authState: FlixoraAuthState,
+    onLogout: () -> Unit,
+    onOpenLogin: () -> Unit
+) {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
@@ -725,7 +757,12 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
 
     if (selectedNavigation == 4 && showMeSettings) {
         Box(Modifier.fillMaxSize()) {
-            FlixoraSettingsScreen(onBack = { showMeSettings = false })
+            FlixoraSettingsScreen(
+                onBack = { showMeSettings = false },
+                accountMode = authState.mode,
+                onLogout = onLogout,
+                onLogin = onOpenLogin
+            )
             Box(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 contentAlignment = Alignment.Center
@@ -755,7 +792,9 @@ private fun HomeScreen(hasValidatedInternet: Boolean, isSystemPipMode: Boolean) 
                     runCatching { appContext.startActivity(android.content.Intent.createChooser(intent, "Send feedback").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         .onFailure { Toast.makeText(appContext, "No email app found", Toast.LENGTH_SHORT).show() }
                 },
-                onLogin = { Toast.makeText(appContext, "Login service is not connected yet", Toast.LENGTH_SHORT).show() }
+                onLogin = onOpenLogin,
+                accountMode = authState.mode,
+                username = authState.username
             )
             Box(
                 modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
