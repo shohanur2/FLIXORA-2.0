@@ -1,6 +1,7 @@
 package com.example.flixora20
 
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -30,7 +31,8 @@ internal object FlixoraAuthRepository {
         val refreshToken: String,
         val email: String,
         val username: String,
-        val expiresAt: Long
+        val expiresAt: Long,
+        val userId: String
     )
 
     fun currentState(context: Context): FlixoraAuthState? {
@@ -192,6 +194,93 @@ internal object FlixoraAuthRepository {
         }
     }
 
+
+    suspend fun loadProfileAvatar(context: Context): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val stored = FlixoraSecureStore.read(context) ?: return@runCatching null
+            if (stored.optString("mode") != "signed_in") return@runCatching null
+            val token = validAccessToken(context, stored)
+            authorizedRequest("GET", "/auth/v1/user", token)
+                .optJSONObject("user_metadata")?.optString("avatar_url")
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    suspend fun uploadProfileAvatar(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val stored = FlixoraSecureStore.read(context)
+                ?: throw IllegalStateException("Sign in to save your profile picture.")
+            if (stored.optString("mode") != "signed_in") throw IllegalStateException("Sign in to save your profile picture.")
+            val token = validAccessToken(context, stored)
+            val user = authorizedRequest("GET", "/auth/v1/user", token)
+            val userId = user.optString("id")
+            if (userId.isBlank()) throw IllegalStateException("Could not identify your FLIXORA account.")
+            val mime = context.contentResolver.getType(uri)?.lowercase() ?: "image/jpeg"
+            val extension = when (mime) { "image/png" -> "png"; "image/webp" -> "webp"; else -> "jpg" }
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalStateException("Could not read the selected image.")
+            if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) throw IllegalStateException("Choose an image smaller than 5 MB.")
+            val path = userId + "/avatar-" + System.currentTimeMillis() + "." + extension
+            val connection = (URL(BASE_URL + "/storage/v1/object/profile-avatars/" + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("apikey", API_KEY)
+                setRequestProperty("Authorization", "Bearer " + token)
+                setRequestProperty("Content-Type", mime)
+                setRequestProperty("x-upsert", "false")
+            }
+            try {
+                connection.outputStream.use { it.write(bytes) }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val raw = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val message = runCatching { JSONObject(raw) }.getOrNull()?.optString("message").orEmpty()
+                    throw IllegalStateException(message.ifBlank { "Could not upload profile picture (" + status + ")." })
+                }
+            } finally { connection.disconnect() }
+            val publicUrl = BASE_URL + "/storage/v1/object/public/profile-avatars/" + path
+            authorizedRequest("PUT", "/auth/v1/user", token,
+                JSONObject().put("data", JSONObject().put("avatar_url", publicUrl)))
+            publicUrl
+        }
+    }
+
+    private fun validAccessToken(context: Context, stored: JSONObject): String {
+        var accessToken = stored.optString("access_token")
+        if (accessToken.isBlank() || stored.optLong("expires_at") <= System.currentTimeMillis() / 1000L + 60L) {
+            val refreshToken = stored.optString("refresh_token")
+            if (refreshToken.isBlank()) throw IllegalStateException("Your sign-in session expired. Please sign in again.")
+            val refreshed = request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refreshToken))
+            val session = parseSession(refreshed, stored.optString("username"))
+            FlixoraSecureStore.write(context, session.toJson())
+            accessToken = session.accessToken
+        }
+        return accessToken
+    }
+
+    private fun authorizedRequest(method: String, path: String, accessToken: String, body: JSONObject? = null): JSONObject {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("apikey", API_KEY)
+            setRequestProperty("Authorization", "Bearer " + accessToken)
+            if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json") }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+            if (status !in 200..299) throw IllegalStateException(
+                json.optString("message").ifBlank { json.optString("msg") }.ifBlank { "Could not update your profile picture." })
+            return json
+        } finally { connection.disconnect() }
+    }
+
     private fun updatePassword(accessToken: String, newPassword: String) {
         val connection = (URL("$BASE_URL/auth/v1/user").openConnection() as HttpURLConnection).apply {
             requestMethod = "PUT"
@@ -291,7 +380,8 @@ internal object FlixoraAuthRepository {
             refreshToken = refresh,
             email = user.optString("email"),
             username = metadata.optString("username", fallbackUsername),
-            expiresAt = expiresAt
+            expiresAt = expiresAt,
+            userId = user.optString("id")
         )
     }
 
@@ -302,6 +392,7 @@ internal object FlixoraAuthRepository {
         .put("email", email)
         .put("username", username)
         .put("expires_at", expiresAt)
+        .put("user_id", userId)
 
     private fun request(path: String, body: JSONObject): JSONObject {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
