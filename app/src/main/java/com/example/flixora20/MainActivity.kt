@@ -271,20 +271,6 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
-            val notificationPermissionLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { granted ->
-                if (granted) {
-                    com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-                        .addOnSuccessListener { FlixoraDeviceRegistration.register(this@MainActivity, it) }
-                } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "Notifications permission was not granted.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
             var authState by remember { mutableStateOf<FlixoraAuthState?>(null) }
             var authChecked by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -396,6 +382,21 @@ private fun HomeScreen(
     onOpenLogin: () -> Unit,
     onRetryConnectivity: () -> Unit
 ) {
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { FlixoraDeviceRegistration.register(context, it) }
+        } else {
+            Toast.makeText(
+                context,
+                "Notifications permission was not granted.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
@@ -850,15 +851,15 @@ private fun HomeScreen(
                 onNotificationToggle = { enabled ->
                     if (enabled) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                         ) {
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-                                .addOnSuccessListener { FlixoraDeviceRegistration.register(this@MainActivity, it) }
+                                .addOnSuccessListener { FlixoraDeviceRegistration.register(context, it) }
                         }
                     } else {
-                        FlixoraNotifications.cancelAppNotifications(this@MainActivity)
+                        FlixoraNotifications.cancelAppNotifications(context)
                         com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
                     }
                 }
