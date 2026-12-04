@@ -1063,6 +1063,16 @@ private fun HomeScreen(
         ) {
             item {
                 Column {
+                    val logoShineTransition = rememberInfiniteTransition(label = "flixoraLogoShine")
+                    val logoShine by logoShineTransition.animateFloat(
+                        initialValue = -1f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 2400),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "flixoraLogoShineOffset"
+                    )
                     Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1071,7 +1081,19 @@ private fun HomeScreen(
                 ) {
                     Text(
                         text = "FLIXORA",
-                        color = Accent,
+                        style = androidx.compose.ui.text.TextStyle(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF8C6417),
+                                    Color(0xFFFFD76A),
+                                    Color(0xFFFFF6D5),
+                                    Color(0xFFFFD76A),
+                                    Color(0xFF8C6417)
+                                ),
+                                startX = logoShine * 220f,
+                                endX = logoShine * 220f + 170f
+                            )
+                        ),
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Normal,
                         fontFamily = BlackOpsOneFont
