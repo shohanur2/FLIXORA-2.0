@@ -12,6 +12,9 @@ internal object FlixoraDeviceRegistration {
 
     fun register(context: Context, token: String) {
         if (token.isBlank()) return
+        if (!context.getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
+                .getBoolean("notifications", false)
+        ) return
         val auth = FirebaseAuth.getInstance()
         val currentUser = auth.currentUser
         if (currentUser != null) {
