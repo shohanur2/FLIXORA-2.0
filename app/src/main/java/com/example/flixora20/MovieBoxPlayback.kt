@@ -2150,7 +2150,7 @@ private fun PlayerGestureSurface(
                 }
                 if (activePlayer != null && activePlayer.duration > 0L) {
                     val duration = activePlayer.duration
-                    val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1f) * duration).toLong()
+                    val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1).toFloat() * duration).toLong()
                     val target = (activePlayer.currentPosition + deltaMs).coerceIn(0L, duration)
                     activePlayer.seekTo(target)
                     feedbackType = if (deltaMs < 0L) "−${playerTime(-deltaMs)}" else "+${playerTime(deltaMs)}"
