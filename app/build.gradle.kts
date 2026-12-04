@@ -105,8 +105,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
 
     implementation("com.google.firebase:firebase-messaging:25.1.3")
-    implementation("com.google.firebase:firebase-auth:25.0.0")
-    implementation("com.google.firebase:firebase-firestore:27.2.0")
+    implementation("com.google.firebase:firebase-auth:24.0.1")
+    implementation("com.google.firebase:firebase-firestore:26.0.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
