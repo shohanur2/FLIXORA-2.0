@@ -395,7 +395,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var error by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackNetworkMessage by remember(item.id) { mutableStateOf<String?>(null) }
     val latestIsOnline = rememberUpdatedState(isOnline)
-    var playbackPosition by remember(item.id) { mutableStateOf(existingSession?.player?.currentPosition ?: 0L) }
+    var playbackPosition by remember(item.id) {
+        mutableStateOf(
+            existingSession?.player?.currentPosition
+                ?: FlixoraWatchHistory.find(context, item.id)?.positionMs
+                ?: 0L
+        )
+    }
+    var isScrubbing by remember(item.id) { mutableStateOf(false) }
+    var scrubPosition by remember(item.id) { mutableStateOf(playbackPosition) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
     var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
@@ -433,7 +441,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         var lastHistoryWriteAt = 0L
         while (true) {
             player?.let { active ->
-                playbackPosition = active.currentPosition.coerceAtLeast(0L)
+                if (!isScrubbing) playbackPosition = active.currentPosition.coerceAtLeast(0L)
                 playbackDuration = active.duration.takeIf { it > 0L } ?: 0L
                 playing = active.isPlaying
                 val now = android.os.SystemClock.elapsedRealtime()
@@ -446,12 +454,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    suspend fun resolve(season: Int, episode: Int) {
+    suspend fun resolve(season: Int, episode: Int, preservePosition: Boolean = false) {
         val requestToken = resolveRequestToken + 1
         resolveRequestToken = requestToken
         loading = true
         error = null
-        playbackPosition = 0L
+        if (!preservePosition) playbackPosition = 0L
         try {
             val detail = playbackDetail
                 ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
@@ -576,7 +584,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
 
         if (!hasRestoredPlayer && !loading && (error != null || streams.isEmpty())) {
-            resolve(selectedSeason, selectedEpisode)
+            resolve(selectedSeason, selectedEpisode, preservePosition = true)
         }
         if (recommendedItems.isEmpty()) {
             loadRecommendations()
@@ -602,7 +610,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 
             val detail = detailRequest.await()
             playbackDetail = detail
-            resolve(selectedSeason, selectedEpisode)
+            resolve(selectedSeason, selectedEpisode, preservePosition = true)
 
             // Season selector data is optional for first-frame playback.
             // If the requested default episode is invalid, switch after the
@@ -718,6 +726,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         (activity as? MainActivity)?.setActivePlayer(activePlayer)
         onDispose {
             activePlayer?.removeListener(listener)
+            activePlayer?.let { current ->
+                val finalPosition = current.currentPosition.coerceAtLeast(0L)
+                val finalDuration = current.duration.coerceAtLeast(0L)
+                if (finalPosition > 0L && finalDuration > 0L) {
+                    onPlaybackProgress(item, finalPosition, finalDuration)
+                }
+            }
             if (!preservePlayerOnDispose) {
                 activePlayer?.release()
                 (activity as? MainActivity)?.setActivePlayer(null)
@@ -1127,27 +1142,43 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             )
                             Canvas(
                                 Modifier.weight(1f).padding(horizontal = 9.dp).height(22.dp)
-                                    .pointerInput(playbackDuration) {
+                                    .pointerInput(playbackDuration, player) {
                                         detectTapGestures { point ->
                                             if (playbackDuration > 0L) {
                                                 val target = ((point.x / size.width).coerceIn(0f, 1f) * playbackDuration).toLong()
                                                 playbackPosition = target
+                                                scrubPosition = target
                                                 player?.seekTo(target)
                                             }
                                         }
                                     }
-                                    .pointerInput(playbackDuration) {
-                                        detectDragGestures { change, _ ->
+                                    .pointerInput(playbackDuration, player) {
+                                        detectDragGestures(
+                                            onDragStart = { point ->
+                                                isScrubbing = true
+                                                scrubPosition = ((point.x / size.width).coerceIn(0f, 1f) * playbackDuration).toLong()
+                                                playbackPosition = scrubPosition
+                                            },
+                                            onDragEnd = {
+                                                val target = scrubPosition.coerceIn(0L, playbackDuration.coerceAtLeast(0L))
+                                                playbackPosition = target
+                                                isScrubbing = false
+                                                player?.seekTo(target)
+                                            },
+                                            onDragCancel = { isScrubbing = false }
+                                        ) { change, _ ->
                                             if (playbackDuration > 0L) {
                                                 val target = ((change.position.x / size.width).coerceIn(0f, 1f) * playbackDuration).toLong()
+                                                scrubPosition = target
                                                 playbackPosition = target
-                                                player?.seekTo(target)
+                                                change.consume()
                                             }
                                         }
                                     }
                             ) {
                                 val y = size.height / 2f
-                                val progress = if (playbackDuration > 0L) (playbackPosition.toFloat() / playbackDuration).coerceIn(0f, 1f) else 0f
+                                val shownPosition = if (isScrubbing) scrubPosition else playbackPosition
+                                val progress = if (playbackDuration > 0L) (shownPosition.toFloat() / playbackDuration).coerceIn(0f, 1f) else 0f
                                 drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), cap = StrokeCap.Round)
                                 drawLine(gold, Offset(0f, y), Offset(size.width * progress, y), 2.2.dp.toPx(), cap = StrokeCap.Round)
                                 drawCircle(Color.White, 4.dp.toPx(), Offset(size.width * progress, y))
@@ -2046,13 +2077,16 @@ private fun PlayerGestureSurface(
             val pointerId = down.id
             val downAt = SystemClock.uptimeMillis()
             var movedVertically = false
+            var movedHorizontally = false
             var longPressed = false
             var pendingVerticalDelta = 0f
             var previousY = start.y
+            var previousX = start.x
+            var totalHorizontalDelta = 0f
             var holdJob: Job? = null
             var released = false
 
-            while (!released && !movedVertically && !longPressed) {
+            while (!released && !movedVertically && !movedHorizontally && !longPressed) {
                 val remainingLongPress = (500L - (SystemClock.uptimeMillis() - downAt)).coerceAtLeast(1L)
                 val event = withTimeoutOrNull(remainingLongPress) { awaitPointerEvent() }
                 if (event == null) {
@@ -2094,12 +2128,36 @@ private fun PlayerGestureSurface(
                     pendingVerticalDelta = delta.y
                     previousY = change.position.y
                     change.consume()
+                } else if (kotlin.math.abs(delta.x) > touchSlop && kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) {
+                    movedHorizontally = true
+                    totalHorizontalDelta = delta.x
+                    previousX = change.position.x
+                    change.consume()
                 } else if (!change.pressed) {
                     released = true
                 }
             }
 
-            if (movedVertically) {
+            if (movedHorizontally) {
+                val activePlayer = player
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    totalHorizontalDelta += change.position.x - previousX
+                    previousX = change.position.x
+                    change.consume()
+                    if (!change.pressed) break
+                }
+                if (activePlayer != null && activePlayer.duration > 0L) {
+                    val duration = activePlayer.duration
+                    val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1f) * duration).toLong()
+                    val target = (activePlayer.currentPosition + deltaMs).coerceIn(0L, duration)
+                    activePlayer.seekTo(target)
+                    feedbackType = if (deltaMs < 0L) "−${playerTime(-deltaMs)}" else "+${playerTime(deltaMs)}"
+                    feedbackSide = if (deltaMs < 0L) 0 else 1
+                    feedbackNonce++
+                }
+            } else if (movedVertically) {
                 val rightSide = start.x >= size.width / 2f
                 feedbackType = if (rightSide) "Volume" else "Brightness"
                 feedbackSide = if (rightSide) 1 else 0
