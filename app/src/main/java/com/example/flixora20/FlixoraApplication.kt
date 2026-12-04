@@ -11,10 +11,16 @@ class FlixoraApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         FlixoraNotifications.createChannels(this)
-        FirebaseMessaging.getInstance().token
-            .addOnSuccessListener { token ->
-                FlixoraDeviceRegistration.register(this, token)
-            }
+        val notificationsEnabled = getSharedPreferences("flixora_me_preferences", MODE_PRIVATE)
+            .getBoolean("notifications", false)
+        if (notificationsEnabled) {
+            FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    FlixoraDeviceRegistration.register(this, token)
+                }
+        } else {
+            FirebaseMessaging.getInstance().deleteToken()
+        }
     }
 
     override fun newImageLoader(): ImageLoader =
