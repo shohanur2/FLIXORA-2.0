@@ -103,51 +103,67 @@ internal object FlixoraDownloadStore {
         if (prefs.getBoolean(savedKey, false)) return true
         val sourceRoot = File(download.filePath).parentFile ?: return false
         if (!sourceRoot.exists()) return false
+
         val safeTitle = download.title.replace(Regex("[^A-Za-z0-9._-]+"), "_")
             .trim('_', '.', '-').take(48).ifBlank { "FLIXORA_Video" }
-        val folderName = "${safeTitle}_${download.id.take(8)}"
+        val isSeries = download.contentType.equals("Series", ignoreCase = true)
+        // Series episodes share one stable parent folder; movies keep their existing per-download folder.
+        val folderName = if (isSeries) safeTitle else "${safeTitle}_${download.id.take(8)}"
+        val episodeName = download.subtitle
+            .replace(Regex("[^A-Za-z0-9._-]+"), "_")
+            .trim('_', '.', '-').take(48).ifBlank { "Episode_${download.id.take(8)}" }
         val files = sourceRoot.walkTopDown().filter { it.isFile }.toList()
         if (files.isEmpty()) return false
+        val isHls = files.any { it.extension.equals("m3u8", ignoreCase = true) }
+        val inserted = mutableListOf<android.net.Uri>()
 
         return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
-                val inserted = mutableListOf<android.net.Uri>()
-                try {
-                    files.forEach { source ->
-                        val relative = source.relativeTo(sourceRoot).invariantSeparatorsPath
-                        val subFolder = relative.substringBeforeLast('/', "")
-                        val targetPath = buildString {
-                            append(android.os.Environment.DIRECTORY_DOWNLOADS)
-                            append("/Flixora/").append(folderName)
-                            if (subFolder.isNotBlank()) append("/").append(subFolder)
-                            append("/")
-                        }
-                        val values = android.content.ContentValues().apply {
-                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, source.name)
-                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, when (source.extension.lowercase()) {
-                                "mp4" -> "video/mp4"
-                                "m3u8" -> "application/vnd.apple.mpegurl"
-                                "jpg", "jpeg" -> "image/jpeg"
-                                "png" -> "image/png"
-                                else -> "application/octet-stream"
-                            })
-                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, targetPath)
-                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
-                        }
-                        val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                            ?: error("Could not create public download file")
-                        inserted += uri
-                        resolver.openOutputStream(uri, "w")?.use { output ->
-                            source.inputStream().use { input -> input.copyTo(output, 128 * 1024) }
-                        } ?: error("Could not write public download file")
-                        resolver.update(uri, android.content.ContentValues().apply {
-                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
-                        }, null, null)
+                files.forEach { source ->
+                    val relative = source.relativeTo(sourceRoot).invariantSeparatorsPath
+                    val sourceRelativeParent = relative.substringBeforeLast('/', "")
+                    val isPlaylist = source.extension.equals("m3u8", ignoreCase = true)
+                    val isPrimaryMp4 = source.extension.equals("mp4", ignoreCase = true) &&
+                        (source.name.equals("video.mp4", true) || files.count { it.extension.equals("mp4", true) } == 1)
+                    val targetSubFolder = when {
+                        isSeries && isHls -> listOf(episodeName, sourceRelativeParent).filter { it.isNotBlank() }.joinToString("/")
+                        sourceRelativeParent.isNotBlank() -> sourceRelativeParent
+                        else -> ""
                     }
-                } catch (error: Exception) {
-                    inserted.forEach { runCatching { resolver.delete(it, null, null) } }
-                    throw error
+                    val targetName = when {
+                        isSeries && !isHls && isPrimaryMp4 -> "$episodeName.mp4"
+                        isSeries && isHls && isPlaylist -> "$episodeName.m3u8"
+                        else -> source.name
+                    }
+                    val targetPath = buildString {
+                        append(android.os.Environment.DIRECTORY_DOWNLOADS)
+                        append("/Flixora/").append(folderName)
+                        if (targetSubFolder.isNotBlank()) append("/").append(targetSubFolder)
+                        append("/")
+                    }
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, targetName)
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, when (source.extension.lowercase()) {
+                            "mp4" -> "video/mp4"
+                            "m3u8" -> "application/vnd.apple.mpegurl"
+                            "jpg", "jpeg" -> "image/jpeg"
+                            "png" -> "image/png"
+                            else -> "application/octet-stream"
+                        })
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, targetPath)
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: error("Could not create public download file")
+                    inserted += uri
+                    resolver.openOutputStream(uri, "w")?.use { output ->
+                        source.inputStream().use { input -> input.copyTo(output, 128 * 1024) }
+                    } ?: error("Could not write public download file")
+                    val updated = resolver.update(uri, android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    }, null, null)
+                    if (updated <= 0) error("Could not finalize public download file")
                 }
             } else {
                 val permission = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -158,15 +174,36 @@ internal object FlixoraDownloadStore {
                     "Flixora/$folderName"
                 )
                 files.forEach { source ->
-                    val target = File(publicRoot, source.relativeTo(sourceRoot).path)
+                    val relative = source.relativeTo(sourceRoot).invariantSeparatorsPath
+                    val sourceRelativeParent = relative.substringBeforeLast('/', "")
+                    val isPlaylist = source.extension.equals("m3u8", ignoreCase = true)
+                    val isPrimaryMp4 = source.extension.equals("mp4", ignoreCase = true) &&
+                        (source.name.equals("video.mp4", true) || files.count { it.extension.equals("mp4", true) } == 1)
+                    val targetSubFolder = when {
+                        isSeries && isHls -> listOf(episodeName, sourceRelativeParent).filter { it.isNotBlank() }.joinToString("/")
+                        sourceRelativeParent.isNotBlank() -> sourceRelativeParent
+                        else -> ""
+                    }
+                    val targetName = when {
+                        isSeries && !isHls && isPrimaryMp4 -> "$episodeName.mp4"
+                        isSeries && isHls && isPlaylist -> "$episodeName.m3u8"
+                        else -> source.name
+                    }
+                    val target = File(File(publicRoot, targetSubFolder), targetName)
                     target.parentFile?.mkdirs()
                     source.copyTo(target, overwrite = true)
                 }
             }
+            val uriJson = JSONArray().apply { inserted.forEach { put(it.toString()) } }
             prefs.edit().putBoolean(savedKey, true)
-                .putString("public_path_${download.id}", "Download/Flixora/$folderName").apply()
+                .putString("public_path_${download.id}", "Download/Flixora/$folderName")
+                .putString("public_uris_${download.id}", uriJson.toString())
+                .apply()
             true
-        }.getOrDefault(false)
+        }.getOrElse { error ->
+            inserted.forEach { uri -> runCatching { context.contentResolver.delete(uri, null, null) } }
+            false
+        }
     }
 
     fun isPaused(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("paused_$id",false)
