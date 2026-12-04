@@ -98,6 +98,8 @@ internal object FlixoraDownloadStore {
 
     fun saveCompleted(context: Context, download: FlixoraDownload): Boolean {
         if (download.status != "Completed") return false
+        // Respect the user setting: disabled means keep downloads app-private only.
+        if (!isAutoSaveEnabled(context)) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val savedKey = "public_saved_${download.id}"
         if (prefs.getBoolean(savedKey, false)) return true
