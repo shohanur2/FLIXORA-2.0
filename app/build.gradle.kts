@@ -111,3 +111,22 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+val decodeRobotoSlabFont by tasks.registering {
+    val encodedFont = layout.projectDirectory.file("font-assets/RobotoSlab-wght.ttf.base64")
+    val outputFont = layout.projectDirectory.file("src/main/res/font/roboto_slab_variable.ttf")
+    inputs.file(encodedFont)
+    outputs.file(outputFont)
+    doLast {
+        outputFont.asFile.parentFile.mkdirs()
+        outputFont.asFile.writeBytes(
+            java.util.Base64.getMimeDecoder().decode(encodedFont.asFile.readText())
+        )
+    }
+}
+
+tasks.configureEach {
+    if (name == "preBuild") {
+        dependsOn(decodeRobotoSlabFont)
+    }
+}
