@@ -2,6 +2,7 @@ package com.example.flixora20
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,10 +11,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -65,7 +72,7 @@ internal fun FlixoraLoginScreen(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.84f), Color.Black.copy(alpha = 0.94f))
+                    listOf(Color.Black.copy(alpha = 0.22f), Color.Black.copy(alpha = 0.38f), Color.Black.copy(alpha = 0.56f))
                 )
             )
         )
@@ -94,7 +101,12 @@ internal fun FlixoraLoginScreen(
             )
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xE9161616))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = 0.13f), Color(0xFFB9A06A).copy(alpha = 0.055f), Color.White.copy(alpha = 0.075f))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(22.dp))
                     .padding(20.dp)
             ) {
                 if (awaitingRecoveryOtp) {
@@ -228,16 +240,23 @@ internal fun FlixoraLoginScreen(
                         }.padding(top = 12.dp, bottom = 4.dp)
                     )
                     Text(
-                        "Don't have an Account? Sign-up",
+                        "Don't have an account?",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 18.dp)
+                    )
+                    Text(
+                        "Sign-up",
                         color = AuthGoldLight,
                         fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.CenterHorizontally).clickable {
                             isSignup = true
                             password = ""
                             confirmPassword = ""
                             error = null
                             notice = null
-                        }.padding(top = 18.dp)
+                        }.padding(top = 3.dp)
                     )
                 }
 
@@ -304,8 +323,8 @@ private fun AuthField(
             focusedBorderColor = AuthGold,
             unfocusedBorderColor = Color(0xFF686868),
             cursorColor = AuthGold,
-            focusedContainerColor = Color(0xFF202020),
-            unfocusedContainerColor = Color(0xFF202020)
+            focusedContainerColor = Color.White.copy(alpha = 0.075f),
+            unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
         ),
         shape = RoundedCornerShape(12.dp)
     )
@@ -313,18 +332,42 @@ private fun AuthField(
 
 @Composable
 private fun AuthButton(text: String, disabled: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = !disabled,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = AuthGold,
-            contentColor = Color(0xFF17120A),
-            disabledContainerColor = Color(0xFF62512D),
-            disabledContentColor = Color(0xFFBDB5A2)
+    val transition = rememberInfiniteTransition(label = "auth-button-gold-shine")
+    val shine by transition.animateFloat(
+        initialValue = -260f,
+        targetValue = 760f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400),
+            repeatMode = RepeatMode.Restart
         ),
-        shape = RoundedCornerShape(12.dp)
+        label = "auth-button-gold-shine-offset"
+    )
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (disabled) Brush.linearGradient(listOf(Color(0xFF62512D), Color(0xFF51452E)))
+                else Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF9C7426),
+                        Color(0xFFFFE7A0),
+                        Color(0xFFD6AD45),
+                        Color(0xFFFFF4C7),
+                        Color(0xFF9C7426)
+                    ),
+                    start = Offset(shine, 0f),
+                    end = Offset(shine + 260f, 70f)
+                )
+            )
+            .border(1.dp, AuthGoldLight.copy(alpha = if (disabled) 0.25f else 0.75f), RoundedCornerShape(12.dp))
+            .clickable(enabled = !disabled, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Text(text, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+        Text(
+            text,
+            color = if (disabled) Color(0xFFBDB5A2) else Color(0xFF17120A),
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.sp
+        )
     }
 }
