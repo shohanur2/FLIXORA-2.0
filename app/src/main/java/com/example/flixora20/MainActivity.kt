@@ -793,6 +793,7 @@ private fun HomeScreen(
                         .onFailure { Toast.makeText(appContext, "No email app found", Toast.LENGTH_SHORT).show() }
                 },
                 onLogin = onOpenLogin,
+                onLogout = onLogout,
                 accountMode = authState.mode,
                 username = authState.username
             )
