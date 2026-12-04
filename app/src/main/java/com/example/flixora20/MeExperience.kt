@@ -358,6 +358,7 @@ internal fun FlixoraSettingsScreen(
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showClearDownloadsDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     val appVersion = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -476,7 +477,7 @@ internal fun FlixoraSettingsScreen(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
                 ) {
                     MeSettingsAction("Check Updates", "Check for the latest FLIXORA version") {
-                        Toast.makeText(context, "You're using the installed version. Update check will connect to releases.", Toast.LENGTH_LONG).show()
+                        showUpdateDialog = true
                     }
                     MeGroupDivider()
                     MeSettingsAction("About Us", "About FLIXORA") { detailPage = "About Us" }
@@ -488,6 +489,10 @@ internal fun FlixoraSettingsScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showUpdateDialog) {
+        FlixoraAppUpdateDialog(onDismiss = { showUpdateDialog = false })
     }
 
     if (showLogoutDialog) {
