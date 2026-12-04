@@ -451,6 +451,8 @@ private fun HomeScreen(
     var searchResults by remember { mutableStateOf<List<FlixoraMediaItem>?>(null) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    var activeSearchRequest by remember { mutableIntStateOf(0) }
+    var activeSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var pendingTvPairing by remember { mutableStateOf<Pair<String, String>?>(null) }
     var tvPairingBusy by remember { mutableStateOf(false) }
     var tvPairingResult by remember { mutableStateOf<String?>(null) }
@@ -733,13 +735,30 @@ private fun HomeScreen(
             searchLoading = searchLoading,
             searchError = searchError,
             onSearch = { query ->
-                if (query.isNotBlank()) scope.launch {
+                val normalizedQuery = query.trim()
+                if (normalizedQuery.length >= 2) {
+                    activeSearchRequest += 1
+                    val requestId = activeSearchRequest
+                    activeSearchJob?.cancel()
                     searchLoading = true
                     searchError = null
-                    runCatching { SparkBoxCoreRepository.searchItems(query) }
-                        .onSuccess { searchResults = it }
-                        .onFailure { searchError = it.message ?: "Search failed" }
-                    searchLoading = false
+                    activeSearchJob = scope.launch {
+                        try {
+                            val results = SparkBoxCoreRepository.searchItems(normalizedQuery, 1, 30)
+                            if (requestId == activeSearchRequest) {
+                                searchResults = results
+                                searchError = null
+                            }
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            if (requestId == activeSearchRequest) {
+                                searchError = error.message ?: "Search failed"
+                            }
+                        } finally {
+                            if (requestId == activeSearchRequest) searchLoading = false
+                        }
+                    }
                 }
             },
             onItemClick = { if (hasValidatedInternet) { showSearch = false; openHomeItem(it) } else showOfflineMessage() },
@@ -2231,6 +2250,13 @@ private fun SearchScreen(
             .getString("queries", "").orEmpty().split("\n")
             .map { it.trim() }.filter { it.isNotBlank() }.distinct().take(20)
     }
+    LaunchedEffect(searchText) {
+        val query = searchText.trim()
+        if (query.length >= 2) {
+            delay(450)
+            onSearch(query)
+        }
+    }
     fun submitSearch(value: String) {
         val query = value.trim()
         if (query.isBlank()) return
@@ -2240,7 +2266,7 @@ private fun SearchScreen(
             .edit().putString("queries", history.joinToString("\n")).apply()
         keyboard?.hide()
         showResultsPage = true
-        onSearch(query)
+        if (searchResults == null) onSearch(query)
     }
     Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2282,20 +2308,7 @@ private fun SearchScreen(
                 item {
                     SectionHeading("Results for \"$searchText\"")
                 }
-            } else if (searchText.isNotBlank()) {
-                item {
-                    SectionHeading("Recommended Searches")
-                    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(recommendedItems, key = { _, item -> "suggest-" + item.id }) { _, item ->
-                            Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Panel)
-                                .clickable { submitSearch(item.title) }.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                                Text(item.title, color = MainText, fontSize = 12.sp, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-            } else {
+            } else if (searchText.isBlank()) {
                 if (history.isNotEmpty()) item {
                     SectionHeading("Search History")
                     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -2332,15 +2345,15 @@ private fun SearchScreen(
                     }
                 }
             }
-            if (showResultsPage && searchLoading) item {
+            if (searchText.trim().length >= 2 && searchLoading) item {
                 Text("Searching Flixora…", color = MutedText, fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 16.dp))
             }
-            if (showResultsPage && searchError != null) item {
+            if (searchText.trim().length >= 2 && searchError != null) item {
                 Text(searchError, color = Color(0xFFFFC857), fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 16.dp))
             }
-            if (showResultsPage && searchResults != null) {
+            if (searchText.trim().length >= 2 && searchResults != null) {
                 if (searchResults.isEmpty()) item {
                     Text("No results found", color = MutedText, fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp))
@@ -2350,7 +2363,7 @@ private fun SearchScreen(
                     }
                 }
             }
-            if (!showResultsPage) {
+            if (searchText.isBlank() && !showResultsPage) {
                 item { SectionHeading("For You") }
                 item { ForYouSections(items = allItems, onItemClick = onItemClick) }
             }
@@ -2414,6 +2427,17 @@ private fun SearchResultListRow(
                 fontFamily = RobotoFont,
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            val resultDate = item.releaseDate.ifBlank { item.year }
+            Text(
+                buildString {
+                    append(browseKind(item))
+                    if (resultDate.isNotBlank()) append("  •  ").append(resultDate)
+                },
+                color = Accent,
+                fontSize = 10.sp,
+                fontFamily = RobotoFont,
+                maxLines = 1
             )
             if (item.rating.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))
