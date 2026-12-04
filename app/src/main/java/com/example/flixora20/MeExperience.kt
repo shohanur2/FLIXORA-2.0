@@ -177,6 +177,15 @@ internal fun FlixoraMeScreen(
 ) {
     val context = LocalContext.current
     var avatarUri by remember { mutableStateOf(MePreferences.avatar(context)) }
+    val avatarScope = rememberCoroutineScope()
+    LaunchedEffect(accountMode) {
+        if (accountMode == "signed_in") {
+            FlixoraAuthRepository.loadProfileAvatar(context)?.let { savedAvatar ->
+                avatarUri = savedAvatar
+                MePreferences.setAvatar(context, savedAvatar)
+            }
+        }
+    }
     var studyMode by remember { mutableStateOf(MePreferences.get(context, "study_mode")) }
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -185,6 +194,19 @@ internal fun FlixoraMeScreen(
             }
             avatarUri = uri.toString()
             MePreferences.setAvatar(context, avatarUri)
+            if (accountMode == "signed_in") {
+                avatarScope.launch {
+                    FlixoraAuthRepository.uploadProfileAvatar(context, uri)
+                        .onSuccess { savedAvatar ->
+                            avatarUri = savedAvatar
+                            MePreferences.setAvatar(context, savedAvatar)
+                            Toast.makeText(context, "Profile picture saved to your account", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { error ->
+                            Toast.makeText(context, error.message ?: "Could not save profile picture", Toast.LENGTH_LONG).show()
+                        }
+                }
+            }
         }
     }
     var history by remember { mutableStateOf(FlixoraWatchHistory.all(context)) }
