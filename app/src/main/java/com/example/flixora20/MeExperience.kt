@@ -163,7 +163,9 @@ internal fun FlixoraMeScreen(
     onOpenItem: (FlixoraMediaItem) -> Unit,
     onOpenSettings: () -> Unit,
     onFeedback: () -> Unit,
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    accountMode: String,
+    username: String
 ) {
     val context = LocalContext.current
     var avatarUri by remember { mutableStateOf(MePreferences.avatar(context)) }
@@ -224,7 +226,18 @@ internal fun FlixoraMeScreen(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    MeLoginButton(onClick = onLogin)
+                    if (accountMode == "signed_in") {
+                        Text(
+                            "@${username.ifBlank { "Account" }}",
+                            color = MeGoldLight,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xAA171717)).padding(horizontal = 13.dp, vertical = 10.dp)
+                        )
+                    } else {
+                        MeLoginButton(onClick = onLogin)
+                    }
                 }
             }
         }
@@ -308,7 +321,12 @@ internal fun FlixoraMeScreen(
 }
 
 @Composable
-internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
+internal fun FlixoraSettingsScreen(
+    onBack: () -> Unit,
+    accountMode: String,
+    onLogout: () -> Unit,
+    onLogin: () -> Unit
+) {
     val context = LocalContext.current
     var language by remember { mutableStateOf(MePreferences.language(context)) }
     var languageExpanded by remember { mutableStateOf(false) }
@@ -316,6 +334,7 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
     var privacyDetail by remember { mutableStateOf<String?>(null) }
     var showClearHistoryDialog by remember { mutableStateOf(false) }
     var showClearDownloadsDialog by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
     val appVersion = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -413,6 +432,22 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
                 }
 
                 Spacer(Modifier.height(20.dp))
+                MeSettingsHeader("Account")
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
+                ) {
+                    if (accountMode == "signed_in") {
+                        MeSettingsAction("Log Out", "Sign out of your FLIXORA account") {
+                            showLogoutDialog = true
+                        }
+                    } else {
+                        MeSettingsAction("Sign in / Create account", "Leave Guest Mode and access your account") {
+                            onLogin()
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
                 MeSettingsHeader("More Info or Support")
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
@@ -430,6 +465,26 @@ internal fun FlixoraSettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Log out of FLIXORA?") },
+            text = { Text("You will return to the Login screen. Your downloaded videos and watch history will remain on this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLogoutDialog = false
+                    onLogout()
+                }) { Text("Log Out", color = MeGold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) { Text("Cancel") }
+            },
+            containerColor = MeCharcoal,
+            titleContentColor = Color.White,
+            textContentColor = MeMuted
+        )
     }
 
     if (showClearHistoryDialog) {
