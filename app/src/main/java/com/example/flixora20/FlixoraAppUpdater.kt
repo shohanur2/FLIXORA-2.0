@@ -1,3 +1,4 @@
+// FLIXORA 2.0 website-driven updater; APK publishing remains disabled until explicitly approved.
 package com.example.flixora20
 
 import android.content.Intent
