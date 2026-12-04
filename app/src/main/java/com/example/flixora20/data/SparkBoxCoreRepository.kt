@@ -305,7 +305,9 @@ object SparkBoxCoreRepository {
                         durationMin = item.optInt("durationMin"),
                         subjectType = item.optInt("subjectType"),
                         language = readLanguage(item),
-                        sourceSection = item.optString("sourceSection")
+                        sourceSection = item.optString("sourceSection"),
+                        releaseDate = listOf("releaseDate", "release_date", "premiereDate", "premiere_date", "releaseDateText")
+                            .firstNotNullOfOrNull { key -> item.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
                     )
                 )
             }
