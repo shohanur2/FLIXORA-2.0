@@ -101,6 +101,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -390,6 +392,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var preservePlayerOnDispose by remember(item.id) { mutableStateOf(false) }
     var loading by remember(item.id) { mutableStateOf(existingSession == null) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
+    var playbackNetworkMessage by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackPosition by remember(item.id) { mutableStateOf(existingSession?.player?.currentPosition ?: 0L) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
@@ -557,6 +560,19 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     // reload recommendations that could not be fetched while disconnected.
     LaunchedEffect(isOnline, item.id) {
         if (!isOnline) return@LaunchedEffect
+
+        // Re-prepare the same stream from its last position after internet returns.
+        val activePlayer = player
+        if (activePlayer != null && activePlayer.playerError != null) {
+            runCatching {
+                activePlayer.seekTo(playbackPosition.coerceAtLeast(0L))
+                activePlayer.prepare()
+                activePlayer.playWhenReady = (activity as? MainActivity)?.shouldStartPlayback() ?: true
+            }.onFailure {
+                android.util.Log.w("FLIXORA_PLAYER", "Automatic playback recovery failed", it)
+            }
+        }
+
         if (!hasRestoredPlayer && !loading && (error != null || streams.isEmpty())) {
             resolve(selectedSeason, selectedEpisode)
         }
@@ -662,10 +678,44 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, isOnline) {
         val activePlayer = player
+        val listener = object : Player.Listener {
+            override fun onPlayerError(playerError: PlaybackException) {
+                android.util.Log.e("FLIXORA_PLAYER", "Playback interrupted", playerError)
+                playbackNetworkMessage = if (isOnline) {
+                    "Playback interrupted. Reconnecting…"
+                } else {
+                    "Internet connection lost. Waiting for connection…"
+                }
+
+                // A single short retry handles brief network flaps. If still offline,
+                // the connectivity effect retries after Android reports reconnection.
+                if (isOnline && activePlayer != null) {
+                    scope.launch {
+                        kotlinx.coroutines.delay(1_200L)
+                        if (player === activePlayer && activePlayer.playerError != null) {
+                            runCatching {
+                                activePlayer.seekTo(playbackPosition.coerceAtLeast(0L))
+                                activePlayer.prepare()
+                                activePlayer.playWhenReady =
+                                    (activity as? MainActivity)?.shouldStartPlayback() ?: true
+                            }.onFailure {
+                                android.util.Log.w("FLIXORA_PLAYER", "Playback retry failed", it)
+                            }
+                        }
+                    }
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) playbackNetworkMessage = null
+            }
+        }
+        activePlayer?.addListener(listener)
         (activity as? MainActivity)?.setActivePlayer(activePlayer)
         onDispose {
+            activePlayer?.removeListener(listener)
             if (!preservePlayerOnDispose) {
                 activePlayer?.release()
                 (activity as? MainActivity)?.setActivePlayer(null)
@@ -944,6 +994,16 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+
+                playbackNetworkMessage?.let { message ->
+                    Text(
+                        message,
+                        color = Color(0xFFFFC857),
+                        fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                            .padding(horizontal = 22.dp, vertical = 12.dp)
+                    )
+                }
 
                 if (playerControlsVisible) {
                 // FLIXORA Build 1685 player overlay: transparent top and bottom controls.
@@ -2272,19 +2332,13 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
     )
     fun resolve(source:String):String? {
         val ignored = setOf("und", "unknown", "null", "n/a", "audio", "aduio", "subtitle", "subtitles", "track")
+        // Normalize provider labels such as eng_AAC, hi-IN, and "Hindi · 2.0".
         val tokens = source.trim().lowercase()
-            .split(Regex("[·•|,/()\\[\\]{}]+"))
-            .flatMap { it.trim().split(Regex("\\s+")) }
+            .split(Regex("[·•|,/()\\[\\]{}:_\\s-]+"))
         for (rawToken in tokens) {
             val token = rawToken.trim('.', ':', ';', '_')
             if (token.isBlank() || token in ignored) continue
-            val code = token.substringBefore('-').substringBefore('_')
-            names[code]?.let { return it }
             names[token]?.let { return it }
-            // Also tolerate provider labels such as "English-Subtitle".
-            token.split('-').forEach { part ->
-                if (part !in ignored) names[part]?.let { return it }
-            }
         }
         return null
     }
@@ -2292,13 +2346,14 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
 }
 
 private fun playerAudioLanguageName(stream: PlayerStream, fallback: String = ""): String {
-    val resolved = playerLanguageName(stream.language.ifBlank { stream.label }, fallback)
-    if (resolved != "Unknown language") return resolved
-    val raw = stream.label.trim()
-    if (raw.equals("original", true) || raw.contains("original audio", true)) return "Original Audio"
-    return if (raw.isBlank() || raw.equals("audio", true) || raw.equals("aduio", true) ||
-        raw.contains("unknown", true) || raw.equals("null", true)) "Audio Track"
-    else raw.replace(Regex("(?i)aduio|unknown audio"), "Audio").take(32)
+    val candidates = listOf(stream.language, stream.label).filter { it.isNotBlank() }
+    if (candidates.any { it.contains("original", ignoreCase = true) }) return "Original Audio"
+    candidates.forEach { candidate ->
+        val resolved = playerLanguageName(candidate)
+        if (resolved != "Unknown language") return resolved
+    }
+    val fallbackName = playerLanguageName(fallback)
+    return if (fallbackName != "Unknown language") fallbackName else "Audio Track"
 }
 
 private fun playerQualityLabel(stream: PlayerStream):String {
