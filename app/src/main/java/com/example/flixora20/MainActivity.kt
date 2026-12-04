@@ -150,6 +150,7 @@ private val RobotoSlabFont = FontFamily(
 )
 private val RobotoFont = RobotoSlabFont
 private val OpenSansFont = RobotoSlabFont
+private val BlackOpsOneFont = FontFamily(Font(R.font.black_ops_one_regular))
 
 private val Background = Color(0xFF080808)
 private val Panel = Color(0xFF191919)
@@ -1017,8 +1018,8 @@ private fun HomeScreen(
                         text = "FLIXORA",
                         color = Accent,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = OpenSansFont
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = BlackOpsOneFont
                     )
                     Spacer(Modifier.width(12.dp))
                     Row(
