@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +65,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
     var isPaused by remember { mutableStateOf(false) }
     var downloadedBytes by remember { mutableStateOf(0L) }
     var totalBytes by remember { mutableStateOf(0L) }
+    var downloadSpeed by remember { mutableStateOf(0L) }
     var downloadedReady by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
@@ -76,7 +78,9 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageArchiveInfo(updateFile.absolutePath, 0)
         }.getOrNull() ?: return false
-        val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else @Suppress("DEPRECATION") archive.versionCode.toLong()
+        @Suppress("DEPRECATION")
+        val legacyArchiveVersion = archive.versionCode.toLong()
+        val archiveVersion = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else legacyArchiveVersion
         return archive.packageName == context.packageName && archiveVersion == targetVersion
     }
 
@@ -119,7 +123,9 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                     throw lastFailure ?: java.io.IOException("Could not reach the FLIXORA website.")
                 }
                 val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-                installedVersion = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
+                @Suppress("DEPRECATION")
+                val legacyInstalledVersion = packageInfo.versionCode.toLong()
+                installedVersion = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else legacyInstalledVersion
                 info = result
                 if (result.versionCode > installedVersion && result.available && result.apkUrl.startsWith("https://")) {
                     downloadedReady = inspectDownloadedApk(result.versionCode)
@@ -166,9 +172,11 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                         if (response !in 200..299) throw java.io.IOException("Download failed (HTTP $response)")
                         val append = existingLength > 0L && response == HttpURLConnection.HTTP_PARTIAL
                         val startAt = if (append) existingLength else 0L
-                        val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                        val contentLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
                         val expectedTotal = if (contentLength > 0L) startAt + contentLength else 0L
                         var count = startAt
+                        var lastSpeedAt = SystemClock.elapsedRealtime()
+                        var lastSpeedCount = count
                         connection.inputStream.use { input ->
                             java.io.FileOutputStream(updateFile, append).buffered().use { output ->
                                 val buffer = ByteArray(64 * 1024)
@@ -178,14 +186,22 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                                     if (read < 0) break
                                     output.write(buffer, 0, read)
                                     count += read
-                                    withContext(Dispatchers.Main) {
-                                        downloadedBytes = count
-                                        totalBytes = expectedTotal
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (now - lastSpeedAt >= 700L) {
+                                        val currentSpeed = ((count - lastSpeedCount) * 1000L) / (now - lastSpeedAt)
+                                        withContext(Dispatchers.Main) {
+                                            downloadedBytes = count
+                                            totalBytes = expectedTotal
+                                            downloadSpeed = currentSpeed
+                                        }
+                                        lastSpeedAt = now
+                                        lastSpeedCount = count
                                     }
                                 }
                                 output.flush()
                             }
                         }
+                        withContext(Dispatchers.Main) { downloadedBytes = count; totalBytes = expectedTotal; downloadSpeed = 0L }
                         if (cancelRequested.get()) {
                             updateFile.delete()
                             DownloadResult.Cancelled
@@ -295,7 +311,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(6.dp))
-                            Text("${formatUpdateBytes(downloadedBytes)} / ${if (totalBytes > 0L) formatUpdateBytes(totalBytes) else "—"}")
+                            Text("${formatUpdateBytes(downloadedBytes)} / ${if (totalBytes > 0L) formatUpdateBytes(totalBytes) else "—"}  •  ${formatUpdateBytes(downloadSpeed)}/s")
                         }
                         statusMessage?.let { Spacer(Modifier.height(8.dp)); Text(it) }
                     }
@@ -314,10 +330,22 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
             }
         },
         dismissButton = {
-            if (isDownloading) {
-                TextButton(onClick = { cancelRequested.set(true) }) { Text("Cancel") }
-            } else {
-                TextButton(onClick = onDismiss) { Text("Close") }
+            androidx.compose.foundation.layout.Row {
+                if (isDownloading) {
+                    TextButton(onClick = { cancelRequested.set(true) }) { Text("Cancel") }
+                } else {
+                    if (downloadedBytes > 0L && !downloadedReady) {
+                        TextButton(onClick = {
+                            updateFile.delete()
+                            downloadedBytes = 0L
+                            totalBytes = 0L
+                            downloadSpeed = 0L
+                            isPaused = false
+                            statusMessage = "Partial download cancelled."
+                        }) { Text("Cancel Download") }
+                    }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
             }
         }
     )
