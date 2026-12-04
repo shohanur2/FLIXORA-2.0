@@ -639,9 +639,13 @@ private fun HomeScreen(
                 recommendations = recommendations,
                 onBack = { selectedItem = null; selectedComingSoon = false },
                 onItemClick = { next ->
-                    selectedItem = next
-                    selectedComingSoon = isComingSoonItem(next)
-                    showPlayer = false
+                    if (!hasValidatedInternet) {
+                        showOfflineSection = true
+                    } else {
+                        selectedItem = next
+                        selectedComingSoon = isComingSoonItem(next)
+                        showPlayer = false
+                    }
                 }
             )
         } else if (showPlayer) {
