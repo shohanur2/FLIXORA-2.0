@@ -858,6 +858,7 @@ private fun HomeScreen(
                                 .addOnSuccessListener { FlixoraDeviceRegistration.register(this@MainActivity, it) }
                         }
                     } else {
+                        FlixoraNotifications.cancelAppNotifications(this@MainActivity)
                         com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
                     }
                 }
