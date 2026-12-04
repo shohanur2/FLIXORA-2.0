@@ -42,6 +42,10 @@ internal object FlixoraNotifications {
         context.getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
             .getBoolean("notifications", false)
 
+    fun cancelAppNotifications(context: Context) {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
     internal fun downloadsPendingIntent(context: Context, downloadId: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             putExtra("flixora_open_downloads", true)
