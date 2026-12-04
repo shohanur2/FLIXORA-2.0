@@ -50,6 +50,31 @@ internal object FlixoraNotifications {
         )
     }
 
+    fun showRemoteMessage(context: Context, title: String, body: String, messageId: String, isUpdate: Boolean) {
+        createChannels(context)
+        val channel = if (isUpdate) CHANNEL_UPDATES else CHANNEL_GENERAL
+        val intent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context, notificationId(messageId), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title.ifBlank { "FLIXORA" })
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        val notifications = NotificationManagerCompat.from(context)
+        if (notifications.areNotificationsEnabled()) {
+            notifications.notify(notificationId(messageId), notification)
+        }
+    }
+
     fun showDownloadProgress(context: Context, download: FlixoraDownload) {
         createChannels(context)
         val text = buildString {
