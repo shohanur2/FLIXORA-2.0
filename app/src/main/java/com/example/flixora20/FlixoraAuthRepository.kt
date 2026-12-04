@@ -93,6 +93,64 @@ internal object FlixoraAuthRepository {
         }
     }
 
+    suspend fun sendPasswordResetOtp(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            request("/auth/v1/recover", JSONObject().put("email", email.trim()))
+            Unit
+        }
+    }
+
+    suspend fun verifyPasswordResetOtpAndUpdate(
+        context: Context,
+        email: String,
+        otp: String,
+        newPassword: String
+    ): Result<FlixoraAuthState> = withContext(Dispatchers.IO) {
+        runCatching {
+            val verified = request(
+                "/auth/v1/verify",
+                JSONObject()
+                    .put("type", "recovery")
+                    .put("email", email.trim())
+                    .put("token", otp.trim())
+            )
+            val session = parseSession(verified, "")
+            updatePassword(session.accessToken, newPassword)
+            FlixoraSecureStore.write(context, session.toJson())
+            FlixoraAuthState("signed_in", session.email, session.username)
+        }
+    }
+
+    private fun updatePassword(accessToken: String, newPassword: String) {
+        val connection = (URL("$BASE_URL/auth/v1/user").openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("apikey", API_KEY)
+            setRequestProperty("Authorization", "Bearer $accessToken")
+        }
+        try {
+            connection.outputStream.use {
+                it.write(JSONObject().put("password", newPassword).toString().toByteArray(Charsets.UTF_8))
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val stream = connection.errorStream
+                val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+                throw IllegalStateException(
+                    json.optString("msg")
+                        .ifBlank { json.optString("message") }
+                        .ifBlank { "Could not update password. Request a new code and try again." }
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun login(
         context: Context,
         identifier: String,
