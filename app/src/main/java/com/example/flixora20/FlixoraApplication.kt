@@ -5,8 +5,18 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.google.firebase.messaging.FirebaseMessaging
 
 class FlixoraApplication : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        FlixoraNotifications.createChannels(this)
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                FlixoraDeviceRegistration.register(this, token)
+            }
+    }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .memoryCache {
