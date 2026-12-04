@@ -404,6 +404,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
     var isScrubbing by remember(item.id) { mutableStateOf(false) }
     var scrubPosition by remember(item.id) { mutableStateOf(playbackPosition) }
+    var pendingSeekPosition by remember(item.id) { mutableStateOf<Long?>(null) }
+    var pendingSeekStartedAt by remember(item.id) { mutableStateOf(0L) }
+    var playbackRecoveryAttempts by remember(item.id) { mutableStateOf(0) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
     var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
@@ -426,6 +429,16 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         else -> 14.sp
     }
     val activity = context as? Activity
+    val requestPlayerSeek: (Long) -> Unit = { requested ->
+        val active = player
+        val duration = active?.duration?.takeIf { it > 0L } ?: playbackDuration
+        val target = if (duration > 0L) requested.coerceIn(0L, duration) else requested.coerceAtLeast(0L)
+        pendingSeekPosition = target
+        pendingSeekStartedAt = android.os.SystemClock.elapsedRealtime()
+        playbackPosition = target
+        scrubPosition = target
+        active?.seekTo(target)
+    }
 
     LaunchedEffect(existingSession) {
         if (existingSession != null) onRestoreConsumed()
@@ -441,10 +454,22 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         var lastHistoryWriteAt = 0L
         while (true) {
             player?.let { active ->
-                if (!isScrubbing) playbackPosition = active.currentPosition.coerceAtLeast(0L)
+                val actualPosition = active.currentPosition.coerceAtLeast(0L)
+                val now = android.os.SystemClock.elapsedRealtime()
+                val pending = pendingSeekPosition
+                if (pending != null) {
+                    val difference = kotlin.math.abs(actualPosition - pending)
+                    if (difference <= 2_500L || now - pendingSeekStartedAt >= 6_000L) {
+                        pendingSeekPosition = null
+                        playbackPosition = actualPosition
+                    } else {
+                        playbackPosition = pending
+                    }
+                } else if (!isScrubbing) {
+                    playbackPosition = actualPosition
+                }
                 playbackDuration = active.duration.takeIf { it > 0L } ?: 0L
                 playing = active.isPlaying
-                val now = android.os.SystemClock.elapsedRealtime()
                 if (playbackDuration > 0L && now - lastHistoryWriteAt >= 1_000L) {
                     onPlaybackProgress(item, playbackPosition, playbackDuration)
                     lastHistoryWriteAt = now
@@ -574,13 +599,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         // Re-prepare the same stream from its last position after internet returns.
         val activePlayer = player
         if (activePlayer != null && activePlayer.playerError != null) {
-            runCatching {
-                activePlayer.seekTo(playbackPosition.coerceAtLeast(0L))
-                activePlayer.prepare()
-                activePlayer.playWhenReady = (activity as? MainActivity)?.shouldStartPlayback() ?: true
-            }.onFailure {
-                android.util.Log.w("FLIXORA_PLAYER", "Automatic playback recovery failed", it)
-            }
+            playbackPosition = (pendingSeekPosition ?: playbackPosition).coerceAtLeast(0L)
+            playbackRecoveryAttempts = 0
+            streamRevision += 1
         }
 
         if (!hasRestoredPlayer && !loading && (error != null || streams.isEmpty())) {
@@ -692,34 +713,42 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         val activePlayer = player
         val listener = object : Player.Listener {
             override fun onPlayerError(playerError: PlaybackException) {
-                android.util.Log.e("FLIXORA_PLAYER", "Playback interrupted", playerError)
-                playbackNetworkMessage = if (isOnline) {
-                    "Playback interrupted. Reconnecting…"
-                } else {
-                    "Internet connection lost. Waiting for connection…"
-                }
+                android.util.Log.e("FLIXORA_PLAYER", "Playback error", playerError)
+                val positionAtError = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: playbackPosition
+                scope.launch {
+                    // Match the proven FLIXORA player policy: transient errors during
+                    // active playback/seek must not immediately cover or stop the video.
+                    kotlinx.coroutines.delay(1_800L)
+                    val current = activePlayer ?: return@launch
+                    if (player !== current) return@launch
+                    if (current.isPlaying || current.currentPosition > positionAtError) {
+                        playbackNetworkMessage = null
+                        return@launch
+                    }
 
-                // A single short retry handles brief network flaps. If still offline,
-                // the connectivity effect retries after Android reports reconnection.
-                if (latestIsOnline.value && activePlayer != null) {
-                    scope.launch {
-                        kotlinx.coroutines.delay(1_200L)
-                        if (player === activePlayer && activePlayer.playerError != null) {
-                            runCatching {
-                                activePlayer.seekTo(playbackPosition.coerceAtLeast(0L))
-                                activePlayer.prepare()
-                                activePlayer.playWhenReady =
-                                    (activity as? MainActivity)?.shouldStartPlayback() ?: true
-                            }.onFailure {
-                                android.util.Log.w("FLIXORA_PLAYER", "Playback retry failed", it)
-                            }
+                    if (latestIsOnline.value && playbackRecoveryAttempts < 1) {
+                        playbackRecoveryAttempts += 1
+                        val resumeAt = pendingSeekPosition ?: playbackPosition
+                        playbackPosition = resumeAt.coerceAtLeast(0L)
+                        playbackNetworkMessage = "Resuming playback…"
+                        // Recreate the player at the requested position instead of
+                        // calling prepare() on a player that has already failed.
+                        streamRevision += 1
+                    } else {
+                        playbackNetworkMessage = if (latestIsOnline.value) {
+                            "This stream could not resume. Choose another available stream."
+                        } else {
+                            "Internet connection lost. Waiting for connection…"
                         }
                     }
                 }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) playbackNetworkMessage = null
+                if (playbackState == Player.STATE_READY) {
+                    playbackNetworkMessage = null
+                    playbackRecoveryAttempts = 0
+                }
             }
         }
         activePlayer?.addListener(listener)
@@ -1148,7 +1177,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                                 val target = ((point.x / size.width).coerceIn(0f, 1f) * playbackDuration).toLong()
                                                 playbackPosition = target
                                                 scrubPosition = target
-                                                player?.seekTo(target)
+                                                requestPlayerSeek(target)
                                             }
                                         }
                                     }
@@ -1163,7 +1192,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                                 val target = scrubPosition.coerceIn(0L, playbackDuration.coerceAtLeast(0L))
                                                 playbackPosition = target
                                                 isScrubbing = false
-                                                player?.seekTo(target)
+                                                requestPlayerSeek(target)
                                             },
                                             onDragCancel = { isScrubbing = false }
                                         ) { change, _ ->
@@ -1281,7 +1310,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             .clickable {
                                 player?.let { active ->
                                     val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                                    active.seekTo(target)
+                                    requestPlayerSeek(target)
                                     playbackPosition = target
                                 }
                             }
@@ -2113,7 +2142,7 @@ private fun PlayerGestureSurface(
                             feedbackNonce++
                             holdJob = gestureScope.launch {
                                 while (isActive) {
-                                    activePlayer.seekTo((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
+                                    requestPlayerSeek((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
                                     kotlinx.coroutines.delay(250)
                                 }
                             }
@@ -2208,7 +2237,7 @@ private fun PlayerGestureSurface(
                     player?.let { active ->
                         val target = if (side == 0) (active.currentPosition - 10_000L).coerceAtLeast(0L)
                         else (active.currentPosition + 10_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                        active.seekTo(target)
+                        requestPlayerSeek(target)
                     }
                     feedbackType = if (side == 0) "−10s" else "+10s"
                     feedbackSide = side
