@@ -1,0 +1,257 @@
+package com.example.flixora20
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+
+private val AuthGold = Color(0xFFD6AD45)
+private val AuthGoldLight = Color(0xFFFFE7A0)
+
+@Composable
+internal fun FlixoraLoginScreen(
+    onAuthenticated: (FlixoraAuthState) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isSignup by remember { mutableStateOf(false) }
+    var awaitingOtp by remember { mutableStateOf(false) }
+    var username by remember { mutableStateOf("") }
+    var identifier by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var otp by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.login_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.84f), Color.Black.copy(alpha = 0.94f))
+                )
+            )
+        )
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "FLIXORA",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    brush = Brush.linearGradient(listOf(Color.White, AuthGoldLight, AuthGold)),
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 4.sp
+                )
+            )
+            Text(
+                if (awaitingOtp) "VERIFY YOUR EMAIL" else if (isSignup) "CREATE YOUR ACCOUNT" else "WELCOME BACK",
+                color = AuthGoldLight,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+                modifier = Modifier.padding(top = 9.dp, bottom = 24.dp)
+            )
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xE9161616))
+                    .padding(20.dp)
+            ) {
+                if (awaitingOtp) {
+                    Text("Check your Gmail", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Enter the verification code sent to $email", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
+                    AuthField("6-digit verification code", otp, { otp = it.filter(Char::isDigit).take(6) }, keyboard = KeyboardType.Number)
+                    AuthButton("VERIFY & CONTINUE", busy || otp.length != 6) {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val result = FlixoraAuthRepository.verifySignupOtp(context, email, username, otp)
+                            busy = false
+                            result.onSuccess(onAuthenticated).onFailure { error = it.message ?: "Code verification failed." }
+                        }
+                    }
+                    Text("Use the code from the FLIXORA verification email.", color = Color(0xFFBDBDBD), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                } else if (isSignup) {
+                    Text("Sign up", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Create an account with your email and password.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
+                    AuthField("Username (3–24 characters)", username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(24) })
+                    AuthField("Gmail / Email address", email, { email = it }, keyboard = KeyboardType.Email)
+                    AuthField("Password", password, { password = it }, passwordVisible)
+                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible)
+                    AuthButton("CREATE ACCOUNT", busy || username.length < 3 || !email.contains("@") || password.length < 8 || password != confirmPassword) {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val result = FlixoraAuthRepository.signUp(context, username, email, password)
+                            busy = false
+                            result.onSuccess {
+                                awaitingOtp = true
+                                notice = "Verification code sent. Check your inbox and Spam folder."
+                            }.onFailure { error = it.message ?: "Could not create account." }
+                        }
+                    }
+                    Text(
+                        "Already have an account?  Login",
+                        color = AuthGoldLight,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clickable {
+                            isSignup = false
+                            error = null
+                            notice = null
+                        }.padding(top = 18.dp)
+                    )
+                } else {
+                    Text("Login", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Continue with your username or email.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
+                    AuthField("Username or Email", identifier, { identifier = it }, keyboard = KeyboardType.Email)
+                    AuthField("Password", password, { password = it }, passwordVisible)
+                    Text(
+                        if (passwordVisible) "Hide password" else "Show password",
+                        color = AuthGoldLight,
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.End).clickable { passwordVisible = !passwordVisible }.padding(vertical = 7.dp)
+                    )
+                    AuthButton("LOGIN", busy || identifier.isBlank() || password.isBlank()) {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val result = FlixoraAuthRepository.login(context, identifier, password)
+                            busy = false
+                            result.onSuccess(onAuthenticated).onFailure { error = it.message ?: "Login failed." }
+                        }
+                    }
+                    Text(
+                        "Don't have an Account? Sign-up",
+                        color = AuthGoldLight,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clickable {
+                            isSignup = true
+                            password = ""
+                            confirmPassword = ""
+                            error = null
+                            notice = null
+                        }.padding(top = 18.dp)
+                    )
+                }
+
+                if (busy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                        color = AuthGold,
+                        trackColor = Color(0xFF494033)
+                    )
+                }
+                error?.let {
+                    Text(it, color = Color(0xFFFF8C82), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+                }
+                notice?.let {
+                    Text(it, color = AuthGoldLight, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+                }
+            }
+
+            if (!awaitingOtp) {
+                Text(
+                    "CONTINUE AS GUEST",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 22.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xAA292929))
+                        .clickable(enabled = !busy) {
+                            onAuthenticated(FlixoraAuthRepository.continueAsGuest(context))
+                        }
+                        .padding(horizontal = 24.dp, vertical = 14.dp)
+                )
+            }
+            Text(
+                "By continuing, you agree to use FLIXORA responsibly.",
+                color = Color(0xFFB5B5B5),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthField(
+    hint: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    showPassword: Boolean = false,
+    keyboard: KeyboardType = KeyboardType.Text
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        singleLine = true,
+        placeholder = { Text(hint, color = Color(0xFF9B9B9B), fontSize = 13.sp) },
+        visualTransformation = if (keyboard == KeyboardType.Password && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedBorderColor = AuthGold,
+            unfocusedBorderColor = Color(0xFF686868),
+            cursorColor = AuthGold,
+            focusedContainerColor = Color(0xFF202020),
+            unfocusedContainerColor = Color(0xFF202020)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    )
+}
+
+@Composable
+private fun AuthButton(text: String, disabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = !disabled,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(50.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = AuthGold,
+            contentColor = Color(0xFF17120A),
+            disabledContainerColor = Color(0xFF62512D),
+            disabledContentColor = Color(0xFFBDB5A2)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Text(text, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+    }
+}
