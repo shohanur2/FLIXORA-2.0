@@ -1,7 +1,6 @@
 package com.example.flixora20
 
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -35,7 +34,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
-private const val FLIXORA_UPDATE_METADATA_URL = "https://flixora.eu.org/app-update.json"
+private val FLIXORA_UPDATE_METADATA_URLS = listOf(
+    "https://flixora.eu.org/app-update.json",
+    "https://flixora-web-site.vercel.app/app-update.json"
+)
 private const val FLIXORA_UPDATE_PREFS = "flixora_app_update"
 private const val FLIXORA_UPDATE_FILE = "flixora-update.apk"
 
@@ -86,25 +88,35 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val connection = (URL(FLIXORA_UPDATE_METADATA_URL).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 12000
-                        readTimeout = 12000
-                        setRequestProperty("Cache-Control", "no-cache")
+                    var lastFailure: Exception? = null
+                    for (endpoint in FLIXORA_UPDATE_METADATA_URLS) {
+                        try {
+                            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                                requestMethod = "GET"
+                                connectTimeout = 12000
+                                readTimeout = 12000
+                                setRequestProperty("Cache-Control", "no-cache")
+                            }
+                            try {
+                                if (connection.responseCode !in 200..299) {
+                                    throw java.io.IOException("Website returned HTTP ${connection.responseCode}")
+                                }
+                                val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                                return@withContext FlixoraUpdateInfo(
+                                    available = json.optBoolean("available", false),
+                                    versionName = json.optString("versionName", ""),
+                                    versionCode = json.optLong("versionCode", 0L),
+                                    apkUrl = json.optString("apkUrl", ""),
+                                    releaseNotes = json.optString("releaseNotes", "")
+                                )
+                            } finally {
+                                connection.disconnect()
+                            }
+                        } catch (failure: Exception) {
+                            lastFailure = failure
+                        }
                     }
-                    try {
-                        if (connection.responseCode !in 200..299) throw java.io.IOException("Website returned HTTP ${connection.responseCode}")
-                        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                        FlixoraUpdateInfo(
-                            available = json.optBoolean("available", false),
-                            versionName = json.optString("versionName", ""),
-                            versionCode = json.optLong("versionCode", 0L),
-                            apkUrl = json.optString("apkUrl", ""),
-                            releaseNotes = json.optString("releaseNotes", "")
-                        )
-                    } finally {
-                        connection.disconnect()
-                    }
+                    throw lastFailure ?: java.io.IOException("Could not reach the FLIXORA website.")
                 }
                 val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 installedVersion = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
