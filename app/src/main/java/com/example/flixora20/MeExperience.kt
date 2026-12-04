@@ -165,6 +165,7 @@ internal fun FlixoraMeScreen(
     onFeedback: () -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
+    onConnectTv: () -> Unit,
     accountMode: String,
     username: String
 ) {
@@ -241,13 +242,13 @@ internal fun FlixoraMeScreen(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(108.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF725323), Color(0xFF34302A), Color(0xFF171717))))
-                .clickable { Toast.makeText(context, "Rewards Center — Coming Soon", Toast.LENGTH_SHORT).show() }
+                .clickable(onClick = onConnectTv)
                 .padding(16.dp)
         ) {
-            Text("✦", modifier = Modifier.align(Alignment.CenterEnd), color = Color.White.copy(alpha = 0.12f), fontSize = 72.sp)
+            Text("▦", modifier = Modifier.align(Alignment.CenterEnd), color = Color.White.copy(alpha = 0.14f), fontSize = 72.sp)
             Column(Modifier.align(Alignment.CenterStart)) {
-                Text("Rewards Center", color = MeGoldLight, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Coming Soon", color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp)
+                Text("Sign In on TV", color = MeGoldLight, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Scan the QR code displayed on your TV", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
             }
         }
 
