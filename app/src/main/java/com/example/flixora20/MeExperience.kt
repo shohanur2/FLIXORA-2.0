@@ -351,7 +351,8 @@ internal fun FlixoraSettingsScreen(
     onBack: () -> Unit,
     accountMode: String,
     onLogout: () -> Unit,
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    onNotificationToggle: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var language by remember { mutableStateOf(MePreferences.language(context)) }
@@ -425,7 +426,7 @@ internal fun FlixoraSettingsScreen(
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(MeCharcoal)
                 ) {
-                    MeSettingsToggle("Notifications", "Receive app notifications", "notifications")
+                    MeSettingsToggle("Notifications", "Receive app notifications", "notifications", onToggle = onNotificationToggle)
                     MeGroupDivider()
                     Row(
                         Modifier.fillMaxWidth().clickable { languageExpanded = true }.padding(horizontal = 15.dp, vertical = 13.dp),
@@ -557,7 +558,13 @@ internal fun FlixoraSettingsScreen(
 }
 
 @Composable
-private fun MeSettingsToggle(title: String, subtitle: String, key: String, default: Boolean = false) {
+private fun MeSettingsToggle(
+    title: String,
+    subtitle: String,
+    key: String,
+    default: Boolean = false,
+    onToggle: ((Boolean) -> Unit)? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checked by remember(key) { mutableStateOf(MePreferences.get(context, key, default)) }
@@ -574,6 +581,7 @@ private fun MeSettingsToggle(title: String, subtitle: String, key: String, defau
             onCheckedChange = { enabled ->
                 checked = enabled
                 MePreferences.set(context, key, enabled)
+                if (key == "notifications") onToggle?.invoke(enabled)
                 if (key == "auto_save_downloads" && enabled) {
                     scope.launch(Dispatchers.IO) {
                         FlixoraDownloadStore.all(context)
