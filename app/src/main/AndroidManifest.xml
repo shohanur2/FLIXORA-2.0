@@ -9,7 +9,7 @@
     <application
         android:name=".FlixoraApplication"
         android:allowBackup="false"
-        android:label="FLIXORA 2.0"
+        android:label="Flixora"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
