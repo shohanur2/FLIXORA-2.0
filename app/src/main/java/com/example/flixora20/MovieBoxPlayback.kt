@@ -747,7 +747,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     playbackNetworkMessage = null
-                    playbackRecoveryAttempts = 0
                 }
             }
         }
@@ -1029,6 +1028,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     activity = activity,
                     isLandscape = isLandscape,
                     sceneLocked = sceneLocked,
+                    onSeek = requestPlayerSeek,
                     onScreenTap = {
                         if (!isAnyPlayerPanelOpen) {
                             playerControlsVisible = !playerControlsVisible
@@ -2062,6 +2062,7 @@ private fun PlayerGestureSurface(
     activity: Activity?,
     isLandscape: Boolean,
     sceneLocked: Boolean,
+    onSeek: (Long) -> Unit,
     onScreenTap: () -> Unit,
     onLockedTap: () -> Unit,
     modifier: Modifier = Modifier
@@ -2142,7 +2143,7 @@ private fun PlayerGestureSurface(
                             feedbackNonce++
                             holdJob = gestureScope.launch {
                                 while (isActive) {
-                                    requestPlayerSeek((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
+                                    onSeek((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
                                     kotlinx.coroutines.delay(250)
                                 }
                             }
@@ -2237,7 +2238,7 @@ private fun PlayerGestureSurface(
                     player?.let { active ->
                         val target = if (side == 0) (active.currentPosition - 10_000L).coerceAtLeast(0L)
                         else (active.currentPosition + 10_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                        requestPlayerSeek(target)
+                        onSeek(target)
                     }
                     feedbackType = if (side == 0) "−10s" else "+10s"
                     feedbackSide = side
