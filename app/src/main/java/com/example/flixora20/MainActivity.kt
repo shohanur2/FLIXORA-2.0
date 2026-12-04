@@ -282,13 +282,6 @@ class MainActivity : ComponentActivity() {
                     ).show()
                 }
             }
-            LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
             var authState by remember { mutableStateOf<FlixoraAuthState?>(null) }
             var authChecked by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -850,7 +843,21 @@ private fun HomeScreen(
                 onBack = { showMeSettings = false },
                 accountMode = authState.mode,
                 onLogout = onLogout,
-                onLogin = onOpenLogin
+                onLogin = onOpenLogin,
+                onNotificationToggle = { enabled ->
+                    if (enabled) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                                .addOnSuccessListener { FlixoraDeviceRegistration.register(this@MainActivity, it) }
+                        }
+                    } else {
+                        com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken()
+                    }
+                }
             )
             Box(
                 modifier = Modifier.align(Alignment.BottomCenter),
