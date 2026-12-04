@@ -590,7 +590,15 @@ private fun HomeScreen(
             selectedCategory >= 0 || selectedBrowseCategory != null || selectedNavigation != 0
     ) {
         when {
-            showPlayer -> showPlayer = false
+            showPlayer -> {
+                if (offlinePlaybackFile != null) {
+                    selectedItem = null
+                    offlinePlaybackFile = null
+                    showPlayer = false
+                } else {
+                    showPlayer = false
+                }
+            }
             selectedItem != null -> { selectedItem = null; selectedComingSoon = false }
             showSearch -> { showSearch = false; keyboard?.hide() }
             searchText.isNotBlank() -> {
