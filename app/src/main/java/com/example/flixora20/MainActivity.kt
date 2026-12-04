@@ -191,51 +191,6 @@ internal fun FlixoraGoldenRating(
     )
 }
 
-private suspend fun preloadHomeArtwork(context: Context, sections: List<FlixoraHomeSection>) {
-    val contentSections = sections.filter { !it.isBanner && it.items.isNotEmpty() }
-    val featuredSections = contentSections.filter { section ->
-        section.ranked || listOf("trending", "popular", "featured", "hot", "top")
-            .any { section.title.contains(it, ignoreCase = true) }
-    }
-    val heroItems = buildList {
-        sections.filter { it.isBanner }.forEach { addAll(it.items) }
-        featuredSections.forEach { addAll(it.items) }
-        contentSections.forEach { addAll(it.items) }
-    }.distinctBy { it.id }.filter { it.cover.isNotBlank() || it.backdrop.isNotBlank() }
-
-    // Hero carousel follows the reference's full-height portrait artwork.
-    val heroRequests = heroItems.take(3).map { item ->
-        item.cover.ifBlank { item.backdrop } to (720 to 960)
-    }
-    val posterRequests = contentSections.asSequence()
-        .flatMap { it.items.asSequence() }
-        .filter { it.cover.isNotBlank() }
-        .map { it.cover to (360 to 540) }
-        .distinctBy { it.first }
-        .take(24)
-        .toList()
-    val requests = (heroRequests + posterRequests).distinctBy { it.first }.take(27)
-    if (requests.isEmpty()) return
-
-    val imageLoader = context.imageLoader
-    val permits = Semaphore(6)
-    coroutineScope {
-        requests.map { (url, dimensions) ->
-            async(Dispatchers.IO) {
-                permits.withPermit {
-                    val request = ImageRequest.Builder(context)
-                        .data(url)
-                        .size(dimensions.first, dimensions.second)
-                        .diskCachePolicy(CachePolicy.ENABLED)
-                        .memoryCachePolicy(CachePolicy.ENABLED)
-                        .build()
-                    runCatching { imageLoader.execute(request) }
-                }
-            }
-        }.awaitAll()
-    }
-}
-
 class MainActivity : ComponentActivity() {
     private var refreshConnectivity: (() -> Unit)? = null
     private var miniPlayerActive = false
@@ -629,7 +584,6 @@ private fun HomeScreen(
         if (cached.isNotEmpty()) {
             homeSections = cached
             feedError = null
-            launch { preloadHomeArtwork(appContext, cached) }
         }
         if (!hasValidatedInternet && cached.isEmpty()) {
             feedError = "offline"
@@ -647,7 +601,6 @@ private fun HomeScreen(
         }.onSuccess {
             homeSections = it
             feedError = null
-            launch { preloadHomeArtwork(appContext, it) }
         }.onFailure {
             if (homeSections.isEmpty()) feedError = "unavailable"
         }
@@ -2251,30 +2204,18 @@ private fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     var history by remember { mutableStateOf<List<String>>(emptyList()) }
     var showResultsPage by remember { mutableStateOf(false) }
-    var remoteSuggestions by remember { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
     val allItems = remember(sections) {
         sections.filter { !it.isBanner }.flatMap { section ->
             section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
         }.distinctBy { it.id }
     }
-    LaunchedEffect(searchText, showResultsPage) {
-        val query = searchText.trim()
-        if (showResultsPage || query.length < 2) {
-            remoteSuggestions = emptyList()
-        } else {
-            delay(350)
-            runCatching { SparkBoxCoreRepository.searchItems(query, 1, 10) }
-                .onSuccess { remoteSuggestions = it }
-                .onFailure { remoteSuggestions = emptyList() }
-        }
-    }
-    val recommendedItems = remember(allItems, searchText, remoteSuggestions) {
+    val recommendedItems = remember(allItems, searchText) {
         if (searchText.isBlank()) {
             val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
                 it.sourceSection.contains("popular", true) || it.sourceSection.contains("featured", true) }
             (trending + allItems).distinctBy { it.id }.take(12)
         } else (allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) } +
-            remoteSuggestions).distinctBy { it.id }.take(10)
+            ).distinctBy { it.id }.take(10)
     }
     val recommendedSearches = remember(allItems) {
         val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
