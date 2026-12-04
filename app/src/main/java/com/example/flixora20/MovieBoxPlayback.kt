@@ -376,22 +376,36 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, onPlaybackProgress: (FlixoraMediaItem, Long, Long) -> Unit = { _, _, _ -> }, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}) {
+internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, onPlaybackProgress: (FlixoraMediaItem, Long, Long) -> Unit = { _, _, _ -> }, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}, offlineFilePath: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var streams by remember(item.id) { mutableStateOf(existingSession?.streams ?: emptyList()) }
+    var streams by remember(item.id, offlineFilePath) { mutableStateOf(existingSession?.streams ?: emptyList()) }
     var subtitles by remember(item.id) { mutableStateOf(existingSession?.subtitles ?: emptyList()) }
     var seasons by remember(item.id) { mutableStateOf(existingSession?.seasons ?: emptyList()) }
     var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: 1) }
     var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: 1) }
-    var selectedStream by remember(item.id) { mutableStateOf(existingSession?.selectedStream) }
+    var selectedStream by remember(item.id, offlineFilePath) {
+        mutableStateOf(
+            existingSession?.selectedStream ?: offlineFilePath?.let { path ->
+                val extension = path.substringAfterLast('.', "").lowercase()
+                PlayerStream(
+                    label = "Downloaded",
+                    url = Uri.fromFile(java.io.File(path)).toString(),
+                    kind = if (extension == "m3u8") "hls" else "mp4",
+                    headers = emptyMap(),
+                    language = "Original",
+                    quality = "Offline"
+                )
+            }
+        )
+    }
     var streamRevision by remember(item.id) { mutableStateOf(existingSession?.streamRevision ?: 0) }
     var playbackDetail by remember(item.id) { mutableStateOf(existingSession?.playbackDetail) }
     var resolveRequestToken by remember(item.id) { mutableStateOf(0) }
     var player by remember(item.id) { mutableStateOf(existingSession?.player) }
     val hasRestoredPlayer = remember(item.id) { existingSession != null }
     var preservePlayerOnDispose by remember(item.id) { mutableStateOf(false) }
-    var loading by remember(item.id) { mutableStateOf(existingSession == null) }
+    var loading by remember(item.id, offlineFilePath) { mutableStateOf(existingSession == null && offlineFilePath == null) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackNetworkMessage by remember(item.id) { mutableStateOf<String?>(null) }
     val latestIsOnline = rememberUpdatedState(isOnline)
@@ -587,14 +601,14 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    LaunchedEffect(item.id) {
-        loadRecommendations()
+    LaunchedEffect(item.id, offlineFilePath) {
+        if (offlineFilePath == null) loadRecommendations()
     }
 
     // When connectivity returns, retry any stream request that failed offline and
     // reload recommendations that could not be fetched while disconnected.
-    LaunchedEffect(isOnline, item.id) {
-        if (!isOnline) return@LaunchedEffect
+    LaunchedEffect(isOnline, item.id, offlineFilePath) {
+        if (offlineFilePath != null || !isOnline) return@LaunchedEffect
 
         // Re-prepare the same stream from its last position after internet returns.
         val activePlayer = player
@@ -612,8 +626,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    LaunchedEffect(item.id) {
-        if (hasRestoredPlayer) return@LaunchedEffect
+    LaunchedEffect(item.id, offlineFilePath) {
+        if (hasRestoredPlayer || offlineFilePath != null) return@LaunchedEffect
         if (!isOnline) {
             loading = false
             error = "Connect to the internet to play this title."
@@ -691,11 +705,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             val nextPlayer = ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .build()
-            val mediaBuilder = MediaItem.Builder().setUri(stream.url)
-            when (stream.kind.lowercase()) {
-                "hls" -> mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                "dash" -> mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
-                "mp4" -> mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
+            val mediaUri = offlineFilePath?.let { Uri.fromFile(java.io.File(it)) } ?: Uri.parse(stream.url)
+            val mediaBuilder = MediaItem.Builder().setUri(mediaUri)
+            when {
+                offlineFilePath?.endsWith(".m3u8", ignoreCase = true) == true || stream.kind.equals("hls", true) ->
+                    mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                stream.kind.equals("dash", true) ->
+                    mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+                offlineFilePath != null || stream.kind.equals("mp4", true) ->
+                    mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
             }
             val mediaItem = mediaBuilder.build()
             nextPlayer.setMediaItem(mediaItem)
