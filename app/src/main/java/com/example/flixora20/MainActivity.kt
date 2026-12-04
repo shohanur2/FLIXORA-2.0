@@ -278,8 +278,6 @@ class MainActivity : ComponentActivity() {
                     com.google.firebase.messaging.FirebaseMessaging.getInstance().token
                         .addOnSuccessListener { FlixoraDeviceRegistration.register(this@MainActivity, it) }
                 } else {
-                    getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
-                        .edit().putBoolean("notifications", false).apply()
                     Toast.makeText(
                         this@MainActivity,
                         "Notifications permission was not granted.",
