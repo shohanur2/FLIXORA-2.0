@@ -38,6 +38,10 @@ internal object FlixoraNotifications {
     private fun notificationId(id: String): Int = (id.hashCode() and 0x3fffffff).coerceAtLeast(1)
     private fun eventNotificationId(id: String): Int = notificationId(id) or 0x40000000
 
+    private fun appNotificationsEnabled(context: Context): Boolean =
+        context.getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
+            .getBoolean("notifications", false)
+
     internal fun downloadsPendingIntent(context: Context, downloadId: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             putExtra("flixora_open_downloads", true)
@@ -51,6 +55,7 @@ internal object FlixoraNotifications {
     }
 
     fun showRemoteMessage(context: Context, title: String, body: String, messageId: String, isUpdate: Boolean) {
+        if (!appNotificationsEnabled(context)) return
         createChannels(context)
         val channel = if (isUpdate) CHANNEL_UPDATES else CHANNEL_GENERAL
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -76,6 +81,7 @@ internal object FlixoraNotifications {
     }
 
     fun showDownloadProgress(context: Context, download: FlixoraDownload) {
+        if (!appNotificationsEnabled(context)) return
         createChannels(context)
         val text = buildString {
             append("${download.percent}%")
@@ -101,6 +107,7 @@ internal object FlixoraNotifications {
     }
 
     fun showDownloadStatus(context: Context, download: FlixoraDownload, message: String, completed: Boolean = false) {
+        if (!appNotificationsEnabled(context)) return
         createChannels(context)
         NotificationManagerCompat.from(context).cancel(notificationId(download.id))
         val notification = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
