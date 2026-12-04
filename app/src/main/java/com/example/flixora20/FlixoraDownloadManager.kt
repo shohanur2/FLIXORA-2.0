@@ -249,7 +249,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
             "Completed" -> {
                 FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Download completed • 100%", completed = true)
                 if (FlixoraDownloadStore.saveCompleted(applicationContext, updated)) {
-                    FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Also saved to Download/FLIXORA")
+                    FlixoraNotifications.showDownloadStatus(applicationContext, updated, "Also saved to Download/Flixora")
                 }
             }
         }
