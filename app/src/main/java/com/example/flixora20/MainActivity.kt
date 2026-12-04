@@ -982,357 +982,85 @@ private fun HomeScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 12.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "FLIXORA",
-                    color = Accent,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = OpenSansFont
-                )
-                Spacer(Modifier.width(12.dp))
+            item {
+                Column {
                 Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Panel)
-                        .clickable { showSearch = true }
-                        .padding(horizontal = 11.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("⌕", color = MutedText, fontSize = 22.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Search movies, series, anime...",
-                        color = MutedText,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(520.dp)
+                        .background(Background)
+                        .clipToBounds()
+                        .clickable {
+                            heroItems.getOrNull(heroIndex)?.let(openHomeItem)
+                        }
+                        .pointerInput(heroItems.size) {
+                            var dragDistance = 0f
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (kotlin.math.abs(dragDistance) > 48f && heroItems.size > 1) {
+                                        heroIndex = if (dragDistance < 0f) {
+                                            (heroIndex + 1) % heroItems.size
+                                        } else {
+                                            (heroIndex - 1 + heroItems.size) % heroItems.size
+                                        }
+                                    }
+                                    dragDistance = 0f
+                                },
+                                onHorizontalDrag = { change, amount ->
+                                    change.consume()
+                                    dragDistance += amount
+                                }
+                            )
+                        }
+                )
+                    Spacer(Modifier.height(20.dp))
                 }
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(520.dp)
-                    .background(Background)
-                    .clipToBounds()
-                    .clickable {
-                        heroItems.getOrNull(heroIndex)?.let(openHomeItem)
-                    }
-                    .pointerInput(heroItems.size) {
-                        var dragDistance = 0f
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (kotlin.math.abs(dragDistance) > 48f && heroItems.size > 1) {
-                                    heroIndex = if (dragDistance < 0f) {
-                                        (heroIndex + 1) % heroItems.size
-                                    } else {
-                                        (heroIndex - 1 + heroItems.size) % heroItems.size
-                                    }
-                                }
-                                dragDistance = 0f
-                            },
-                            onHorizontalDrag = { change, amount ->
-                                change.consume()
-                                dragDistance += amount
-                            }
-                        )
-                    }
-            ) {
-                if (heroItems.isNotEmpty()) {
-                    AnimatedContent(
-                        targetState = heroIndex,
-                        transitionSpec = {
-                            (slideInHorizontally(
-                                animationSpec = tween(650),
-                                initialOffsetX = { it }
-                            ) + fadeIn(animationSpec = tween(450))) togetherWith
-                                (slideOutHorizontally(
-                                    animationSpec = tween(650),
-                                    targetOffsetX = { -it / 3 }
-                                ) + fadeOut(animationSpec = tween(450)))
-                        },
-                        label = "flixoraHeroSlide"
-                    ) { page ->
-                        val slideItem = heroItems.getOrNull(page)
-                        if (slideItem != null) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(appContext)
-                                    .data(slideItem.cover.ifBlank { slideItem.backdrop })
-                                    .size(720, 960)
-                                    .crossfade(false)
-                                    .diskCachePolicy(CachePolicy.ENABLED)
-                                    .memoryCachePolicy(CachePolicy.ENABLED)
-                                    .build(),
-                                contentDescription = slideItem.title,
-                                contentScale = ContentScale.Crop,
-                                alignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = heroZoom
-                                        scaleY = heroZoom
-                                    }
-                            )
-                        }
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colorStops = arrayOf(
-                                        0.00f to Color.Black.copy(alpha = 0.00f),
-                                        0.34f to Color.Black.copy(alpha = 0.02f),
-                                        0.48f to Color.Black.copy(alpha = 0.18f),
-                                        0.62f to Color.Black.copy(alpha = 0.58f),
-                                        0.76f to Color.Black.copy(alpha = 0.90f),
-                                        0.88f to Color.Black.copy(alpha = 0.98f),
-                                        1.00f to Color.Black
-                                    )
-                                )
-                            )
-                    )
-                    if (heroItem != null) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(start = 28.dp, end = 28.dp, bottom = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                heroItem.title.uppercase(),
-                                color = Color.White,
-                                fontSize = 30.sp,
-                                lineHeight = 34.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = OpenSansFont,
-                                maxLines = 2,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            val heroType = when (heroItem.subjectType) {
-                                1 -> "Movie"
-                                2 -> "Series"
-                                3 -> "Drama"
-                                4 -> "Anime"
-                                6 -> "TV Show"
-                                else -> if (heroItem.isSeries) "Series" else "Movie"
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    "RELEASED",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                heroItem.rating.takeIf { it.isNotBlank() }?.let {
-                                    Spacer(Modifier.width(7.dp))
-                                    FlixoraGoldenRating(it, 11.sp)
-                                }
-                                val heroMeta = listOf(
-                                    heroType,
-                                    heroItem.year.takeIf { it.isNotBlank() },
-                                    heroItem.genre.takeIf { it.isNotBlank() }
-                                ).filterNotNull().joinToString("   |   ")
-                                if (heroMeta.isNotBlank()) {
-                                    Spacer(Modifier.width(7.dp))
-                                    Text(
-                                        heroMeta,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                }
-                            }
-                            if (heroItem.description.isNotBlank()) {
-                                Spacer(Modifier.height(14.dp))
-                                Text(
-                                    heroItem.description,
-                                    color = Color.White.copy(alpha = 0.94f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
-                                    maxLines = 3,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            } else {
-                                Spacer(Modifier.height(14.dp))
-                            }
-                            Spacer(Modifier.height(18.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(40.dp))
-                                        .background(Color.White)
-                                        .clickable {
-                                            if (!hasValidatedInternet) showOfflineMessage()
-                                            else {
-                                                selectedItem = heroItem
-                                                selectedComingSoon = isComingSoonItem(heroItem)
-                                                showPlayer = !selectedComingSoon
-                                            }
-                                        }
-                                        .padding(horizontal = 20.dp, vertical = 11.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "▶   Watch now",
-                                        color = Color.Black,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Box(
-                                    Modifier
-                                        .size(40.dp)
-                                        .border(
-                                            1.2.dp,
-                                            if (savedIds.contains(heroItem.id)) NavigationGold else Color.White.copy(alpha = 0.82f),
-                                            CircleShape
-                                        )
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            if (savedIds.contains(heroItem.id)) {
-                                                SavedMediaRepository.remove(appContext, heroItem.id)
-                                            } else {
-                                                SavedMediaRepository.add(appContext, heroItem)
-                                            }
-                                            refreshSavedItems()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Canvas(Modifier.size(16.dp)) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val bookmark = Path().apply {
-                                            moveTo(w * 0.2f, h * 0.08f)
-                                            lineTo(w * 0.8f, h * 0.08f)
-                                            lineTo(w * 0.8f, h * 0.92f)
-                                            lineTo(w * 0.5f, h * 0.70f)
-                                            lineTo(w * 0.2f, h * 0.92f)
-                                            close()
-                                        }
-                                        val isHeroSaved = savedIds.contains(heroItem.id)
-                                        drawPath(
-                                            bookmark,
-                                            color = if (isHeroSaved) NavigationGold else Color.White,
-                                            style = if (isHeroSaved) androidx.compose.ui.graphics.drawscope.Fill
-                                                else Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                                        )
-                                    }
-                                }
-                                Box(
-                                    Modifier
-                                        .size(40.dp)
-                                        .border(1.2.dp, Color.White.copy(alpha = 0.82f), CircleShape)
-                                        .clip(CircleShape)
-                                        .clickable { openHomeItem(heroItem) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text("ⓘ", color = Color.White, fontSize = 19.sp)
-                                }
-                            }
-                        }
-                    }
-                    if (heroItems.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 7.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            heroItems.forEachIndexed { index, _ ->
-                                Box(
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            if (index == heroIndex) Color.White else Color.White.copy(alpha = 0.38f)
-                                        )
-                                        .width(if (index == heroIndex) 24.dp else 6.dp)
-                                        .height(6.dp)
-                                        .clickable { heroIndex = index }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Column(
-                        Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("▧", color = Color(0xFF555555), fontSize = 34.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (feedError == null) "Discover something to watch" else "Featured content unavailable",
-                            color = MutedText,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-
             if (visibleSections.isEmpty()) {
-                if (feedError != null) {
-                    Text(
-                        if (feedError == "offline") "Connect to the internet to load your content."
-                        else "Content is temporarily unavailable. Please try again.",
-                        color = MutedText,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-                SectionHeading(categories.getOrNull(selectedCategory) ?: "Content")
-                EmptyContentRow()
-            } else {
-                visibleSections.forEach { section ->
-                    Spacer(Modifier.height(18.dp))
-                    SectionHeading(section.title)
-                    ContentRow(section.items, onComingSoonBell = { item ->
-                        scope.launch {
-                            runCatching { ComingSoonRequestRepository.submit(appContext, item.id) }
-                            selectedItem = item
-                            selectedComingSoon = true
-                            showPlayer = false
+                item {
+                    Column {
+                        if (feedError != null) {
+                            Text(
+                                if (feedError == "offline") "Connect to the internet to load your content."
+                                else "Content is temporarily unavailable. Please try again.",
+                                color = MutedText,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
                         }
-                    }) { openHomeItem(it) }
-                    if (section.title.equals("Trending Now", ignoreCase = true)) {
-                        BrowseCategoryStrip(sections = homeSections) {
-                            selectedNavigation = 1
-                            selectedBrowseCategory = it
+                        Spacer(Modifier.height(18.dp))
+                        SectionHeading(categories.getOrNull(selectedCategory) ?: "Content")
+                        EmptyContentRow()
+                    }
+                }
+            } else {
+                itemsIndexed(visibleSections, key = { _, section -> section.title }) { _, section ->
+                    Column {
+                        Spacer(Modifier.height(18.dp))
+                        SectionHeading(section.title)
+                        ContentRow(section.items, onComingSoonBell = { item ->
+                            scope.launch {
+                                runCatching { ComingSoonRequestRepository.submit(appContext, item.id) }
+                                selectedItem = item
+                                selectedComingSoon = true
+                                showPlayer = false
+                            }
+                        }) { openHomeItem(it) }
+                        if (section.title.equals("Trending Now", ignoreCase = true)) {
+                            BrowseCategoryStrip(sections = homeSections) {
+                                selectedNavigation = 1
+                                selectedBrowseCategory = it
+                            }
                         }
                     }
                 }
