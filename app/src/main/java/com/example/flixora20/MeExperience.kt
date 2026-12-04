@@ -99,6 +99,9 @@ internal object FlixoraWatchHistory {
         }.getOrDefault(emptyList())
     }
 
+    fun find(context: Context, itemId: String): FlixoraWatchRecord? =
+        all(context).firstOrNull { it.item.id == itemId }
+
     @Synchronized fun update(context: Context, item: FlixoraMediaItem, positionMs: Long, durationMs: Long) {
         if (positionMs <= 0L || durationMs <= 0L) return
         val records = all(context).filterNot { it.item.id == item.id }.toMutableList()
