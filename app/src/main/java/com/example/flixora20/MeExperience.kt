@@ -164,6 +164,7 @@ internal fun FlixoraMeScreen(
     onOpenSettings: () -> Unit,
     onFeedback: () -> Unit,
     onLogin: () -> Unit,
+    onLogout: () -> Unit,
     accountMode: String,
     username: String
 ) {
@@ -229,7 +230,7 @@ internal fun FlixoraMeScreen(
                     if (accountMode == "signed_in") {
                         MeShiningUsername(username, Modifier.weight(1f))
                     } else {
-                        MeLoginButton(onClick = onLogin)
+                        MeLoginButton(onClick = onLogout, label = "LOGOUT")
                     }
                 }
             }
@@ -1172,7 +1173,7 @@ private fun MeShiningUsername(username: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MeLoginButton(onClick: () -> Unit) {
+private fun MeLoginButton(onClick: () -> Unit, label: String = "LOGIN") {
     val transition = rememberInfiniteTransition(label = "login-gold-shine")
     val shine by transition.animateFloat(
         initialValue = -180f,
@@ -1190,7 +1191,7 @@ private fun MeLoginButton(onClick: () -> Unit) {
             .padding(horizontal = 19.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text("LOGIN", color = Color(0xFF17120A), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = Color(0xFF17120A), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
