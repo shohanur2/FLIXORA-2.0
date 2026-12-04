@@ -53,6 +53,65 @@ internal object FlixoraAuthRepository {
 
     fun logout(context: Context) = FlixoraSecureStore.clear(context)
 
+    suspend fun approveTvPairing(
+        context: Context,
+        sessionId: String,
+        secret: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val stored = FlixoraSecureStore.read(context)
+                ?: throw IllegalStateException("Sign in to your FLIXORA account first.")
+            if (stored.optString("mode") != "signed_in") {
+                throw IllegalStateException("Sign in to your FLIXORA account first.")
+            }
+
+            var accessToken = stored.optString("access_token")
+            val expiresAt = stored.optLong("expires_at")
+            if (accessToken.isBlank() || expiresAt <= System.currentTimeMillis() / 1000L + 60L) {
+                val refreshToken = stored.optString("refresh_token")
+                if (refreshToken.isBlank()) {
+                    throw IllegalStateException("Your sign-in session expired. Please sign in again.")
+                }
+                val refreshed = request(
+                    "/auth/v1/token?grant_type=refresh_token",
+                    JSONObject().put("refresh_token", refreshToken)
+                )
+                val session = parseSession(refreshed, stored.optString("username"))
+                FlixoraSecureStore.write(context, session.toJson())
+                accessToken = session.accessToken
+            }
+
+            val connection = (URL("$BASE_URL/functions/v1/tv-pairing").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("apikey", API_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+            }
+            try {
+                val body = JSONObject()
+                    .put("action", "approve")
+                    .put("session_id", sessionId)
+                    .put("secret", secret)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val response = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+                if (status !in 200..299 || response.optString("status") != "approved") {
+                    val message = response.optString("error")
+                        .ifBlank { response.optString("message") }
+                        .ifBlank { "Could not approve this TV sign-in." }
+                    throw IllegalStateException(message)
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
     suspend fun signUp(
         context: Context,
         username: String,
