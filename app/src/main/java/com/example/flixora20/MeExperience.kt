@@ -231,8 +231,10 @@ internal fun FlixoraMeScreen(
                     if (accountMode == "signed_in") {
                         MeShiningUsername(username, Modifier.weight(1f))
                     } else {
-                        MeLoginButton(onClick = onLogout, label = "LOGOUT")
+                        Spacer(Modifier.weight(1f))
                     }
+                    Spacer(Modifier.width(10.dp))
+                    MeLogoutButton(onClick = onLogout)
                 }
             }
         }
@@ -1139,8 +1141,7 @@ private fun MeShiningUsername(username: String, modifier: Modifier = Modifier) {
     ) {
         Text(
             username.ifBlank { "Account" },
-            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                .background(Color(0xAA171717)).padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 8.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = androidx.compose.ui.text.TextStyle(
@@ -1174,25 +1175,25 @@ private fun MeShiningUsername(username: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MeLoginButton(onClick: () -> Unit, label: String = "LOGIN") {
-    val transition = rememberInfiniteTransition(label = "login-gold-shine")
-    val shine by transition.animateFloat(
-        initialValue = -180f,
-        targetValue = 420f,
-        animationSpec = infiniteRepeatable(animation = tween(2100), repeatMode = RepeatMode.Restart),
-        label = "login-shine"
-    )
+private fun MeLogoutButton(onClick: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(8.dp))
-            .background(Brush.linearGradient(
-                colors = listOf(Color(0xFF8A6422), Color(0xFFFFE7A0), Color(0xFFD6AD45), Color(0xFFFFF5CE)),
-                start = Offset(shine, 0f), end = Offset(shine + 180f, 90f)
-            ))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF8A6422), Color(0xFFFFE7A0), Color(0xFFD6AD45))
+                )
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 19.dp, vertical = 11.dp),
+            .padding(horizontal = 15.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color(0xFF17120A), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            "LOGOUT",
+            color = Color(0xFF17120A),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.5.sp
+        )
     }
 }
 
