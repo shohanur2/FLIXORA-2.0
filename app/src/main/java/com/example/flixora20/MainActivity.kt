@@ -2232,14 +2232,6 @@ private fun SearchScreen(
             section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
         }.distinctBy { it.id }
     }
-    val recommendedItems = remember(allItems, searchText) {
-        if (searchText.isBlank()) {
-            val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
-                it.sourceSection.contains("popular", true) || it.sourceSection.contains("featured", true) }
-            (trending + allItems).distinctBy { it.id }.take(12)
-        } else allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) }
-            .distinctBy { it.id }.take(10)
-    }
     val recommendedSearches = remember(allItems) {
         val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
             it.sourceSection.contains("popular", true) }
@@ -2304,7 +2296,7 @@ private fun SearchScreen(
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 14.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (showResultsPage) {
+            if (searchText.isNotBlank()) {
                 item {
                     SectionHeading("Results for \"$searchText\"")
                 }
