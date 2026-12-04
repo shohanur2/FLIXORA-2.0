@@ -448,6 +448,15 @@ private fun HomeScreen(
     var searchError by remember { mutableStateOf<String?>(null) }
     var activeSearchRequest by remember { mutableIntStateOf(0) }
     var activeSearchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    LaunchedEffect(hasValidatedInternet) {
+        if (!hasValidatedInternet) {
+            activeSearchJob?.cancel()
+            activeSearchRequest += 1
+            searchResults = null
+            searchLoading = false
+            searchError = null
+        }
+    }
     var pendingTvPairing by remember { mutableStateOf<Pair<String, String>?>(null) }
     var tvPairingBusy by remember { mutableStateOf(false) }
     var tvPairingResult by remember { mutableStateOf<String?>(null) }
@@ -858,7 +867,15 @@ private fun HomeScreen(
                     returnToMeFromSaved = true
                     selectedNavigation = 2
                 },
-                onOpenItem = { item -> selectedItem = item; selectedComingSoon = isComingSoonItem(item); showPlayer = false },
+                onOpenItem = { item ->
+                    if (!hasValidatedInternet) {
+                        showOfflineSection = true
+                    } else {
+                        selectedItem = item
+                        selectedComingSoon = isComingSoonItem(item)
+                        showPlayer = false
+                    }
+                },
                 onOpenSettings = { showMeSettings = true },
                 onFeedback = {
                     val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
