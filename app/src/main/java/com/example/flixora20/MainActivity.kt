@@ -130,8 +130,8 @@ import kotlin.math.abs
 import java.util.Calendar
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.google.android.gms.code.scanner.GmsBarcodeScanning
-import com.google.android.gms.code.scanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.barcode.common.Barcode
 import org.json.JSONObject
 import androidx.compose.material3.AlertDialog
