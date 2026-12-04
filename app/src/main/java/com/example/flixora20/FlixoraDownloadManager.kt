@@ -97,7 +97,7 @@ internal object FlixoraDownloadStore {
             .getBoolean("auto_save_downloads", false)
 
     fun saveCompleted(context: Context, download: FlixoraDownload): Boolean {
-        if (!isAutoSaveEnabled(context) || download.status != "Completed") return false
+        if (download.status != "Completed") return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val savedKey = "public_saved_${download.id}"
         if (prefs.getBoolean(savedKey, false)) return true
@@ -119,7 +119,7 @@ internal object FlixoraDownloadStore {
                         val subFolder = relative.substringBeforeLast('/', "")
                         val targetPath = buildString {
                             append(android.os.Environment.DIRECTORY_DOWNLOADS)
-                            append("/FLIXORA/").append(folderName)
+                            append("/Flixora/").append(folderName)
                             if (subFolder.isNotBlank()) append("/").append(subFolder)
                             append("/")
                         }
@@ -155,7 +155,7 @@ internal object FlixoraDownloadStore {
                     android.content.pm.PackageManager.PERMISSION_GRANTED) return false
                 val publicRoot = File(
                     android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
-                    "FLIXORA/$folderName"
+                    "Flixora/$folderName"
                 )
                 files.forEach { source ->
                     val target = File(publicRoot, source.relativeTo(sourceRoot).path)
@@ -164,7 +164,7 @@ internal object FlixoraDownloadStore {
                 }
             }
             prefs.edit().putBoolean(savedKey, true)
-                .putString("public_path_${download.id}", "Download/FLIXORA/$folderName").apply()
+                .putString("public_path_${download.id}", "Download/Flixora/$folderName").apply()
             true
         }.getOrDefault(false)
     }

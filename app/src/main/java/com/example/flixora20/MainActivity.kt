@@ -335,19 +335,11 @@ class MainActivity : ComponentActivity() {
                                     onOpenLogin = {
                                         FlixoraAuthRepository.logout(this@MainActivity)
                                         authState = null
+                                    },
+                                    onRetryConnectivity = {
+                                        hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
                                     }
                                 )
-                                if (!hasValidatedInternet && !isSystemPipMode) {
-                                    OfflineStatusBanner(
-                                        onRetry = {
-                                            hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
-                                        },
-                                        onWifiSettings = {
-                                            OfflineConnectivity.openWifiSettings(this@MainActivity)
-                                        },
-                                        modifier = Modifier.align(Alignment.TopCenter)
-                                    )
-                                }
                             }
                         }
                     }
@@ -405,7 +397,8 @@ private fun HomeScreen(
     isSystemPipMode: Boolean,
     authState: FlixoraAuthState,
     onLogout: () -> Unit,
-    onOpenLogin: () -> Unit
+    onOpenLogin: () -> Unit,
+    onRetryConnectivity: () -> Unit
 ) {
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
@@ -416,6 +409,7 @@ private fun HomeScreen(
     var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
+    var showOfflineInfoDialog by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
@@ -502,7 +496,7 @@ private fun HomeScreen(
     }
     LaunchedEffect(homeSections) { refreshSavedItems() }
     val showOfflineMessage = {
-        Toast.makeText(appContext, "Connect to the internet to view this content.", Toast.LENGTH_SHORT).show()
+        showOfflineInfoDialog = true
     }
     val openHomeItem: (FlixoraMediaItem) -> Unit = { item ->
         if (!hasValidatedInternet) {
@@ -1322,6 +1316,14 @@ private fun HomeScreen(
                     Spacer(Modifier.height(20.dp))
                 }
             }
+            if (!hasValidatedInternet) {
+                item {
+                    HomeOfflineBanner(
+                        onSettings = { OfflineConnectivity.openWifiSettings(appContext) },
+                        onRetry = onRetryConnectivity
+                    )
+                }
+            }
             if (visibleSections.isEmpty()) {
                 item {
                     Column {
@@ -1377,6 +1379,106 @@ private fun HomeScreen(
         onExpand = expandMiniPlayer,
         onClose = closeMiniPlayer
     )
+    if (showOfflineInfoDialog) {
+        OfflineInfoDialog(
+            onDismiss = { showOfflineInfoDialog = false },
+            onRetry = {
+                showOfflineInfoDialog = false
+                onRetryConnectivity()
+            },
+            onSettings = {
+                showOfflineInfoDialog = false
+                OfflineConnectivity.openWifiSettings(appContext)
+            }
+        )
+    }
+}
+
+@Composable
+private fun HomeOfflineBanner(onSettings: () -> Unit, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF15120B))
+            .border(1.dp, NavigationGold.copy(alpha = 0.9f), RoundedCornerShape(14.dp))
+            .padding(13.dp)
+    ) {
+        Text("Connect to the internet", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            OfflineActionButton("Go to Settings", true, onSettings, Modifier.weight(1f))
+            OfflineActionButton("Retry", false, onRetry, Modifier.weight(0.72f))
+        }
+    }
+}
+
+@Composable
+private fun OfflineInfoDialog(onDismiss: () -> Unit, onRetry: () -> Unit, onSettings: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF0C0C0C))
+                .border(1.4.dp, NavigationGold, RoundedCornerShape(22.dp))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Canvas(Modifier.size(66.dp)) {
+                val stroke = 4.dp.toPx()
+                val arcSize = size.width * 0.72f
+                val left = (size.width - arcSize) / 2f
+                drawArc(Color(0xFFFFD76A), 220f, 100f, false,
+                    androidx.compose.ui.geometry.Offset(left, size.height * 0.13f).let { androidx.compose.ui.geometry.Offset(it.x, it.y) },
+                    androidx.compose.ui.geometry.Size(arcSize, arcSize), style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(Color(0xFFFFD76A), 220f, 100f, false,
+                    androidx.compose.ui.geometry.Offset(size.width * 0.30f, size.height * 0.39f),
+                    androidx.compose.ui.geometry.Size(size.width * 0.40f, size.height * 0.40f), style = Stroke(stroke, cap = StrokeCap.Round))
+                drawCircle(Color(0xFFFFD76A), radius = stroke * 0.8f,
+                    center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.88f))
+                drawLine(Color(0xFFFFD76A), androidx.compose.ui.geometry.Offset(size.width * 0.17f, size.height * 0.16f),
+                    androidx.compose.ui.geometry.Offset(size.width * 0.84f, size.height * 0.86f), strokeWidth = stroke, cap = StrokeCap.Round)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("When your internet", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("connection is restored:", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            OfflineFeatureRow("FREE", "Explore various movies, TV series and more")
+            Spacer(Modifier.height(11.dp))
+            OfflineFeatureRow("HD", "All free download with less data but good quality")
+            Spacer(Modifier.height(11.dp))
+            OfflineFeatureRow("(AD)", "Watch offline without ads")
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OfflineActionButton("Retry", false, onRetry, Modifier.weight(1f))
+                OfflineActionButton("Go to Settings", true, onSettings, Modifier.weight(1.2f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineFeatureRow(label: String, description: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(52.dp, 38.dp).border(1.dp, NavigationGold, RoundedCornerShape(7.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(label, color = NavigationGoldLight, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(description, color = Color.White, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun OfflineActionButton(label: String, gold: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (gold) Brush.linearGradient(listOf(Color(0xFFFFE7A0), NavigationGold, Color(0xFF9B6A16))) else androidx.compose.ui.graphics.SolidColor(Color.White))
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Color(0xFF080808), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
 }
 
 @Composable

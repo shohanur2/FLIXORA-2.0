@@ -56,6 +56,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.activity.compose.BackHandler
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.rememberScrollState
@@ -897,8 +899,32 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     val isAnyPlayerPanelOpen = showLanguagePanel || showQualityPanel || showSubtitlePanel ||
         showSettingsPanel || showResourcePanel || showAllEpisodesPanel || showDownloadDialog
 
-    DisposableEffect(activity) {
-        onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    DisposableEffect(activity, isLandscape) {
+        val window = activity?.window
+        val controller = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+        if (isLandscape) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+    LaunchedEffect(isLandscape) {
+        if (isLandscape) {
+            kotlinx.coroutines.delay(1400)
+            activity?.window?.let { window ->
+                WindowInsetsControllerCompat(window, window.decorView)
+                    .hide(WindowInsetsCompat.Type.statusBars())
+            }
+        } else {
+            activity?.window?.let { window ->
+                WindowInsetsControllerCompat(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.statusBars())
+            }
+        }
     }
 
     LaunchedEffect(player) {
@@ -1007,7 +1033,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
 
     CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(fontFamily = PlayerRoboto)) {
-    Column(Modifier.fillMaxSize().background(PlayerBackground).statusBarsPadding().navigationBarsPadding()) {
+    Column(
+        Modifier.fillMaxSize().background(PlayerBackground)
+            .then(if (isLandscape) Modifier else Modifier.statusBarsPadding())
+            .navigationBarsPadding()
+    ) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().then(if (isLandscape) Modifier.weight(1f) else Modifier)
         ) {
