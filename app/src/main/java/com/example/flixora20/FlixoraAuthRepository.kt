@@ -53,7 +53,11 @@ internal object FlixoraAuthRepository {
         return FlixoraAuthState("guest")
     }
 
-    fun logout(context: Context) = FlixoraSecureStore.clear(context)
+    fun logout(context: Context) {
+        FlixoraSecureStore.clear(context)
+        context.getSharedPreferences("flixora_me_preferences", Context.MODE_PRIVATE)
+            .edit().remove("avatar_uri").apply()
+    }
 
     suspend fun approveTvPairing(
         context: Context,
