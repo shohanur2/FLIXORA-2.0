@@ -463,6 +463,7 @@ private fun HomeScreen(
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
+    var offlinePlaybackFile by remember { mutableStateOf<String?>(null) }
     var selectedComingSoon by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
     var miniPlayerSession by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
@@ -666,7 +667,17 @@ private fun HomeScreen(
         } else if (showPlayer) {
             MovieBoxPlayerScreen(
                 item = currentItem,
-                onBack = { refreshSavedItems(); showPlayer = false },
+                offlineFilePath = offlinePlaybackFile,
+                onBack = {
+                    if (offlinePlaybackFile != null) {
+                        selectedItem = null
+                        offlinePlaybackFile = null
+                        showPlayer = false
+                    } else {
+                        refreshSavedItems()
+                        showPlayer = false
+                    }
+                },
                 onItemClick = { next ->
                     selectedItem = next
                     selectedComingSoon = isComingSoonItem(next)
@@ -785,10 +796,33 @@ private fun HomeScreen(
         return
     }
 
-    if (selectedNavigation == 3) {
-        FlixoraDownloadsScreen {
-            BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
-        }
+    if (selectedNavigation == 3 && selectedItem == null) {
+        FlixoraDownloadsScreen(
+            navigationBar = {
+                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
+            },
+            onPlayOffline = { download ->
+                offlinePlaybackFile = download.filePath
+                selectedItem = FlixoraMediaItem(
+                    id = "offline_${download.id}",
+                    title = download.title,
+                    isSeries = download.contentType.contains("series", ignoreCase = true),
+                    detailPath = "",
+                    cover = download.poster,
+                    backdrop = download.poster,
+                    rating = download.rating,
+                    year = "",
+                    genre = "",
+                    country = "",
+                    description = "",
+                    durationMin = (download.durationSeconds / 60L).toInt(),
+                    subjectType = 0,
+                    sourceSection = "Downloads"
+                )
+                selectedComingSoon = false
+                showPlayer = true
+            }
+        )
         MiniPlayerLayer(
             session = miniPlayerSession,
             isSystemPipMode = isSystemPipMode,
