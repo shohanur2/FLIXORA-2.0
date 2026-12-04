@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -152,7 +153,33 @@ internal fun FlixoraLoginScreen(
                             result.onSuccess(onAuthenticated).onFailure { error = it.message ?: "Code verification failed." }
                         }
                     }
-                    Text("Use the code from the FLIXORA verification email.", color = Color(0xFFBDBDBD), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    Text("Use the code from the FLIXORA verification email.", color = Color(0xFFE0E0E0), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                    Text(
+                        "Resend code",
+                        color = AuthGoldLight,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clickable(enabled = !busy) {
+                            busy = true
+                            error = null
+                            scope.launch {
+                                val result = FlixoraAuthRepository.resendSignupOtp(email)
+                                busy = false
+                                result.onSuccess { notice = "A new verification code was requested. Check Inbox and Spam." }
+                                    .onFailure { error = it.message ?: "Could not resend the code." }
+                            }
+                        }.padding(top = 14.dp)
+                    )
+                    Text(
+                        "Back to Sign Up",
+                        color = AuthGoldLight,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).clickable {
+                            awaitingOtp = false
+                            error = null
+                            notice = null
+                        }.padding(top = 12.dp)
+                    )
                 } else if (isForgotPassword) {
                     Text("Forgot password?", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("Enter the Gmail linked to your FLIXORA account. We will send a recovery code.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
@@ -182,10 +209,16 @@ internal fun FlixoraLoginScreen(
                 } else if (isSignup) {
                     Text("Sign up", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("Create an account with your email and password.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
-                    AuthField("Username (3–24 characters)", username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(24) })
+                    AuthField("Username (3–24 characters)", username, { username = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(24) })
                     AuthField("Gmail / Email address", email, { email = it }, keyboard = KeyboardType.Email)
                     AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password)
                     AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible, KeyboardType.Password)
+                    Text(
+                        if (passwordVisible) "Hide password" else "Show password",
+                        color = AuthGoldLight,
+                        fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.End).clickable { passwordVisible = !passwordVisible }.padding(vertical = 7.dp)
+                    )
                     AuthButton("CREATE ACCOUNT", busy || username.length < 3 || !email.contains("@") || password.length < 8 || password != confirmPassword) {
                         busy = true
                         error = null
@@ -195,7 +228,23 @@ internal fun FlixoraLoginScreen(
                             result.onSuccess {
                                 awaitingOtp = true
                                 notice = "Verification code sent. Check your inbox and Spam folder."
-                            }.onFailure { error = it.message ?: "Could not create account." }
+                            }.onFailure { failure ->
+                                val message = failure.message ?: "Could not create account."
+                                if (message.contains("already registered", true) ||
+                                    message.contains("already exists", true) ||
+                                    message.contains("already been registered", true)
+                                ) {
+                                    val resend = FlixoraAuthRepository.resendSignupOtp(email)
+                                    resend.onSuccess {
+                                        awaitingOtp = true
+                                        notice = "This email already has an account awaiting verification. A new code was requested."
+                                    }.onFailure { resendFailure ->
+                                        error = resendFailure.message ?: message
+                                    }
+                                } else {
+                                    error = message
+                                }
+                            }
                         }
                     }
                     Text(
@@ -314,19 +363,28 @@ private fun AuthField(
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
         singleLine = true,
-        placeholder = { Text(hint, color = Color(0xFF9B9B9B), fontSize = 13.sp) },
+        placeholder = { Text(hint, color = Color(0xFFE0E0E0), fontSize = 13.sp) },
         visualTransformation = if (keyboard == KeyboardType.Password && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboard,
+            capitalization = KeyboardCapitalization.None,
+            autoCorrect = false
+        ),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
             focusedBorderColor = AuthGold,
             unfocusedBorderColor = Color(0xFF686868),
             cursorColor = AuthGold,
-            focusedContainerColor = Color.White.copy(alpha = 0.075f),
-            unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
+            focusedContainerColor = Color(0xF51A1A1A),
+            unfocusedContainerColor = Color(0xF01A1A1A)
         ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            color = Color.White,
+            fontSize = 16.sp,
+            letterSpacing = 0.2.sp
+        )
     )
 }
 
