@@ -2214,8 +2214,8 @@ private fun SearchScreen(
             val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
                 it.sourceSection.contains("popular", true) || it.sourceSection.contains("featured", true) }
             (trending + allItems).distinctBy { it.id }.take(12)
-        } else (allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) } +
-            ).distinctBy { it.id }.take(10)
+        } else allItems.filter { it.title.contains(searchText.trim(), ignoreCase = true) }
+            .distinctBy { it.id }.take(10)
     }
     val recommendedSearches = remember(allItems) {
         val trending = allItems.filter { it.sourceSection.contains("trending", true) ||
