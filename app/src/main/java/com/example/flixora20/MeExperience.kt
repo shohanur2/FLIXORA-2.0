@@ -180,6 +180,7 @@ internal fun FlixoraMeScreen(
     val avatarScope = rememberCoroutineScope()
     LaunchedEffect(accountMode) {
         if (accountMode == "signed_in") {
+            avatarUri = ""
             FlixoraAuthRepository.loadProfileAvatar(context)?.let { savedAvatar ->
                 avatarUri = savedAvatar
                 MePreferences.setAvatar(context, savedAvatar)
