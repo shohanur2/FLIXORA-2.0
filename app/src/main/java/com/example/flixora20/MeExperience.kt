@@ -227,7 +227,7 @@ internal fun FlixoraMeScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     if (accountMode == "signed_in") {
-                        MeShiningUsername(username)
+                        MeShiningUsername(username, Modifier.weight(1f))
                     } else {
                         MeLoginButton(onClick = onLogin)
                     }
@@ -1120,7 +1120,7 @@ private fun MeEmptyPanel(message: String) {
 }
 
 @Composable
-private fun MeShiningUsername(username: String) {
+private fun MeShiningUsername(username: String, modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "profile-username-shine")
     val shine by transition.animateFloat(
         initialValue = -220f,
@@ -1132,7 +1132,7 @@ private fun MeShiningUsername(username: String) {
         label = "profile-username-shine-offset"
     )
     Row(
-        modifier = Modifier.weight(1f),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
