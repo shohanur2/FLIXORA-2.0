@@ -130,6 +130,12 @@ import kotlin.math.abs
 import java.util.Calendar
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.google.android.gms.code.scanner.GmsBarcodeScanning
+import com.google.android.gms.code.scanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.barcode.common.Barcode
+import org.json.JSONObject
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 
 private val RobotoFont = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
 private val OpenSansFont = FontFamily(
@@ -485,9 +491,42 @@ private fun HomeScreen(
     var searchResults by remember { mutableStateOf<List<FlixoraMediaItem>?>(null) }
     var searchLoading by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
+    var pendingTvPairing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var tvPairingBusy by remember { mutableStateOf(false) }
+    var tvPairingResult by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+    val openTvScanner: () -> Unit = {
+        if (authState.mode != "signed_in") {
+            onOpenLogin()
+        } else {
+            val options = GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build()
+            GmsBarcodeScanning.getClient(appContext, options).startScan()
+                .addOnSuccessListener { barcode ->
+                    val raw = barcode.rawValue.orEmpty()
+                    val payload = runCatching { JSONObject(raw) }.getOrNull()
+                    val sessionId = payload?.optString("session_id").orEmpty()
+                    val secret = payload?.optString("secret").orEmpty()
+                    if (payload?.optString("type") == "flixora_tv_login" &&
+                        sessionId.isNotBlank() && secret.length in 40..60
+                    ) {
+                        pendingTvPairing = sessionId to secret
+                    } else {
+                        Toast.makeText(appContext, "This is not a valid FLIXORA TV QR code.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .addOnFailureListener { error ->
+                    Toast.makeText(
+                        appContext,
+                        error.localizedMessage ?: "Could not open the QR scanner.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+        }
+    }
     var savedItems by remember { mutableStateOf(SavedMediaRepository.load(appContext)) }
     var savedIds by remember { mutableStateOf(savedItems.map { it.id }.toSet()) }
     val refreshSavedItems = {
@@ -794,6 +833,7 @@ private fun HomeScreen(
                 },
                 onLogin = onOpenLogin,
                 onLogout = onLogout,
+                onConnectTv = openTvScanner,
                 accountMode = authState.mode,
                 username = authState.username
             )
@@ -802,6 +842,54 @@ private fun HomeScreen(
                 contentAlignment = Alignment.Center
             ) {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
+            }
+            pendingTvPairing?.let { request ->
+                AlertDialog(
+                    onDismissRequest = { if (!tvPairingBusy) pendingTvPairing = null },
+                    title = { Text("Allow TV sign-in?") },
+                    text = {
+                        Text("Sign in to this TV using ${authState.email}? Only approve if this QR code is displayed on your own TV.")
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !tvPairingBusy,
+                            onClick = {
+                                scope.launch {
+                                    tvPairingBusy = true
+                                    val result = FlixoraAuthRepository.approveTvPairing(
+                                        appContext,
+                                        request.first,
+                                        request.second
+                                    )
+                                    tvPairingBusy = false
+                                    pendingTvPairing = null
+                                    tvPairingResult = result.fold(
+                                        { "TV connected successfully. You can now enjoy FLIXORA on your TV." },
+                                        { it.message ?: "Could not approve this TV sign-in." }
+                                    )
+                                }
+                            }
+                        ) {
+                            Text(if (tvPairingBusy) "CONNECTING…" else "ALLOW")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !tvPairingBusy,
+                            onClick = { pendingTvPairing = null }
+                        ) { Text("CANCEL") }
+                    }
+                )
+            }
+            tvPairingResult?.let { message ->
+                AlertDialog(
+                    onDismissRequest = { tvPairingResult = null },
+                    title = { Text("TV Sign-In") },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = { tvPairingResult = null }) { Text("DONE") }
+                    }
+                )
             }
         }
         MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
