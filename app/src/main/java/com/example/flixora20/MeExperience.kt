@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -47,6 +48,8 @@ import coil.compose.AsyncImage
 import com.example.flixora20.data.FlixoraMediaItem
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private val MeGold = Color(0xFFD6AD45)
 private val MeGoldLight = Color(0xFFFFE7A0)
@@ -556,6 +559,7 @@ internal fun FlixoraSettingsScreen(
 @Composable
 private fun MeSettingsToggle(title: String, subtitle: String, key: String, default: Boolean = false) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var checked by remember(key) { mutableStateOf(MePreferences.get(context, key, default)) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 12.dp),
@@ -567,7 +571,17 @@ private fun MeSettingsToggle(title: String, subtitle: String, key: String, defau
         }
         Switch(
             checked = checked,
-            onCheckedChange = { checked = it; MePreferences.set(context, key, it) },
+            onCheckedChange = { enabled ->
+                checked = enabled
+                MePreferences.set(context, key, enabled)
+                if (key == "auto_save_downloads" && enabled) {
+                    scope.launch(Dispatchers.IO) {
+                        FlixoraDownloadStore.all(context)
+                            .filter { it.status == "Completed" && File(it.filePath).exists() }
+                            .forEach { FlixoraDownloadStore.saveCompleted(context, it) }
+                    }
+                }
+            },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color(0xFF161616),
                 checkedTrackColor = MeGold,
