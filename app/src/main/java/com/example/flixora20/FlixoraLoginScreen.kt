@@ -138,7 +138,7 @@ internal fun FlixoraLoginScreen(
                     Text("Login", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("Continue with your username or email.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
                     AuthField("Username or Email", identifier, { identifier = it }, keyboard = KeyboardType.Email)
-                    AuthField("Password", password, { password = it }, passwordVisible)
+                    AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password)
                     Text(
                         if (passwordVisible) "Hide password" else "Show password",
                         color = AuthGoldLight,
