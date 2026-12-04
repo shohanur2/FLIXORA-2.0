@@ -409,7 +409,7 @@ private fun HomeScreen(
     var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
-    var showOfflineInfoDialog by remember { mutableStateOf(false) }
+    var showOfflineSection by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
     var selectedItem by remember { mutableStateOf<FlixoraMediaItem?>(null) }
@@ -496,7 +496,7 @@ private fun HomeScreen(
     }
     LaunchedEffect(homeSections) { refreshSavedItems() }
     val showOfflineMessage = {
-        showOfflineInfoDialog = true
+        showOfflineSection = true
     }
     val openHomeItem: (FlixoraMediaItem) -> Unit = { item ->
         if (!hasValidatedInternet) {
@@ -538,10 +538,11 @@ private fun HomeScreen(
     }
 
     BackHandler(
-        enabled = showPlayer || selectedItem != null || showSearch || searchText.isNotBlank() ||
+        enabled = showOfflineSection || showPlayer || selectedItem != null || showSearch || searchText.isNotBlank() ||
             selectedCategory >= 0 || selectedBrowseCategory != null || selectedNavigation != 0
     ) {
         when {
+            showOfflineSection -> { showOfflineSection = false }
             showPlayer -> {
                 if (offlinePlaybackFile != null) {
                     selectedItem = null
@@ -603,6 +604,18 @@ private fun HomeScreen(
         }
     }
 
+    if (showOfflineSection) {
+        OfflineSectionScreen(
+            onRetry = {
+                onRetryConnectivity()
+                if (OfflineConnectivity.hasValidatedInternet(appContext)) showOfflineSection = false
+            },
+            onSettings = { OfflineConnectivity.openWifiSettings(appContext) },
+            onBack = { showOfflineSection = false }
+        )
+        return
+    }
+
     if (selectedItem != null) {
         val currentItem = selectedItem!!
         if (selectedComingSoon) {
@@ -637,9 +650,13 @@ private fun HomeScreen(
                     }
                 },
                 onItemClick = { next ->
-                    selectedItem = next
-                    selectedComingSoon = isComingSoonItem(next)
-                    showPlayer = false
+                    if (!hasValidatedInternet) {
+                        showOfflineSection = true
+                    } else {
+                        selectedItem = next
+                        selectedComingSoon = isComingSoonItem(next)
+                        showPlayer = false
+                    }
                 },
                 isOnline = hasValidatedInternet,
                 onPlaybackProgress = { media, position, duration ->
@@ -732,12 +749,18 @@ private fun HomeScreen(
             onSearch = { query ->
                 val normalizedQuery = query.trim()
                 if (normalizedQuery.length >= 2) {
-                    activeSearchRequest += 1
-                    val requestId = activeSearchRequest
-                    activeSearchJob?.cancel()
-                    searchLoading = true
-                    searchError = null
-                    activeSearchJob = scope.launch {
+                    if (!hasValidatedInternet) {
+                        activeSearchJob?.cancel()
+                        searchResults = null
+                        searchLoading = false
+                        searchError = null
+                    } else {
+                        activeSearchRequest += 1
+                        val requestId = activeSearchRequest
+                        activeSearchJob?.cancel()
+                        searchLoading = true
+                        searchError = null
+                        activeSearchJob = scope.launch {
                         try {
                             val results = SparkBoxCoreRepository.searchItems(normalizedQuery, 1, 30)
                             if (requestId == activeSearchRequest) {
@@ -753,6 +776,7 @@ private fun HomeScreen(
                         } finally {
                             if (requestId == activeSearchRequest) searchLoading = false
                         }
+                    }
                     }
                 }
             },
@@ -916,9 +940,13 @@ private fun HomeScreen(
             pulse = navPulse,
             savedItems = savedItems,
             onItemClick = { item ->
-                selectedItem = item
-                selectedComingSoon = isComingSoonItem(item)
-                showPlayer = false
+                if (!hasValidatedInternet) {
+                    showOfflineSection = true
+                } else {
+                    selectedItem = item
+                    selectedComingSoon = isComingSoonItem(item)
+                    showPlayer = false
+                }
             },
             onUnsave = { item ->
                 SavedMediaRepository.remove(appContext, item.id)
@@ -1379,18 +1407,89 @@ private fun HomeScreen(
         onExpand = expandMiniPlayer,
         onClose = closeMiniPlayer
     )
-    if (showOfflineInfoDialog) {
-        OfflineInfoDialog(
-            onDismiss = { showOfflineInfoDialog = false },
-            onRetry = {
-                showOfflineInfoDialog = false
-                onRetryConnectivity()
-            },
-            onSettings = {
-                showOfflineInfoDialog = false
-                OfflineConnectivity.openWifiSettings(appContext)
+}
+
+
+@Composable
+private fun OfflineSectionScreen(
+    onRetry: () -> Unit,
+    onSettings: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(Background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = Color.White, fontSize = 32.sp,
+                modifier = Modifier.clickable(onClick = onBack).padding(end = 12.dp))
+            Text("Connect to the internet", color = Color.White, fontSize = 18.sp,
+                fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.weight(1f))
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF0C0C0C))
+                .border(1.4.dp, NavigationGold, RoundedCornerShape(22.dp))
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Canvas(Modifier.size(72.dp)) {
+                val stroke = 4.dp.toPx()
+                val arc = size.width * 0.72f
+                val left = (size.width - arc) / 2f
+                drawArc(NavigationGoldLight, 220f, 100f, false,
+                    androidx.compose.ui.geometry.Offset(left, size.height * 0.12f),
+                    androidx.compose.ui.geometry.Size(arc, arc),
+                    style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(NavigationGoldLight, 220f, 100f, false,
+                    androidx.compose.ui.geometry.Offset(size.width * 0.30f, size.height * 0.39f),
+                    androidx.compose.ui.geometry.Size(size.width * 0.40f, size.height * 0.40f),
+                    style = Stroke(stroke, cap = StrokeCap.Round))
+                drawCircle(NavigationGoldLight, stroke * 0.8f,
+                    androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.88f))
+                drawLine(NavigationGoldLight,
+                    androidx.compose.ui.geometry.Offset(size.width * 0.16f, size.height * 0.16f),
+                    androidx.compose.ui.geometry.Offset(size.width * 0.84f, size.height * 0.86f),
+                    strokeWidth = stroke, cap = StrokeCap.Round)
             }
-        )
+            Spacer(Modifier.height(18.dp))
+            Text("When your internet connection is restored:",
+                color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(20.dp))
+            OfflineFeatureRow("FREE", "Explore various movies, TV series and more")
+            OfflineFeatureRow("HD", "All free download with less data but good quality")
+            OfflineFeatureRow("(AD)", "Watch offline without ads")
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OfflineActionButton("Retry", false, onRetry, Modifier.weight(1f))
+            OfflineActionButton("Go to Settings", true, onSettings, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun OfflineFeatureRow(badge: String, description: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.width(62.dp).height(34.dp)
+                .border(1.dp, NavigationGold, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(badge, color = NavigationGoldLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(description, color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp,
+            modifier = Modifier.weight(1f))
     }
 }
 
