@@ -115,7 +115,7 @@ dependencies {
 }
 
 val decodeRobotoSlabFont by tasks.registering {
-    val encodedFont = layout.projectDirectory.file("font-assets/RobotoSlab-wght.ttf.base64")
+    val encodedFont = rootProject.layout.projectDirectory.file("font-assets/RobotoSlab-wght.ttf.base64")
     val outputFont = layout.projectDirectory.file("src/main/res/font/roboto_slab_variable.ttf")
     inputs.file(encodedFont)
     outputs.file(outputFont)
