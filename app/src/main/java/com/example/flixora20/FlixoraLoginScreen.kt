@@ -113,10 +113,10 @@ internal fun FlixoraLoginScreen(
                 if (awaitingRecoveryOtp) {
                     Text("Set a new password", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("Enter the recovery code sent to $recoveryEmail, then choose a new password.", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
-                    AuthField("6-digit recovery code", recoveryOtp, { recoveryOtp = it.filter(Char::isDigit).take(6) }, keyboard = KeyboardType.Number)
+                    AuthField("8-digit recovery code", recoveryOtp, { recoveryOtp = it.filter(Char::isDigit).take(8) }, keyboard = KeyboardType.Number)
                     AuthField("New password (minimum 8 characters)", newPassword, { newPassword = it }, passwordVisible, KeyboardType.Password)
                     AuthField("Confirm new password", confirmNewPassword, { confirmNewPassword = it }, passwordVisible, KeyboardType.Password)
-                    AuthButton("VERIFY & UPDATE PASSWORD", busy || recoveryOtp.length != 6 || newPassword.length < 8 || newPassword != confirmNewPassword) {
+                    AuthButton("VERIFY & UPDATE PASSWORD", busy || recoveryOtp.length != 8 || newPassword.length < 8 || newPassword != confirmNewPassword) {
                         busy = true
                         error = null
                         scope.launch {
@@ -143,8 +143,8 @@ internal fun FlixoraLoginScreen(
                 } else if (awaitingOtp) {
                     Text("Check your Gmail", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("Enter the verification code sent to $email", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
-                    AuthField("6-digit verification code", otp, { otp = it.filter(Char::isDigit).take(6) }, keyboard = KeyboardType.Number)
-                    AuthButton("VERIFY & CONTINUE", busy || otp.length != 6) {
+                    AuthField("8-digit verification code", otp, { otp = it.filter(Char::isDigit).take(8) }, keyboard = KeyboardType.Number)
+                    AuthButton("VERIFY & CONTINUE", busy || otp.length != 8) {
                         busy = true
                         error = null
                         scope.launch {
