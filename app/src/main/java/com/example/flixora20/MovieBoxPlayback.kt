@@ -174,6 +174,17 @@ internal data class PlayerStream(
 
 internal data class PlayerSubtitle(val label: String, val url: String, val language: String = "")
 
+
+private fun playerDownloadQualityHeight(stream: PlayerStream): Int? {
+    val source = "${stream.quality} ${stream.label} ${stream.url}"
+    return Regex("(?i)(?:^|[^0-9])(480|720|1080)\\s*p?(?:[^0-9]|$)").find(source)?.groupValues?.get(1)?.toIntOrNull()
+}
+
+private fun playerDownloadQualityMatches(stream: PlayerStream, quality: String): Boolean {
+    val target = Regex("(480|720|1080)", RegexOption.IGNORE_CASE).find(quality)?.groupValues?.get(1)?.toIntOrNull() ?: return false
+    return if (stream.url.substringBefore("?").endsWith(".m3u8", true)) true else playerDownloadQualityHeight(stream) == target
+}
+
 private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
     val rawLinks = result.optJSONArray("links") ?: return emptyList()
     return buildList {
@@ -877,8 +888,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         playerAudioLanguageName(it, item.language).equals(downloadResource, ignoreCase = true) &&
                             isDirectDownload(it)
                     }
-                    val candidate = selectedLanguageOptions.firstOrNull { it.quality.contains(downloadQuality, true) }
-                        ?: selectedLanguageOptions.firstOrNull()
+                    val candidate = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
                     if (candidate != null) {
                         val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality) }.getOrNull()
                         if (estimate != null) found[episode] = estimate
@@ -2008,8 +2018,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             playerAudioLanguageName(it, item.language).equals(downloadResource, ignoreCase = true) &&
                                                 isDirectDownload(it)
                                         }
-                                        val stream = selectedLanguageOptions.firstOrNull { it.quality.contains(downloadQuality, true) }
-                                            ?: selectedLanguageOptions.firstOrNull()
+                                        val stream = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
                                         if (stream != null) {
                                             val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
                                             val metadata = downloadMetadata[episode]
