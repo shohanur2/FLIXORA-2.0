@@ -1980,12 +1980,34 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF4A4A4A), RoundedCornerShape(8.dp)).clickable { downloadResourceExpanded = true }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(streams.firstOrNull { it.label == downloadResource }?.let { playerAudioLanguageName(it, item.language) } ?: "Select resource", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                                    Text("⌄", color = PlayerMuted, fontSize = 16.sp)
-                                }
-                                DropdownMenu(expanded = downloadResourceExpanded, onDismissRequest = { downloadResourceExpanded = false }) {
-                                    streams.forEach { stream -> DropdownMenuItem(text = { Text(playerAudioLanguageName(stream, item.language)) }, onClick = { downloadResource = stream.label; downloadResourceExpanded = false }) }
+                                val selectedDownloadStreamIndex = streams.indexOfFirst { it.label == downloadResource }
+                                val selectedDownloadStream = streams.getOrNull(selectedDownloadStreamIndex)
+                                    ?: streams.firstOrNull()
+                                val downloadLanguageName = selectedDownloadStream?.let {
+                                    playerAudioLanguageName(it, item.language)
+                                } ?: playerLanguageName(item.language).ifBlank { "Select resource" }
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .border(1.dp, Color(0xFF4A4A4A), RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (streams.size > 1) {
+                                                val nextIndex = if (selectedDownloadStreamIndex < 0) 0
+                                                    else (selectedDownloadStreamIndex + 1) % streams.size
+                                                downloadResource = streams[nextIndex].label
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        downloadLanguageName,
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1
+                                    )
+                                    if (streams.size > 1) Text("↻", color = PlayerMuted, fontSize = 15.sp)
                                 }
                             }
                             if (item.isSeries && seasons.isNotEmpty()) Box(Modifier.weight(1f)) {
