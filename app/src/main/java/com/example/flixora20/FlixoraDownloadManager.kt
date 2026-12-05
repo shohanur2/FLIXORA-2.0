@@ -61,11 +61,16 @@ internal object FlixoraDownloadStore {
         context.getSharedPreferences(PREFS,0).edit().putString(KEY_RECORDS,a.toString()).apply()
     }
     fun enqueue(context:Context,title:String,subtitle:String,poster:String,url:String,headers:Map<String,String>,
-                quality:String,durationSeconds:Long=0L,rating:String="",contentType:String=""):String {
+                quality:String,durationSeconds:Long=0L,rating:String="",contentType:String="",
+                subtitleContent:String?=null,subtitleLanguage:String=""):String {
         val id=UUID.randomUUID().toString()
         val ext=if(url.substringBefore("?").endsWith(".m3u8",true)) "m3u8" else "mp4"
         val dir=File(context.getExternalFilesDir(null),"downloads/$id"); dir.mkdirs()
         val file=File(dir,if(ext=="m3u8") "offline.m3u8" else "video.mp4")
+        subtitleContent?.takeIf { it.isNotBlank() }?.let { content ->
+            val language = subtitleLanguage.replace(Regex("[^A-Za-z0-9_-]"), "").take(12).ifBlank { "und" }
+            File(dir, "subtitle_${language}.srt").writeText(content, Charsets.UTF_8)
+        }
         put(context,FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued",quality,durationSeconds,rating,contentType))
         enqueueWork(context,id); return id
     }
@@ -319,7 +324,8 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
                 variants+=HlsVariant(resolve(next,playlistUrl),res,bw)
             }
             val target=when{r.quality.contains("1080")->1080;r.quality.contains("720")->720;else->480}
-            val selected=variants.minByOrNull{ kotlin.math.abs(it.height-target).toLong()*1000000L+it.bandwidth/1000000L }?:error("No HLS variant found")
+            val selected=variants.filter { it.height == target }.maxByOrNull { it.bandwidth }
+                ?: error("The selected ${target}p quality is not available for this video")
             playlistUrl=selected.url;text=readText(playlistUrl,r.headers)
             if(text.contains("#EXT-X-STREAM-INF")) error("Nested HLS master playlists are not supported by this source")
         }
@@ -431,7 +437,8 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
                 variants+=Triple(resolve(base,next),height,bandwidth)
             }
             val target=when { quality.contains("1080")->1080; quality.contains("720")->720; else->480 }
-            base=variants.minByOrNull{kotlin.math.abs(it.second-target).toLong()*1000000L+it.third/1000000L}?.first?:error("No HLS quality variant")
+            base=variants.filter { it.second == target }.maxByOrNull { it.third }?.first
+                ?: error("The selected ${target}p quality is not available for this video")
             c=open(base);body=try { c.inputStream.bufferedReader().use{it.readText()} } finally { c.disconnect() }
         }
         val durations=Regex("#EXTINF:([0-9.]+)").findAll(body).mapNotNull{it.groupValues[1].toDoubleOrNull()}.toList()
