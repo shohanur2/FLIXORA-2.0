@@ -440,6 +440,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var error by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackNetworkMessage by remember(item.id) { mutableStateOf<String?>(null) }
     val latestIsOnline = rememberUpdatedState(isOnline)
+    val latestStreams = rememberUpdatedState(streams)
+    val latestSelectedStream = rememberUpdatedState(selectedStream)
     var playbackPosition by remember(item.id) {
         mutableStateOf(
             existingSession?.player?.currentPosition
@@ -451,6 +453,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var pendingSeekPosition by remember(item.id) { mutableStateOf<Long?>(null) }
     var pendingSeekStartedAt by remember(item.id) { mutableStateOf(0L) }
     var playbackRecoveryAttempts by remember(item.id) { mutableStateOf(0) }
+    var failedStreamUrls by remember(item.id) { mutableStateOf<Set<String>>(emptySet()) }
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
     var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
@@ -535,6 +538,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     suspend fun resolve(season: Int, episode: Int, preservePosition: Boolean = false) {
         val requestToken = resolveRequestToken + 1
         resolveRequestToken = requestToken
+        failedStreamUrls = emptySet()
+        playbackRecoveryAttempts = 0
         loading = true
         error = null
         player?.let { previousPlayer ->
@@ -746,7 +751,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
 
     LaunchedEffect(selectedStream, streamRevision) {
-        if (hasRestoredPlayer) return@LaunchedEffect
+        if (hasRestoredPlayer && streamRevision == (existingSession?.streamRevision ?: streamRevision)) return@LaunchedEffect
         val stream = selectedStream ?: return@LaunchedEffect
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
@@ -796,20 +801,36 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         return@launch
                     }
 
-                    if (latestIsOnline.value && playbackRecoveryAttempts < 1) {
+                    if (!latestIsOnline.value) {
+                        playbackNetworkMessage = "Internet connection lost. Waiting for connection…"
+                        return@launch
+                    }
+
+                    val failedUrl = latestSelectedStream.value?.url.orEmpty()
+                    val attempted = failedStreamUrls + listOf(failedUrl).filter { it.isNotBlank() }
+                    failedStreamUrls = attempted
+                    val fallback = latestStreams.value.firstOrNull {
+                        it.url.isNotBlank() && it.url != failedUrl && it.url !in attempted
+                    }
+                    if (fallback != null) {
                         playbackRecoveryAttempts += 1
-                        val resumeAt = pendingSeekPosition ?: playbackPosition
-                        playbackPosition = resumeAt.coerceAtLeast(0L)
-                        playbackNetworkMessage = "Resuming playback…"
-                        // Recreate the player at the requested position instead of
-                        // calling prepare() on a player that has already failed.
+                        val resumeAt = (pendingSeekPosition ?: current.currentPosition.takeIf { it > 0L } ?: playbackPosition)
+                            .coerceAtLeast(0L)
+                        playbackPosition = resumeAt
+                        pendingSeekPosition = resumeAt.takeIf { it > 0L }
+                        playbackNetworkMessage = "Trying another available stream…"
+                        selectedStream = fallback
+                        // A new stream gets a fresh ExoPlayer while keeping this video's position.
+                        streamRevision += 1
+                    } else if (playbackRecoveryAttempts == 0) {
+                        // One clean retry of the current source before reporting failure.
+                        playbackRecoveryAttempts += 1
+                        playbackPosition = (pendingSeekPosition ?: current.currentPosition.takeIf { it > 0L } ?: playbackPosition)
+                            .coerceAtLeast(0L)
+                        playbackNetworkMessage = "Retrying video…"
                         streamRevision += 1
                     } else {
-                        playbackNetworkMessage = if (latestIsOnline.value) {
-                            "This stream could not resume. Choose another available stream."
-                        } else {
-                            "Internet connection lost. Waiting for connection…"
-                        }
+                        playbackNetworkMessage = "We couldn't play this source. Please try another available source."
                     }
                 }
             }
@@ -1017,6 +1038,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     .hide(WindowInsetsCompat.Type.statusBars())
             }
         } else {
+            // The lock is a landscape-only control: returning to portrait always unlocks.
+            sceneLocked = false
+            showUnlockHint = false
             activity?.window?.let { window ->
                 WindowInsetsControllerCompat(window, window.decorView)
                     .show(WindowInsetsCompat.Type.statusBars())
@@ -1699,7 +1723,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         bilingualEnabled = bilingualEnabled,
                         delayMs = subtitleDelayMs,
                         onBilingualChange = { bilingualEnabled = it },
-                        onSelectStream = { selectedStream = it; showSubtitlePanel = false },
+                        onSelectStream = { failedStreamUrls = emptySet(); playbackRecoveryAttempts = 0; selectedStream = it; showSubtitlePanel = false },
                         onSelectSubtitle = { selectedSubtitle = it; importedSubtitleEnabled = false; showSubtitlePanel = false },
                         onSelectImported = { importedSubtitleEnabled = true; selectedSubtitle = null; showSubtitlePanel = false },
                         onToggleSubtitle = { enabled ->
@@ -1929,6 +1953,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 namedResources.forEach { (stream, language) ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
+                                            failedStreamUrls = emptySet()
+                                            playbackRecoveryAttempts = 0
                                             selectedStream = stream
                                             showResourcePanel = false
                                         }.padding(vertical = 12.dp),
