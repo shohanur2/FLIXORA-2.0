@@ -86,8 +86,8 @@ internal fun FlixoraSubtitleDocument.toSrtText(): String = cues.mapIndexed { ind
         val safe = ms.coerceAtLeast(0L)
         return String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", safe / 3_600_000L, (safe % 3_600_000L) / 60_000L, (safe % 60_000L) / 1_000L, safe % 1_000L)
     }
-    "${index + 1}\\n${stamp(cue.startMs)} --> ${stamp(cue.endMs)}\\n${cue.text}"
-}.joinToString("\\n\\n")
+    "${index + 1}\n${stamp(cue.startMs)} --> ${stamp(cue.endMs)}\n${cue.text}"
+}.joinToString("\n\n")
 internal data class FlixoraSubtitleStyle(
     val fontSize: Float = 20f,
     val textColor: Long = 0xFFFFFFFF,
@@ -129,7 +129,7 @@ internal object FlixoraSubtitleParser {
 
     private fun parseSrtVtt(text: String): List<FlixoraSubtitleCue> {
         val result = mutableListOf<FlixoraSubtitleCue>()
-        val blocks = text.split(Regex("\\n\\s*\\n"))
+        val blocks = text.split(Regex("\n\\s*\n"))
         for (block in blocks) {
             val lines = block.lines()
             val index = lines.indexOfFirst { it.contains("-->") }
@@ -159,7 +159,7 @@ internal object FlixoraSubtitleParser {
             val start = timeMs(fields[startIndex].trim()) ?: continue
             val end = timeMs(fields[endIndex].trim()) ?: continue
             val body = fields[textIndex].replace(Regex("\\{[^}]*}"), "")
-                .replace("\\N", "\n").replace("\\n", "\n").trim()
+                .replace("\\N", "\n").replace("\n", "\n").trim()
             if (body.isNotBlank() && end > start) result += FlixoraSubtitleCue(start, end, body)
         }
         return result
