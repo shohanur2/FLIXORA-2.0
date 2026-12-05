@@ -211,8 +211,80 @@ internal fun FlixoraMeScreen(
         }
     }
     var history by remember { mutableStateOf(FlixoraWatchHistory.all(context)) }
+    var showAllHistory by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { history = FlixoraWatchHistory.all(context) }
 
+    BackHandler(enabled = showAllHistory) { showAllHistory = false }
+
+    if (showAllHistory) {
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFF080808)).statusBarsPadding().navigationBarsPadding()
+        ) {
+            Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "Watch History",
+                    color = MeGoldLight,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "‹",
+                    modifier = Modifier.align(Alignment.CenterStart).clickable { showAllHistory = false }
+                        .padding(start = 16.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+                    color = MeGoldLight,
+                    fontSize = 32.sp
+                )
+            }
+            if (history.isEmpty()) {
+                MeEmptyPanel("Your watch history will appear here")
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    items(history) { record ->
+                        Column(
+                            Modifier.width(112.dp).clickable { onOpenItem(record.item) }
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                                    .clip(RoundedCornerShape(10.dp)).background(MeCharcoal)
+                            ) {
+                                if (record.item.cover.isNotBlank()) {
+                                    AsyncImage(
+                                        record.item.cover,
+                                        record.item.title,
+                                        Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                        .height(4.dp).background(Color(0xFF4C4C4C))
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth(record.percent / 100f).fillMaxHeight()
+                                            .background(MeGold)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                record.item.title,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text("${record.percent}% watched", color = MeGoldLight, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
     Column(
         Modifier.fillMaxSize().background(Color(0xFF080808)).statusBarsPadding()
             .padding(bottom = 86.dp).verticalScroll(rememberScrollState())
@@ -307,7 +379,26 @@ internal fun FlixoraMeScreen(
         }
 
         Spacer(Modifier.height(22.dp))
-        MeSectionHeading("Watch History")
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Watch History",
+                color = MeGoldLight,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "All",
+                modifier = Modifier.clickable { showAllHistory = true }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                color = MeGoldLight,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
         if (history.isEmpty()) {
             MeEmptyPanel("Your watch history will appear here")
         } else {
@@ -366,6 +457,7 @@ internal fun FlixoraMeScreen(
             MeGroupedActionRow("Feedback", "Share your feedback with FLIXORA", "message", onFeedback)
         }
         Spacer(Modifier.height(18.dp))
+    }
     }
 }
 
