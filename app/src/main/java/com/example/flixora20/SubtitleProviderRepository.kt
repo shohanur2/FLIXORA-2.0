@@ -185,7 +185,16 @@ internal object SubtitleProviderRepository {
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Subtitle service HTTP ${connection.responseCode}: ${text.take(180)}")
+                val detail = runCatching { JSONObject(text).optString("error") }.getOrNull().orEmpty()
+                val message = if (connection.responseCode == 422 &&
+                    detail.contains("unambiguous exact episode", ignoreCase = true)
+                ) {
+                    "This subtitle archive does not contain one clear match for this episode. Please choose another subtitle release."
+                } else {
+                    detail.takeIf { it.isNotBlank() }
+                        ?: "Subtitle service could not download this subtitle (HTTP ${connection.responseCode})."
+                }
+                throw IllegalStateException(message)
             }
             JSONObject(text)
         } finally {
