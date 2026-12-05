@@ -63,6 +63,9 @@ internal fun FlixoraLoginScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var otp by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var confirmPasswordVisible by remember { mutableStateOf(false) }
+    var newPasswordVisible by remember { mutableStateOf(false) }
+    var confirmNewPasswordVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -118,8 +121,8 @@ internal fun FlixoraLoginScreen(
                     Text("Set a new password", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("Enter the recovery code sent to $recoveryEmail, then choose a new password.", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
                     AuthField("8-digit recovery code", recoveryOtp, { recoveryOtp = it.filter(Char::isDigit).take(8) }, keyboard = KeyboardType.Number)
-                    AuthField("New password (minimum 8 characters)", newPassword, { newPassword = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
-                    AuthField("Confirm new password", confirmNewPassword, { confirmNewPassword = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
+                    AuthField("New password (minimum 8 characters)", newPassword, { newPassword = it }, newPasswordVisible, KeyboardType.Password, onTogglePassword = { newPasswordVisible = !newPasswordVisible })
+                    AuthField("Confirm new password", confirmNewPassword, { confirmNewPassword = it }, confirmNewPasswordVisible, KeyboardType.Password, onTogglePassword = { confirmNewPasswordVisible = !confirmNewPasswordVisible })
                     AuthButton("VERIFY & UPDATE PASSWORD", busy || recoveryOtp.length != 8 || newPassword.length < 8 || newPassword != confirmNewPassword) {
                         busy = true
                         error = null
@@ -216,7 +219,7 @@ internal fun FlixoraLoginScreen(
                     AuthField("Username (3–24 characters)", username, { username = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(24) })
                     AuthField("Gmail / Email address", email, { email = it }, keyboard = KeyboardType.Email)
                     AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
-                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
+                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, confirmPasswordVisible, KeyboardType.Password, onTogglePassword = { confirmPasswordVisible = !confirmPasswordVisible })
                     AuthButton("CREATE ACCOUNT", busy || username.length < 3 || !email.contains("@") || password.length < 8 || password != confirmPassword) {
                         busy = true
                         error = null
