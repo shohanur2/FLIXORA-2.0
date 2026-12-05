@@ -809,8 +809,26 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     val failedUrl = latestSelectedStream.value?.url.orEmpty()
                     val attempted = failedStreamUrls + listOf(failedUrl).filter { it.isNotBlank() }
                     failedStreamUrls = attempted
-                    val fallback = latestStreams.value.firstOrNull {
+                    var fallback = latestStreams.value.firstOrNull {
                         it.url.isNotBlank() && it.url != failedUrl && it.url !in attempted
+                    }
+                    // Fast metadata can contain only the first source. If that source fails,
+                    // fetch the complete source list before deciding that playback is unavailable.
+                    if (fallback == null && playbackRecoveryAttempts == 0) {
+                        val refreshedStreams = runCatching {
+                            val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                            parsePlayerStreams(
+                                SparkBoxCoreRepository.streams(
+                                    detail, activePlaybackSeason, activePlaybackEpisode, item.isSeries
+                                )
+                            )
+                        }.getOrDefault(emptyList())
+                        if (refreshedStreams.isNotEmpty()) {
+                            streams = (latestStreams.value + refreshedStreams).distinctBy { it.url }
+                            fallback = refreshedStreams.firstOrNull {
+                                it.url.isNotBlank() && it.url != failedUrl && it.url !in attempted
+                            }
+                        }
                     }
                     if (fallback != null) {
                         playbackRecoveryAttempts += 1
