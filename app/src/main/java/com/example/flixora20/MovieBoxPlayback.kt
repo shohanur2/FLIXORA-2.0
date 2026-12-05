@@ -2023,7 +2023,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                                 isDirectDownload(it)
                                         }
                                         val stream = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
-                                        if (stream != null && downloadMetadata.containsKey(episode)) {
+                                        if (stream != null) {
                                             var episodeSubtitleTracks = episodePayload?.let { parsePlayerSubtitles(it) }.orEmpty()
                                             if (preferredSubtitleLanguage.equals("bn", true) && episodeSubtitleTracks.none { it.language.equals("bn", true) }) {
                                                 episodeSubtitleTracks = episodeSubtitleTracks + BanglaSubtitleRepository.findForPlayback(
