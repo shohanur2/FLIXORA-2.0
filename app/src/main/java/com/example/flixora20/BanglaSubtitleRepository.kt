@@ -47,8 +47,14 @@ object BanglaSubtitleRepository {
             val folder = File(context.cacheDir, "flixora_bangla_subtitles").apply { mkdirs() }
             for (index in 0 until minOf(rows.length(), 5)) {
                 val row = rows.optJSONObject(index) ?: continue
-                val language = row.optString("language").lowercase()
-                if (language !in setOf("bn", "ben", "bengali", "bangla")) continue
+                val languageCandidates = listOf("language", "lang", "languageName", "language_name", "languageCode", "language_code", "langCode", "lang_code", "label", "releaseName", "fileName", "subtitleName")
+                    .map { key -> row.optString(key).trim().lowercase() }
+                    .filter { it.isNotBlank() && it != "null" }
+                val isBangla = languageCandidates.any { candidate ->
+                    candidate.contains("বাংলা") || candidate.contains("bangla") || candidate.contains("bengali") ||
+                        candidate == "bn" || candidate == "ben" || candidate.startsWith("bn-") || candidate.startsWith("ben-")
+                }
+                if (!isBangla) continue
                 val provider = row.optString("provider").ifBlank { "Subtitle" }
                 val identity = row.optString("subsourceId").ifBlank {
                     row.optString("downloadUrl").ifBlank { row.optString("fileName") }
