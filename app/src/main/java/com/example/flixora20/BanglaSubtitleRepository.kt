@@ -52,7 +52,7 @@ object BanglaSubtitleRepository {
                     .filter { it.isNotBlank() && it != "null" }
                 val isBangla = languageCandidates.any { candidate ->
                     candidate.contains("বাংলা") || candidate.contains("bangla") || candidate.contains("bengali") ||
-                        candidate == "bn" || candidate == "ben" || candidate.startsWith("bn-") || candidate.startsWith("ben-")
+                        Regex("(^|[^a-z])(bn|ben)([^a-z]|$)").containsMatchIn(candidate)
                 }
                 if (!isBangla) continue
                 val provider = row.optString("provider").ifBlank { "Subtitle" }
