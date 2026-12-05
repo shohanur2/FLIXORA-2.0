@@ -80,6 +80,14 @@ internal suspend fun loadPlayerSubtitleDocument(context: Context, subtitle: Play
     FlixoraSubtitleParser.parse(subtitle.label, subtitle.language.ifBlank { "und" }, text, extension)
 }
 internal data class FlixoraSubtitleDocument(val name: String, val language: String, val cues: List<FlixoraSubtitleCue>)
+
+internal fun FlixoraSubtitleDocument.toSrtText(): String = cues.mapIndexed { index, cue ->
+    fun stamp(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        return String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", safe / 3_600_000L, (safe % 3_600_000L) / 60_000L, (safe % 60_000L) / 1_000L, safe % 1_000L)
+    }
+    "${index + 1}\\n${stamp(cue.startMs)} --> ${stamp(cue.endMs)}\\n${cue.text}"
+}.joinToString("\\n\\n")
 internal data class FlixoraSubtitleStyle(
     val fontSize: Float = 20f,
     val textColor: Long = 0xFFFFFFFF,
