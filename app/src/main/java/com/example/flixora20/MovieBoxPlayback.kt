@@ -822,7 +822,17 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     val subtitlePrefs = remember(context) { context.getSharedPreferences("flixora_subtitle_style", Context.MODE_PRIVATE) }
     var importedSubtitle by remember(item.id) { mutableStateOf<FlixoraSubtitleDocument?>(null) }
     var importedSubtitleEnabled by remember(item.id) { mutableStateOf(false) }
-    LaunchedEffect(item.id, selectedSeason, selectedEpisode) {
+    LaunchedEffect(item.id, offlineFilePath, selectedSeason, selectedEpisode) {
+        val offlineSubtitleTracks = offlineFilePath?.let { path ->
+            File(path).parentFile?.listFiles()?.filter { it.isFile && it.name.startsWith("subtitle_", true) && it.extension.equals("srt", true) }
+                ?.map { file ->
+                    val language = file.nameWithoutExtension.removePrefix("subtitle_").ifBlank { "und" }
+                    PlayerSubtitle(playerLanguageName(language).let { if (it == "Unknown language") file.nameWithoutExtension else it }, Uri.fromFile(file).toString(), language)
+                }.orEmpty()
+        }.orEmpty()
+        if (offlineSubtitleTracks.isNotEmpty()) {
+            subtitles = subtitles.filterNot { Uri.parse(it.url).scheme == "file" } + offlineSubtitleTracks
+        }
         val cached = playerSubtitleCacheFile(context, item.id, selectedSeason, selectedEpisode)
         if (cached.isFile && cached.length() > 8L) {
             runCatching {
