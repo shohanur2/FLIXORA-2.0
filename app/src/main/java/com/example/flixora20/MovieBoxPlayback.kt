@@ -1500,6 +1500,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 Row(Modifier.fillMaxWidth().clickable {
                                     selectedSubtitle = null
                                     importedSubtitleEnabled = false
+                                    val subtitleCache = playerSubtitleCacheFile(context, item.id, selectedSeason, selectedEpisode)
+                                    subtitleCache.delete()
+                                    File(subtitleCache.parentFile, subtitleCache.nameWithoutExtension + ".lang").delete()
                                     showSubtitlePanel = false
                                 }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("Off", color = Color.White, fontSize = 12.sp)
@@ -1645,7 +1648,13 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         onSelectSubtitle = { selectedSubtitle = it; importedSubtitleEnabled = false; showSubtitlePanel = false },
                         onSelectImported = { importedSubtitleEnabled = true; selectedSubtitle = null; showSubtitlePanel = false },
                         onToggleSubtitle = { enabled ->
-                            if (!enabled) { selectedSubtitle = null; importedSubtitleEnabled = false }
+                            if (!enabled) {
+                                selectedSubtitle = null
+                                importedSubtitleEnabled = false
+                                val subtitleCache = playerSubtitleCacheFile(context, item.id, selectedSeason, selectedEpisode)
+                                subtitleCache.delete()
+                                File(subtitleCache.parentFile, subtitleCache.nameWithoutExtension + ".lang").delete()
+                            }
                             else if (importedSubtitle != null) { importedSubtitleEnabled = true; selectedSubtitle = null }
                             else if (subtitles.isNotEmpty()) selectedSubtitle = subtitles.first().label
                         },
