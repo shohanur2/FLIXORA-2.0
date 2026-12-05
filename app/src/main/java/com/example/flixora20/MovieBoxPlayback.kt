@@ -1000,10 +1000,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    LaunchedEffect(player) {
+    LaunchedEffect(player, offlineFilePath) {
         val active = player ?: return@LaunchedEffect
+        // Match the legacy FLIXORA offline behavior: allow the local media's
+        // embedded subtitle tracks to be selected automatically.
         active.trackSelectionParameters = active.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, offlineFilePath == null)
             .build()
     }
 
