@@ -405,7 +405,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var playbackDetail by remember(item.id) { mutableStateOf(existingSession?.playbackDetail) }
     var resolveRequestToken by remember(item.id) { mutableStateOf(0) }
     var player by remember(item.id) { mutableStateOf(existingSession?.player) }
-    val audioBoostController = remember(player, context) { player?.let { PlayerAudioBoostController(it, context) } }
+    val audioBoostController = remember(context) { PlayerSystemVolumeController(context) }
     DisposableEffect(audioBoostController) {
         onDispose { audioBoostController?.release() }
     }
@@ -1075,7 +1075,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 // Gesture surface stays inside the player viewport; the status-bar edge remains untouched.
                 PlayerGestureSurface(
                     player = player,
-                    volumeBoostController = audioBoostController,
+                    volumeController = audioBoostController,
                     context = context,
                     activity = activity,
                     isLandscape = isLandscape,
@@ -2107,117 +2107,37 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 }
 
 
-private class PlayerAudioBoostController(
-    private val player: ExoPlayer,
-    context: Context
-) {
-    private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
-    private var audioSessionId: Int = 0
-    var currentPercent: Int = readSystemVolumePercent()
-        private set
+private class PlayerSystemVolumeController(context: Context) {
+    private val audioManager = context.applicationContext
+        .getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    private fun readSystemVolumePercent(): Int {
-        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        return ((current.toFloat() / max) * 100f).toInt().coerceIn(0, 100)
-    }
-
-    private val listener = object : Player.Listener {
-        override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            attachToAudioSession(audioSessionId)
+    val currentPercent: Int
+        get() {
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            return ((current.toFloat() / max) * 100f).toInt().coerceIn(0, 100)
         }
-    }
 
-    init {
-        player.addListener(listener)
-        attachToAudioSession(player.audioSessionId)
-    }
-
-    fun setPercent(requestedPercent: Int): Int {
-        attachToAudioSession(player.audioSessionId)
-        val requested = requestedPercent.coerceIn(0, 200)
-        val systemMax = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        if (requested <= 100) {
-            val systemLevel = kotlin.math.round(systemMax * (requested / 100f)).toInt().coerceIn(0, systemMax)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, systemLevel, AudioManager.FLAG_SHOW_UI)
-            currentPercent = ((audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / systemMax) * 100f).toInt()
-        } else {
-            // Keep Android's own music stream at its real maximum; amplify the decoded player signal above it.
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, systemMax, AudioManager.FLAG_SHOW_UI)
-            currentPercent = requested
-        }
-        return applyGain()
-    }
-
-    fun syncFromSystemVolume(): Int {
-        val systemPercent = readSystemVolumePercent()
-        if (currentPercent <= 100 || systemPercent < 100) {
-            currentPercent = systemPercent
-            applyGain()
+    // Adjust the real Android media stream. Android displays its native volume UI.
+    fun adjustBySteps(steps: Int): Int {
+        if (steps == 0) return currentPercent
+        val direction = if (steps < 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        repeat(kotlin.math.abs(steps).coerceAtMost(50)) {
+            audioManager.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                direction,
+                AudioManager.FLAG_SHOW_UI
+            )
         }
         return currentPercent
     }
 
-    private fun attachToAudioSession(sessionId: Int) {
-        if (sessionId <= 0 || sessionId == audioSessionId) return
-        releaseEnhancer()
-        audioSessionId = sessionId
-        runCatching {
-            android.media.audiofx.LoudnessEnhancer(sessionId).apply {
-                setTargetGain(0)
-                enabled = true
-            }
-        }.onSuccess { effect ->
-            enhancer = effect
-            applyGain()
-        }.onFailure { failure ->
-            audioSessionId = 0
-            android.util.Log.w("FLIXORA_PLAYER", "Hardware audio-session boost is unavailable", failure)
-        }
-    }
-
-    private fun applyGain(): Int {
-        if (currentPercent > 100 && enhancer == null) {
-            currentPercent = 100
-        }
-        player.volume = currentPercent.coerceAtMost(100) / 100f
-        val gainMillibels = if (currentPercent > 100) {
-            (2000.0 * kotlin.math.log10(currentPercent / 100.0)).toInt()
-        } else {
-            0
-        }
-        return try {
-            enhancer?.setTargetGain(gainMillibels)
-            currentPercent
-        } catch (failure: Exception) {
-            android.util.Log.w("FLIXORA_PLAYER", "Audio boost could not be applied", failure)
-            currentPercent = 100
-            player.volume = 1f
-            releaseEnhancer()
-            currentPercent
-        }
-    }
-
-    private fun releaseEnhancer() {
-        runCatching {
-            enhancer?.enabled = false
-            enhancer?.release()
-        }
-        enhancer = null
-    }
-
-    fun release() {
-        player.removeListener(listener)
-        releaseEnhancer()
-        audioSessionId = 0
-    }
+    fun release() = Unit
 }
-
 @Composable
 private fun PlayerGestureSurface(
     player: ExoPlayer?,
-    volumeBoostController: PlayerAudioBoostController?,
+    volumeController: PlayerSystemVolumeController?,
     context: Context,
     activity: Activity?,
     isLandscape: Boolean,
@@ -2238,7 +2158,7 @@ private fun PlayerGestureSurface(
     var feedbackType by remember { mutableStateOf("") }
     var feedbackSide by remember { mutableStateOf(-1) }
     var feedbackProgress by remember { mutableStateOf(0f) }
-    var volumePercent by remember(player) { mutableStateOf(volumeBoostController?.currentPercent ?: 100) }
+    var volumePercent by remember(player) { mutableStateOf(volumeController?.currentPercent ?: 0) }
     var feedbackNonce by remember { mutableStateOf(0) }
 
     LaunchedEffect(feedbackNonce) {
@@ -2352,6 +2272,7 @@ private fun PlayerGestureSurface(
                 val volumeSide = start.x >= size.width / 2f
                 feedbackType = if (volumeSide) "Volume" else "Brightness"
                 feedbackSide = if (volumeSide) 1 else 0
+                if (volumeSide) volumePercent = volumeController?.currentPercent ?: volumePercent
                 feedbackProgress = if (volumeSide) volumePercent / 100f else brightness
                 feedbackNonce++
                 while (true) {
@@ -2363,8 +2284,7 @@ private fun PlayerGestureSurface(
                     val stepSize = with(density) { 22.dp.toPx() }
                     val steps = (pendingVerticalDelta / stepSize).toInt()
                     if (steps != 0 && volumeSide) {
-                        val requested = (volumePercent - steps * 10).coerceIn(0, 200)
-                        volumePercent = volumeBoostController?.setPercent(requested) ?: 100
+                        volumePercent = volumeController?.adjustBySteps(-steps) ?: volumePercent
                         feedbackProgress = volumePercent / 100f
                         pendingVerticalDelta -= steps * stepSize
                         feedbackNonce++
@@ -2443,7 +2363,7 @@ private fun PlayerGestureSurface(
                     }
                 }
                 Text(
-                    "${(feedbackProgress.coerceAtLeast(0f) * 100).toInt()}%",
+                    if (feedbackType == "Brightness") "${(feedbackProgress.coerceAtLeast(0f) * 100).toInt()}%" else "",
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
