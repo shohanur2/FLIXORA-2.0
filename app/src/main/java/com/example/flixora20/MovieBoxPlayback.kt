@@ -858,7 +858,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var downloadSeason by remember(item.id) { mutableStateOf(selectedSeason) }
     var downloadEpisodes by remember(item.id) { mutableStateOf(setOf(selectedEpisode)) }
     var downloadQuality by remember(item.id) { mutableStateOf("720P") }
-    var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.let { playerAudioLanguageName(it, item.language) }.orEmpty()) }
+    var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }
     var downloadStarting by remember(item.id) { mutableStateOf(false) }
     var downloadResourceExpanded by remember(item.id) { mutableStateOf(false) }
     var downloadSeasonExpanded by remember(item.id) { mutableStateOf(false) }
@@ -884,11 +884,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         val fresh = runCatching { SparkBoxCoreRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
                         (fresh?.let { parsePlayerStreams(it) }.orEmpty() + streams + listOfNotNull(selectedStream)).distinctBy { it.url }
                     }
-                    val selectedLanguageOptions = options.filter {
-                        playerAudioLanguageName(it, item.language).equals(downloadResource, ignoreCase = true) &&
-                            isDirectDownload(it)
-                    }
-                    val candidate = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
+                    val candidate = options.firstOrNull { it.label == downloadResource && playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
+                        ?: options.firstOrNull { it.label == downloadResource && isDirectDownload(it) }
+                        ?: options.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
+                        ?: options.firstOrNull { isDirectDownload(it) }
                     if (candidate != null) {
                         val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality, candidate.quality.ifBlank { candidate.label }) }.getOrNull()
                         if (estimate != null) found[episode] = estimate
@@ -1919,17 +1918,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
                                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0xFF4A4A4A), RoundedCornerShape(8.dp)).clickable { downloadResourceExpanded = true }.padding(horizontal = 10.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(downloadResource.ifBlank { "Select resource" }, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                    Text(streams.firstOrNull { it.label == downloadResource }?.let { playerAudioLanguageName(it, item.language) } ?: "Select resource", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                     Text("⌄", color = PlayerMuted, fontSize = 16.sp)
                                 }
                                 DropdownMenu(expanded = downloadResourceExpanded, onDismissRequest = { downloadResourceExpanded = false }) {
-                                    streams.distinctBy { playerAudioLanguageName(it, item.language).lowercase() }.forEach { stream ->
-                                        val languageName = playerAudioLanguageName(stream, item.language)
-                                        DropdownMenuItem(
-                                            text = { Text(languageName) },
-                                            onClick = { downloadResource = languageName; downloadResourceExpanded = false }
-                                        )
-                                    }
+                                    streams.forEach { stream -> DropdownMenuItem(text = { Text(playerAudioLanguageName(stream, item.language)) }, onClick = { downloadResource = stream.label; downloadResourceExpanded = false }) }
                                 }
                             }
                             if (item.isSeries && seasons.isNotEmpty()) Box(Modifier.weight(1f)) {
@@ -2018,11 +2011,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }.getOrNull()
                                         val options = (episodePayload?.let { parsePlayerStreams(it) }.orEmpty() +
                                             if (item.isSeries) emptyList() else streams + listOfNotNull(selectedStream)).distinctBy { it.url }
-                                        val selectedLanguageOptions = options.filter {
-                                            playerAudioLanguageName(it, item.language).equals(downloadResource, ignoreCase = true) &&
-                                                isDirectDownload(it)
-                                        }
-                                        val stream = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
+                                        val stream = options.firstOrNull { it.label == downloadResource && playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
+                                            ?: options.firstOrNull { it.label == downloadResource && isDirectDownload(it) }
+                                            ?: options.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
+                                            ?: options.firstOrNull { isDirectDownload(it) }
                                         if (stream != null) {
                                             var episodeSubtitleTracks = episodePayload?.let { parsePlayerSubtitles(it) }.orEmpty()
                                             if (preferredSubtitleLanguage.equals("bn", true) && episodeSubtitleTracks.none { it.language.equals("bn", true) }) {
