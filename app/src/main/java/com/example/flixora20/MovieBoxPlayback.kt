@@ -2284,7 +2284,7 @@ private fun PlayerGestureSurface(
                     val stepSize = with(density) { 22.dp.toPx() }
                     val steps = (pendingVerticalDelta / stepSize).toInt()
                     if (steps != 0 && volumeSide) {
-                        volumePercent = volumeController?.adjustBySteps(-steps) ?: volumePercent
+                        volumePercent = volumeController?.adjustBySteps(steps) ?: volumePercent
                         feedbackProgress = volumePercent / 100f
                         pendingVerticalDelta -= steps * stepSize
                         feedbackNonce++
