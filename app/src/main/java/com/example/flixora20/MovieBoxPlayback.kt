@@ -495,6 +495,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             currentPlayer.pause()
         }
         var lastHistoryWriteAt = 0L
+        var wasPlaying = currentPlayer?.isPlaying == true
         while (true) {
             player?.let { active ->
                 val actualPosition = active.currentPosition.coerceAtLeast(0L)
@@ -512,11 +513,18 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     playbackPosition = actualPosition
                 }
                 playbackDuration = active.duration.takeIf { it > 0L } ?: 0L
-                playing = active.isPlaying
-                if (playbackDuration > 0L && now - lastHistoryWriteAt >= 1_000L) {
+                val isNowPlaying = active.isPlaying
+                playing = isNowPlaying
+                // Persist progress every five seconds while playing, and once when
+                // playback pauses. This avoids rewriting the full history JSON each second.
+                if (playbackDuration > 0L &&
+                    ((isNowPlaying && now - lastHistoryWriteAt >= 5_000L) ||
+                        (wasPlaying && !isNowPlaying))
+                ) {
                     onPlaybackProgress(item, playbackPosition, playbackDuration)
                     lastHistoryWriteAt = now
                 }
+                wasPlaying = isNowPlaying
             }
             kotlinx.coroutines.delay(350)
         }
@@ -2771,11 +2779,16 @@ internal fun MiniPlayerLayer(
 ) {
     val activeSession = session ?: return
     var playing by remember(activeSession.player) { mutableStateOf(activeSession.player.isPlaying) }
-    LaunchedEffect(activeSession.player) {
-        while (true) {
-            playing = activeSession.player.isPlaying
-            kotlinx.coroutines.delay(250)
+    DisposableEffect(activeSession.player) {
+        val observedPlayer = activeSession.player
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
         }
+        observedPlayer.addListener(listener)
+        playing = observedPlayer.isPlaying
+        onDispose { observedPlayer.removeListener(listener) }
     }
 
     if (isSystemPipMode) {
