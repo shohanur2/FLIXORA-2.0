@@ -944,10 +944,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         val fresh = runCatching { SparkBoxCoreRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
                         (fresh?.let { parsePlayerStreams(it) }.orEmpty() + streams + listOfNotNull(selectedStream)).distinctBy { it.url }
                     }
-                    val candidate = options.firstOrNull { it.label == downloadResource && playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
-                        ?: options.firstOrNull { it.label == downloadResource && isDirectDownload(it) }
-                        ?: options.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
-                        ?: options.firstOrNull { isDirectDownload(it) }
+                    val qualityMatchedOptions = options.filter { isDirectDownload(it) && playerDownloadQualityMatches(it, downloadQuality) }
+                    val candidate = qualityMatchedOptions.firstOrNull { it.label == downloadResource }
+                        ?: qualityMatchedOptions.firstOrNull()
                     if (candidate != null) {
                         val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality, candidate.quality.ifBlank { candidate.label }) }.getOrNull()
                         if (estimate != null) found[episode] = estimate
@@ -1856,8 +1855,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     PlayerAction("download", "Download", gold) {
                         downloadSeason = selectedSeason
                         downloadEpisodes = setOf(selectedEpisode)
-                        downloadResource = selectedStream?.let { playerAudioLanguageName(it, item.language) }
-                            ?: streams.firstOrNull()?.let { playerAudioLanguageName(it, item.language) }.orEmpty()
+                        downloadResource = selectedStream?.label ?: streams.firstOrNull()?.label.orEmpty()
                         showDownloadDialog = true
                     }
                     PlayerAction("downloads", "View downloads", gold, onOpenDownloads)
@@ -1865,8 +1863,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 
                 Spacer(Modifier.height(18.dp))
                 Text("Resources", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                if (streams.isNotEmpty()) {
-                    val currentResource = selectedStream ?: streams.first()
+                val namedResources = streams.mapNotNull { stream ->
+                    playerResourceLanguageName(stream)?.let { language -> stream to language }
+                }.distinctBy { it.second }
+                if (namedResources.isNotEmpty()) {
+                    val currentResource = namedResources.firstOrNull { it.first.url == selectedStream?.url }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 9.dp)
                             .clip(RoundedCornerShape(12.dp))
@@ -1877,7 +1878,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(playerAudioLanguageName(currentResource, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                            Text(currentResource?.second ?: "Choose audio language", color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
                             Text("Current audio resource", color = PlayerMuted, fontSize = 10.sp, fontFamily = PlayerRoboto)
                         }
                         Text(if (showResourcePanel) "Close  ×" else "Change  ⌄", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1899,7 +1900,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     Text("‹ Back", color = PlayerMuted, fontSize = 12.sp, modifier = Modifier.clickable { showResourcePanel = false }.padding(4.dp), fontFamily = PlayerRoboto)
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                streams.distinctBy { playerAudioLanguageName(it, item.language) }.forEach { stream ->
+                                namedResources.forEach { (stream, language) ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
                                             selectedStream = stream
@@ -1907,15 +1908,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }.padding(vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(playerAudioLanguageName(stream, item.language), color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
-                                        if (selectedStream == stream) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
+                                        Text(language, color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                        if (selectedStream?.url == stream.url) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
                                     }
                                 }
                             }
                         }
                     }
                 } else {
-                    Text("Audio resources will appear here when available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text("No named audio resources available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 }
 
                 if (item.isSeries && seasons.isNotEmpty()) {
@@ -2056,13 +2057,29 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }
                                 Column(Modifier.padding(start = 12.dp)) {
                                     Text("S${downloadSeason.toString().padStart(2, '0')} E${ep.toString().padStart(2, '0')}", color = Color.White, fontSize = 16.sp)
-                                    Text(downloadMetadata[ep]?.let { "${formatPlayerDownloadBytes(it.first)} • ${playerTime(it.second * 1000L)} • ${downloadQuality}" } ?: if (downloadMetadataLoading) "Checking size & duration…" else "Metadata unavailable", color = PlayerMuted, fontSize = 11.sp)
+                                    Text(
+                                        listOfNotNull(
+                                            downloadMetadata[ep]?.first?.takeIf { it > 0L }?.let(::formatPlayerDownloadBytes)
+                                                ?: if (downloadMetadataLoading) null else "Size on download",
+                                            downloadMetadata[ep]?.second?.takeIf { it > 0L }?.let { playerTime(it * 1000L) },
+                                            downloadQuality
+                                        ).joinToString(" • "),
+                                        color = PlayerMuted, fontSize = 11.sp
+                                    )
                                 }
                             }
                         }
                     } else {
                         Text(item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 18.dp))
-                        Text(downloadMetadata[0]?.let { "${formatPlayerDownloadBytes(it.first)} • ${playerTime(it.second * 1000L)} • ${downloadQuality}" } ?: if (downloadMetadataLoading) "Checking size & duration…" else "Metadata unavailable", color = PlayerMuted, fontSize = 11.sp)
+                        Text(
+                            listOfNotNull(
+                                downloadMetadata[0]?.first?.takeIf { it > 0L }?.let(::formatPlayerDownloadBytes)
+                                    ?: if (downloadMetadataLoading) null else "Size on download",
+                                downloadMetadata[0]?.second?.takeIf { it > 0L }?.let { playerTime(it * 1000L) },
+                                downloadQuality
+                            ).joinToString(" • "),
+                            color = PlayerMuted, fontSize = 11.sp
+                        )
                     }
                 }
                 Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2666,6 +2683,17 @@ private fun playerLanguageName(raw:String, fallback:String = ""):String {
         return null
     }
     return resolve(raw) ?: resolve(fallback) ?: "Unknown language"
+}
+
+private fun playerResourceLanguageName(stream: PlayerStream): String? {
+    if (stream.language.contains("original", ignoreCase = true) ||
+        stream.label.contains("original", ignoreCase = true)
+    ) return null
+    return listOf(stream.language, stream.label)
+        .filter { it.isNotBlank() }
+        .firstNotNullOfOrNull { candidate ->
+            playerLanguageName(candidate).takeIf { it != "Unknown language" }
+        }
 }
 
 private fun playerAudioLanguageName(stream: PlayerStream, fallback: String = ""): String {
