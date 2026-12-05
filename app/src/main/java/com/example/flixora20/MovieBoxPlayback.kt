@@ -2343,7 +2343,7 @@ private fun PlayerGestureSurface(
             ) {
                 PlayerGlyph(if (feedbackType == "Volume") "audio" else "brightness", Color.White, 20.dp)
                 Canvas(Modifier.width(7.dp).height(116.dp)) {
-                    val progress = if (feedbackType == "Volume") (feedbackProgress / 2f).coerceIn(0f, 1f) else feedbackProgress.coerceIn(0f, 1f)
+                    val progress = feedbackProgress.coerceIn(0f, 1f)
                     val barWidth = size.width
                     val radius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
                     drawRoundRect(
