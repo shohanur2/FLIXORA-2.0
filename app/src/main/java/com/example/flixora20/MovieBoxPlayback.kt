@@ -890,7 +890,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     }
                     val candidate = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
                     if (candidate != null) {
-                        val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality) }.getOrNull()
+                        val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality, candidate.quality.ifBlank { candidate.label }) }.getOrNull()
                         if (estimate != null) found[episode] = estimate
                     }
                 }
@@ -2048,7 +2048,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             FlixoraDownloadStore.enqueue(
                                                 context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality,
                                                 metadata?.second ?: 0L, item.rating, if (item.isSeries) "Series" else "Movie",
-                                                subtitleDocument?.toSrtText(), subtitleDocument?.language ?: preferredSubtitleLanguage
+                                                subtitleDocument?.toSrtText(), subtitleDocument?.language ?: preferredSubtitleLanguage,
+                                                stream.quality.ifBlank { stream.label }
                                             )
                                             started++
                                         }
