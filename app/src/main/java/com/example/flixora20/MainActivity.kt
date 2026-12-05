@@ -101,6 +101,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -276,6 +279,22 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 authState = FlixoraAuthRepository.restore(this@MainActivity)
                 authChecked = true
+            }
+            val telemetryScope = rememberCoroutineScope()
+            DisposableEffect(authState) {
+                if (authState?.mode == "signed_in") {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_START) {
+                            telemetryScope.launch {
+                                FlixoraAuthRepository.syncUsageTelemetry(this@MainActivity)
+                            }
+                        }
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                } else {
+                    onDispose { }
+                }
             }
             var isSystemPipMode by remember { mutableStateOf(isInPictureInPictureMode) }
             systemPipModeChanged = { active -> isSystemPipMode = active }
