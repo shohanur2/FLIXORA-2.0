@@ -244,12 +244,18 @@ internal fun FlixoraMeScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(history) { record ->
-                        Column(
-                            Modifier.width(112.dp).clickable { onOpenItem(record.item) }
+                        val episodeMatch = Regex(
+                            """(?i)S(\\d{1,2})\\s*E(\\d{1,3})"""
+                        ).find(record.item.title)
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable { onOpenItem(record.item) }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
-                                Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(10.dp)).background(MeCharcoal)
+                                Modifier.width(76.dp).aspectRatio(2f / 3f)
+                                    .clip(RoundedCornerShape(9.dp)).background(MeCharcoal)
                             ) {
                                 if (record.item.cover.isNotBlank()) {
                                     AsyncImage(
@@ -264,21 +270,41 @@ internal fun FlixoraMeScreen(
                                         .height(4.dp).background(Color(0xFF4C4C4C))
                                 ) {
                                     Box(
-                                        Modifier.fillMaxWidth(record.percent / 100f).fillMaxHeight()
-                                            .background(MeGold)
+                                        Modifier.fillMaxWidth((record.percent.coerceIn(0, 100)) / 100f)
+                                            .fillMaxHeight().background(MeGold)
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                record.item.title,
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text("${record.percent}% watched", color = MeGoldLight, fontSize = 11.sp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    record.item.title,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (episodeMatch != null) {
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        "Season ${episodeMatch.groupValues[1]} • Episode ${episodeMatch.groupValues[2]}",
+                                        color = MeGoldLight,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    "${record.percent}% watched",
+                                    color = MeGoldLight,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
