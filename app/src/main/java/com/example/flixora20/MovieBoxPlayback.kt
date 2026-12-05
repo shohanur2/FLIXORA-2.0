@@ -2124,10 +2124,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }.getOrNull()
                                         val options = (episodePayload?.let { parsePlayerStreams(it) }.orEmpty() +
                                             if (item.isSeries) emptyList() else streams + listOfNotNull(selectedStream)).distinctBy { it.url }
-                                        val stream = options.firstOrNull { it.label == downloadResource && playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
-                                            ?: options.firstOrNull { it.label == downloadResource && isDirectDownload(it) }
-                                            ?: options.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) && isDirectDownload(it) }
-                                            ?: options.firstOrNull { isDirectDownload(it) }
+                                        val qualityMatchedOptions = options.filter {
+                                            isDirectDownload(it) && playerDownloadQualityMatches(it, downloadQuality)
+                                        }
+                                        val stream = qualityMatchedOptions.firstOrNull { it.label == downloadResource }
+                                            ?: qualityMatchedOptions.firstOrNull()
                                         if (stream != null) {
                                             var episodeSubtitleTracks = episodePayload?.let { parsePlayerSubtitles(it) }.orEmpty()
                                             if (preferredSubtitleLanguage.equals("bn", true) && episodeSubtitleTracks.none { it.language.equals("bn", true) }) {
