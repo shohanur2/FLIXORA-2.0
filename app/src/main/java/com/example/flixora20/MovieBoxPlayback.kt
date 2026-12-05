@@ -830,8 +830,14 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     PlayerSubtitle(playerLanguageName(language).let { if (it == "Unknown language") file.nameWithoutExtension else it }, Uri.fromFile(file).toString(), language)
                 }.orEmpty()
         }.orEmpty()
-        if (offlineSubtitleTracks.isNotEmpty()) {
-            subtitles = subtitles.filterNot { Uri.parse(it.url).scheme == "file" } + offlineSubtitleTracks
+        if (offlineFilePath != null) {
+            // Offline playback must only expose subtitle files stored beside the
+            // downloaded video; never leave online URLs in the selectable list.
+            subtitles = offlineSubtitleTracks
+            if (offlineSubtitleTracks.isNotEmpty()) {
+                selectedSubtitle = offlineSubtitleTracks.first().label
+                importedSubtitleEnabled = false
+            }
         }
         val cached = playerSubtitleCacheFile(context, item.id, selectedSeason, selectedEpisode)
         if (cached.isFile && cached.length() > 8L) {
@@ -1601,6 +1607,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                                     importedSubtitle = document
                                                     importedSubtitleEnabled = true
                                                     selectedSubtitle = null
+                                                    withContext(Dispatchers.IO) {
+                                                        savePlayerSubtitleCache(context, item.id, selectedSeason, selectedEpisode, document)
+                                                    }
                                                     providerMessage = "${playerLanguageName(option.language)} subtitle loaded."
                                                     showSubtitlePanel = false
                                                 }.onFailure {
