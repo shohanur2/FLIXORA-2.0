@@ -409,6 +409,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var seasons by remember(item.id) { mutableStateOf(existingSession?.seasons ?: emptyList()) }
     var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: 1) }
     var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: 1) }
+    var activePlaybackSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: 1) }
+    var activePlaybackEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: 1) }
     var selectedStream by remember(item.id, offlineFilePath) {
         mutableStateOf(
             existingSession?.selectedStream ?: offlineFilePath?.let { path ->
@@ -441,8 +443,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var playbackPosition by remember(item.id) {
         mutableStateOf(
             existingSession?.player?.currentPosition
-                ?: FlixoraWatchHistory.find(context, item.id)?.positionMs
-                ?: 0L
+                ?: FlixoraEpisodeResume.find(context, item.id, selectedSeason, selectedEpisode)
         )
     }
     var isScrubbing by remember(item.id) { mutableStateOf(false) }
@@ -487,7 +488,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (existingSession != null) onRestoreConsumed()
     }
 
-    LaunchedEffect(player, item.id) {
+    LaunchedEffect(player, item.id, activePlaybackSeason, activePlaybackEpisode) {
         val currentPlayer = player
         val hostActivity = activity as? MainActivity
         hostActivity?.setActivePlayer(currentPlayer)
@@ -522,6 +523,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         (wasPlaying && !isNowPlaying))
                 ) {
                     onPlaybackProgress(item, playbackPosition, playbackDuration)
+                    FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, playbackPosition, playbackDuration)
                     lastHistoryWriteAt = now
                 }
                 wasPlaying = isNowPlaying
@@ -535,7 +537,18 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         resolveRequestToken = requestToken
         loading = true
         error = null
-        if (!preservePosition) playbackPosition = 0L
+        player?.let { previousPlayer ->
+            val previousPosition = previousPlayer.currentPosition.coerceAtLeast(0L)
+            val previousDuration = previousPlayer.duration.coerceAtLeast(0L)
+            if (previousDuration > 0L) FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, previousPosition, previousDuration)
+            previousPlayer.pause()
+            player = null
+        }
+        if (!preservePosition) {
+            playbackPosition = FlixoraEpisodeResume.find(context, item.id, season, episode)
+            pendingSeekPosition = null
+            pendingSeekStartedAt = 0L
+        }
         try {
             val detail = playbackDetail
                 ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
@@ -563,6 +576,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             selectedStream = fastStreams.firstOrNull {
                 it.language.equals("Original", ignoreCase = true)
             } ?: fastStreams.first()
+            activePlaybackSeason = season
+            activePlaybackEpisode = episode
             streamRevision += 1
             loading = false
 
@@ -764,7 +779,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(player, activePlaybackSeason, activePlaybackEpisode) {
         val activePlayer = player
         val listener = object : Player.Listener {
             override fun onPlayerError(playerError: PlaybackException) {
@@ -812,8 +827,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             activePlayer?.let { current ->
                 val finalPosition = current.currentPosition.coerceAtLeast(0L)
                 val finalDuration = current.duration.coerceAtLeast(0L)
-                if (finalPosition > 0L && finalDuration > 0L) {
+                if (finalDuration > 0L) {
                     onPlaybackProgress(item, finalPosition, finalDuration)
+                    FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, finalPosition, finalDuration)
                 }
             }
             if (!preservePlayerOnDispose) {
