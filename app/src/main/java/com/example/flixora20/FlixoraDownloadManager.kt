@@ -133,7 +133,11 @@ internal object FlixoraDownloadStore {
                     val isPlaylist = source.extension.equals("m3u8", ignoreCase = true)
                     val isPrimaryMp4 = source.extension.equals("mp4", ignoreCase = true) &&
                         (source.name.equals("video.mp4", true) || files.count { it.extension.equals("mp4", true) } == 1)
+                    val isSubtitleSidecar = source.name.startsWith("subtitle_", ignoreCase = true) &&
+                        source.extension.equals("srt", ignoreCase = true)
                     val targetSubFolder = when {
+                        isSeries && isHls && (isPlaylist || isSubtitleSidecar) ->
+                            listOf(episodeName, sourceRelativeParent).filter { it.isNotBlank() }.joinToString("/")
                         isSeries && isHls -> listOf(episodeName, sourceRelativeParent).filter { it.isNotBlank() }.joinToString("/")
                         sourceRelativeParent.isNotBlank() -> sourceRelativeParent
                         else -> ""
