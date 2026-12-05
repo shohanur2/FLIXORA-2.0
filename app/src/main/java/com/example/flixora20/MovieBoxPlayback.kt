@@ -24,6 +24,7 @@ import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.app.Activity
 import android.os.SystemClock
+import android.media.AudioManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -404,7 +405,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var playbackDetail by remember(item.id) { mutableStateOf(existingSession?.playbackDetail) }
     var resolveRequestToken by remember(item.id) { mutableStateOf(0) }
     var player by remember(item.id) { mutableStateOf(existingSession?.player) }
-    val audioBoostController = remember(player) { player?.let { PlayerAudioBoostController(it) } }
+    val audioBoostController = remember(player, context) { player?.let { PlayerAudioBoostController(it, context) } }
     DisposableEffect(audioBoostController) {
         onDispose { audioBoostController?.release() }
     }
@@ -2106,11 +2107,21 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 }
 
 
-private class PlayerAudioBoostController(private val player: ExoPlayer) {
+private class PlayerAudioBoostController(
+    private val player: ExoPlayer,
+    context: Context
+) {
+    private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var enhancer: android.media.audiofx.LoudnessEnhancer? = null
     private var audioSessionId: Int = 0
-    var currentPercent: Int = 100
+    var currentPercent: Int = readSystemVolumePercent()
         private set
+
+    private fun readSystemVolumePercent(): Int {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return ((current.toFloat() / max) * 100f).toInt().coerceIn(0, 100)
+    }
 
     private val listener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -2125,8 +2136,27 @@ private class PlayerAudioBoostController(private val player: ExoPlayer) {
 
     fun setPercent(requestedPercent: Int): Int {
         attachToAudioSession(player.audioSessionId)
-        currentPercent = requestedPercent.coerceIn(0, 200)
+        val requested = requestedPercent.coerceIn(0, 200)
+        val systemMax = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        if (requested <= 100) {
+            val systemLevel = kotlin.math.round(systemMax * (requested / 100f)).toInt().coerceIn(0, systemMax)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, systemLevel, AudioManager.FLAG_SHOW_UI)
+            currentPercent = ((audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / systemMax) * 100f).toInt()
+        } else {
+            // Keep Android's own music stream at its real maximum; amplify the decoded player signal above it.
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, systemMax, AudioManager.FLAG_SHOW_UI)
+            currentPercent = requested
+        }
         return applyGain()
+    }
+
+    fun syncFromSystemVolume(): Int {
+        val systemPercent = readSystemVolumePercent()
+        if (currentPercent <= 100 || systemPercent < 100) {
+            currentPercent = systemPercent
+            applyGain()
+        }
+        return currentPercent
     }
 
     private fun attachToAudioSession(sessionId: Int) {
@@ -2318,10 +2348,10 @@ private fun PlayerGestureSurface(
                     feedbackNonce++
                 }
             } else if (movedVertically) {
-                // Left-side vertical swipe controls real player audio gain; right side remains brightness.
-                val volumeSide = start.x < size.width / 2f
+                // Right-side vertical swipe controls device media volume; left side controls brightness.
+                val volumeSide = start.x >= size.width / 2f
                 feedbackType = if (volumeSide) "Volume" else "Brightness"
-                feedbackSide = if (volumeSide) 0 else 1
+                feedbackSide = if (volumeSide) 1 else 0
                 feedbackProgress = if (volumeSide) volumePercent / 100f else brightness
                 feedbackNonce++
                 while (true) {
