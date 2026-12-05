@@ -2007,24 +2007,48 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         return path.endsWith(".mp4") || path.endsWith(".m3u8") ||
                                             stream.kind.lowercase() in listOf("mp4", "file", "direct", "hls", "m3u8")
                                     }
+                                    val preferredSubtitleLanguage = when {
+                                        importedSubtitleEnabled -> importedSubtitle?.language.orEmpty()
+                                        else -> subtitles.firstOrNull { it.label == selectedSubtitle }?.language
+                                            ?: subtitles.firstOrNull()?.language.orEmpty()
+                                    }
                                     for (episode in targets) {
-                                        val options = if (item.isSeries) {
-                                            parsePlayerStreams(SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true))
-                                        } else {
-                                            val fresh = runCatching { SparkBoxCoreRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
-                                            (fresh?.let { parsePlayerStreams(it) }.orEmpty() + streams + listOfNotNull(selectedStream)).distinctBy { it.url }
-                                        }
+                                        val episodePayload = runCatching {
+                                            SparkBoxCoreRepository.streamsFast(detail, if (item.isSeries) downloadSeason else 0, if (item.isSeries) episode else 0, item.isSeries)
+                                        }.getOrNull()
+                                        val options = (episodePayload?.let { parsePlayerStreams(it) }.orEmpty() +
+                                            if (item.isSeries) emptyList() else streams + listOfNotNull(selectedStream)).distinctBy { it.url }
                                         val selectedLanguageOptions = options.filter {
                                             playerAudioLanguageName(it, item.language).equals(downloadResource, ignoreCase = true) &&
                                                 isDirectDownload(it)
                                         }
                                         val stream = selectedLanguageOptions.firstOrNull { playerDownloadQualityMatches(it, downloadQuality) }
-                                        if (stream != null) {
+                                        if (stream != null && downloadMetadata.containsKey(episode)) {
+                                            var episodeSubtitleTracks = episodePayload?.let { parsePlayerSubtitles(it) }.orEmpty()
+                                            if (preferredSubtitleLanguage.equals("bn", true) && episodeSubtitleTracks.none { it.language.equals("bn", true) }) {
+                                                episodeSubtitleTracks = episodeSubtitleTracks + BanglaSubtitleRepository.findForPlayback(
+                                                    context, item.title, item.year, item.isSeries, downloadSeason, episode
+                                                ).map { PlayerSubtitle(it.label, it.url, "bn") }
+                                            }
+                                            val subtitleDocument = if (episode == selectedEpisode && importedSubtitleEnabled) {
+                                                importedSubtitle
+                                            } else {
+                                                val matchingSubtitle = episodeSubtitleTracks.firstOrNull {
+                                                    it.language.equals(preferredSubtitleLanguage, true) ||
+                                                        playerLanguageName(it.language).equals(playerLanguageName(preferredSubtitleLanguage), true)
+                                                } ?: if (preferredSubtitleLanguage.isBlank()) episodeSubtitleTracks.firstOrNull() else null
+                                                matchingSubtitle?.let { track ->
+                                                    runCatching { loadPlayerSubtitleDocument(context, track) }
+                                                        .onFailure { android.util.Log.w("FLIXORA_DOWNLOAD", "Subtitle sidecar could not be fetched", it) }
+                                                        .getOrNull()
+                                                }
+                                            }
                                             val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
                                             val metadata = downloadMetadata[episode]
                                             FlixoraDownloadStore.enqueue(
                                                 context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality,
-                                                metadata?.second ?: 0L, item.rating, if (item.isSeries) "Series" else "Movie"
+                                                metadata?.second ?: 0L, item.rating, if (item.isSeries) "Series" else "Movie",
+                                                subtitleDocument?.toSrtText(), subtitleDocument?.language ?: preferredSubtitleLanguage
                                             )
                                             started++
                                         }
