@@ -2,6 +2,7 @@ package com.example.flixora20
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -10,6 +11,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -198,6 +200,40 @@ internal object FlixoraAuthRepository {
         }
     }
 
+
+
+    suspend fun syncUsageTelemetry(context: Context) = withContext(Dispatchers.IO) {
+        runCatching {
+            val stored = FlixoraSecureStore.read(context) ?: return@runCatching
+            if (stored.optString("mode") != "signed_in") return@runCatching
+
+            val token = validAccessToken(context, stored)
+            val preferences = context.getSharedPreferences("flixora_telemetry", Context.MODE_PRIVATE)
+            val installationId = preferences.getString("installation_id", null)
+                ?: UUID.randomUUID().toString().also {
+                    preferences.edit().putString("installation_id", it).apply()
+                }
+            val appVersion = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            }.getOrNull() ?: "2.0.0"
+
+            fun event(action: String) = JSONObject()
+                .put("action", action)
+                .put("installation_id", installationId)
+                .put("platform", "android")
+                .put("app_version", appVersion)
+
+            runCatching {
+                authorizedRequest("POST", "/functions/v1/flixora-telemetry", token, event("install"))
+            }.onFailure { Log.w("FlixoraTelemetry", "Install analytics could not be synced", it) }
+
+            runCatching {
+                authorizedRequest("POST", "/functions/v1/flixora-telemetry", token, event("activity"))
+            }.onFailure { Log.w("FlixoraTelemetry", "Activity analytics could not be synced", it) }
+        }.onFailure {
+            Log.w("FlixoraTelemetry", "Usage analytics could not be synced", it)
+        }
+    }
 
     suspend fun loadProfileAvatar(context: Context): String? = withContext(Dispatchers.IO) {
         runCatching {
