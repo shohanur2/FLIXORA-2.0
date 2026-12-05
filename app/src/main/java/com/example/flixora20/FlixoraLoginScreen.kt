@@ -1,6 +1,7 @@
 package com.example.flixora20
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -114,8 +118,8 @@ internal fun FlixoraLoginScreen(
                     Text("Set a new password", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text("Enter the recovery code sent to $recoveryEmail, then choose a new password.", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp, bottom = 18.dp))
                     AuthField("8-digit recovery code", recoveryOtp, { recoveryOtp = it.filter(Char::isDigit).take(8) }, keyboard = KeyboardType.Number)
-                    AuthField("New password (minimum 8 characters)", newPassword, { newPassword = it }, passwordVisible, KeyboardType.Password)
-                    AuthField("Confirm new password", confirmNewPassword, { confirmNewPassword = it }, passwordVisible, KeyboardType.Password)
+                    AuthField("New password (minimum 8 characters)", newPassword, { newPassword = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
+                    AuthField("Confirm new password", confirmNewPassword, { confirmNewPassword = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
                     AuthButton("VERIFY & UPDATE PASSWORD", busy || recoveryOtp.length != 8 || newPassword.length < 8 || newPassword != confirmNewPassword) {
                         busy = true
                         error = null
@@ -211,14 +215,8 @@ internal fun FlixoraLoginScreen(
                     Text("Create an account with your email and password.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
                     AuthField("Username (3–24 characters)", username, { username = it.filter { c -> c.isLetterOrDigit() || c == '_' }.take(24) })
                     AuthField("Gmail / Email address", email, { email = it }, keyboard = KeyboardType.Email)
-                    AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password)
-                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible, KeyboardType.Password)
-                    Text(
-                        if (passwordVisible) "Hide password" else "Show password",
-                        color = AuthGoldLight,
-                        fontSize = 12.sp,
-                        modifier = Modifier.align(Alignment.End).clickable { passwordVisible = !passwordVisible }.padding(vertical = 7.dp)
-                    )
+                    AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
+                    AuthField("Confirm password", confirmPassword, { confirmPassword = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
                     AuthButton("CREATE ACCOUNT", busy || username.length < 3 || !email.contains("@") || password.length < 8 || password != confirmPassword) {
                         busy = true
                         error = null
@@ -261,13 +259,7 @@ internal fun FlixoraLoginScreen(
                     Text("Login", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text("Continue with your username or email.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 16.dp))
                     AuthField("Username or Email", identifier, { identifier = it }, keyboard = KeyboardType.Email)
-                    AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password)
-                    Text(
-                        if (passwordVisible) "Hide password" else "Show password",
-                        color = AuthGoldLight,
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.End).clickable { passwordVisible = !passwordVisible }.padding(vertical = 7.dp)
-                    )
+                    AuthField("Password", password, { password = it }, passwordVisible, KeyboardType.Password, onTogglePassword = { passwordVisible = !passwordVisible })
                     AuthButton("LOGIN", busy || identifier.isBlank() || password.isBlank()) {
                         busy = true
                         error = null
@@ -356,7 +348,8 @@ private fun AuthField(
     value: String,
     onValueChange: (String) -> Unit,
     showPassword: Boolean = false,
-    keyboard: KeyboardType = KeyboardType.Text
+    keyboard: KeyboardType = KeyboardType.Text,
+    onTogglePassword: (() -> Unit)? = null
 ) {
     OutlinedTextField(
         value = value,
@@ -365,6 +358,35 @@ private fun AuthField(
         singleLine = true,
         placeholder = { Text(hint, color = Color(0xFFE0E0E0), fontSize = 13.sp) },
         visualTransformation = if (keyboard == KeyboardType.Password && !showPassword) PasswordVisualTransformation() else VisualTransformation.None,
+        trailingIcon = if (keyboard == KeyboardType.Password && onTogglePassword != null) {
+            {
+                IconButton(onClick = onTogglePassword) {
+                    Canvas(Modifier.size(22.dp)) {
+                        val strokeWidth = 1.7.dp.toPx()
+                        val eye = Path().apply {
+                            moveTo(size.width * 0.08f, size.height * 0.5f)
+                            cubicTo(size.width * 0.28f, size.height * 0.16f, size.width * 0.72f, size.height * 0.16f, size.width * 0.92f, size.height * 0.5f)
+                            cubicTo(size.width * 0.72f, size.height * 0.84f, size.width * 0.28f, size.height * 0.84f, size.width * 0.08f, size.height * 0.5f)
+                            close()
+                        }
+                        drawPath(eye, AuthGoldLight, style = Stroke(width = strokeWidth))
+                        drawCircle(
+                            color = AuthGoldLight,
+                            radius = size.minDimension * 0.13f,
+                            center = Offset(size.width / 2f, size.height / 2f)
+                        )
+                        if (!showPassword) {
+                            drawLine(
+                                color = AuthGoldLight,
+                                start = Offset(size.width * 0.18f, size.height * 0.82f),
+                                end = Offset(size.width * 0.82f, size.height * 0.18f),
+                                strokeWidth = strokeWidth
+                            )
+                        }
+                    }
+                }
+            }
+        } else null,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboard,
             capitalization = KeyboardCapitalization.None,
