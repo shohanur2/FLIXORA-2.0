@@ -118,6 +118,7 @@ import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.File
 
 private val PlayerRoboto = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
 private const val PLAYER_ERROR_MESSAGE = "FLIXORA\nWe couldn't load this video right now.\nPlease try again in a moment."
@@ -173,6 +174,17 @@ internal data class PlayerStream(
 )
 
 internal data class PlayerSubtitle(val label: String, val url: String, val language: String = "")
+
+private fun playerSubtitleCacheFile(context: Context, itemId: String, season: Int, episode: Int): File {
+    val folder = File(context.filesDir, "flixora_subtitle_cache").apply { mkdirs() }
+    return File(folder, itemId.hashCode().toString() + "_" + season + "_" + episode + ".srt")
+}
+
+private fun savePlayerSubtitleCache(context: Context, itemId: String, season: Int, episode: Int, document: FlixoraSubtitleDocument) {
+    val file = playerSubtitleCacheFile(context, itemId, season, episode)
+    file.writeText(document.toSrtText(), Charsets.UTF_8)
+    File(file.parentFile, file.nameWithoutExtension + ".lang").writeText(document.language.ifBlank { "und" }, Charsets.UTF_8)
+}
 
 
 private fun playerDownloadQualityHeight(stream: PlayerStream): Int? {
@@ -810,6 +822,26 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     val subtitlePrefs = remember(context) { context.getSharedPreferences("flixora_subtitle_style", Context.MODE_PRIVATE) }
     var importedSubtitle by remember(item.id) { mutableStateOf<FlixoraSubtitleDocument?>(null) }
     var importedSubtitleEnabled by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(item.id, selectedSeason, selectedEpisode) {
+        val cached = playerSubtitleCacheFile(context, item.id, selectedSeason, selectedEpisode)
+        if (cached.isFile && cached.length() > 8L) {
+            runCatching {
+                val languageFile = File(cached.parentFile, cached.nameWithoutExtension + ".lang")
+                val language = languageFile.takeIf { it.isFile }?.readText()?.trim().orEmpty().ifBlank { "und" }
+                FlixoraSubtitleParser.parse(if (playerLanguageName(language) == "Bangla") "Bangla" else "Saved subtitle", language, cached.readText(Charsets.UTF_8), "srt")
+            }.onSuccess { document ->
+                importedSubtitle = document
+                importedSubtitleEnabled = true
+                selectedSubtitle = null
+            }.onFailure {
+                cached.delete()
+                File(cached.parentFile, cached.nameWithoutExtension + ".lang").delete()
+            }
+        } else {
+            importedSubtitle = null
+            importedSubtitleEnabled = false
+        }
+    }
     var providerOptions by remember(item.id) { mutableStateOf<List<FlixoraSubtitleOption>>(emptyList()) }
     var providerLoading by remember(item.id) { mutableStateOf(false) }
     var providerMessage by remember(item.id) { mutableStateOf<String?>(null) }
@@ -844,6 +876,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 importedSubtitle = imported
                 importedSubtitleEnabled = true
                 selectedSubtitle = null
+                withContext(Dispatchers.IO) { savePlayerSubtitleCache(context, item.id, selectedSeason, selectedEpisode, imported) }
                 Toast.makeText(context, "Subtitle imported: ${imported.name}", Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Toast.makeText(context, it.message ?: "Could not import subtitle.", Toast.LENGTH_LONG).show()
@@ -955,6 +988,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 if (selectedSubtitle == selectedTrack.label) {
                     importedSubtitle = document
                     importedSubtitleEnabled = true
+                    withContext(Dispatchers.IO) { savePlayerSubtitleCache(context, item.id, selectedSeason, selectedEpisode, document) }
                 }
             }
             .onFailure { failure ->
@@ -1641,6 +1675,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         importedSubtitle = document
                                         importedSubtitleEnabled = true
                                         selectedSubtitle = null
+                                        withContext(Dispatchers.IO) { savePlayerSubtitleCache(context, item.id, selectedSeason, selectedEpisode, document) }
                                         providerMessage = "${playerLanguageName(option.language)} subtitle loaded."
                                         showSubtitlePanel = false
                                     }.onFailure { providerMessage = it.message ?: "Could not download this subtitle." }
@@ -2497,7 +2532,7 @@ private fun PlayerAction(glyph:String,label:String,accent:Color,onClick:()->Unit
 private fun playerLanguageName(raw:String, fallback:String = ""):String {
     val names = mapOf(
         "hi" to "Hindi", "hin" to "Hindi", "hindi" to "Hindi",
-        "bn" to "Bangla", "ben" to "Bangla", "bangla" to "Bangla", "bengali" to "Bangla",
+        "bn" to "Bangla", "ben" to "Bangla", "bangla" to "Bangla", "bengali" to "Bangla", "বাংলা" to "Bangla",
         "en" to "English", "eng" to "English", "english" to "English",
         "ur" to "Urdu", "urd" to "Urdu", "urdu" to "Urdu",
         "ko" to "Korean", "kor" to "Korean", "korean" to "Korean",
