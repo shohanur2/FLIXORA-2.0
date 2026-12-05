@@ -29,7 +29,7 @@ internal data class FlixoraDownload(
     val sourceUrl: String, val headers: Map<String,String>, val filePath: String,
     val downloaded: Long, val total: Long, val speed: Long, val status: String,
     val quality: String = "", val durationSeconds: Long = 0L,
-    val rating: String = "", val contentType: String = ""
+    val rating: String = "", val contentType: String = "", val sourceQuality: String = ""
 ) {
     val percent: Int get() = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0,100) else 0
 }
@@ -45,7 +45,7 @@ internal object FlixoraDownloadStore {
                 val headers=buildMap { val it=h.keys(); while(it.hasNext()){val k=it.next();put(k,h.optString(k))} }
                 add(FlixoraDownload(o.optString("id"),o.optString("title"),o.optString("subtitle"),o.optString("poster"),
                     o.optString("url"),headers,o.optString("path"),o.optLong("downloaded"),o.optLong("total"),
-                    o.optLong("speed"),o.optString("status","Queued"),o.optString("quality"),o.optLong("duration"),o.optString("rating"),o.optString("contentType")))
+                    o.optLong("speed"),o.optString("status","Queued"),o.optString("quality"),o.optLong("duration"),o.optString("rating"),o.optString("contentType"),o.optString("sourceQuality")))
             }
         }
     }
@@ -56,13 +56,13 @@ internal object FlixoraDownloadStore {
             val h=JSONObject(); d.headers.forEach{(k,v)->h.put(k,v)}
             a.put(JSONObject().put("id",d.id).put("title",d.title).put("subtitle",d.subtitle).put("poster",d.poster)
                 .put("url",d.sourceUrl).put("headers",h).put("path",d.filePath).put("downloaded",d.downloaded)
-                .put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds).put("rating",d.rating).put("contentType",d.contentType))
+                .put("total",d.total).put("speed",d.speed).put("status",d.status).put("quality",d.quality).put("duration",d.durationSeconds).put("rating",d.rating).put("contentType",d.contentType).put("sourceQuality",d.sourceQuality))
         }
         context.getSharedPreferences(PREFS,0).edit().putString(KEY_RECORDS,a.toString()).apply()
     }
     fun enqueue(context:Context,title:String,subtitle:String,poster:String,url:String,headers:Map<String,String>,
                 quality:String,durationSeconds:Long=0L,rating:String="",contentType:String="",
-                subtitleContent:String?=null,subtitleLanguage:String=""):String {
+                subtitleContent:String?=null,subtitleLanguage:String="",sourceQuality:String=""):String {
         val id=UUID.randomUUID().toString()
         val ext=if(url.substringBefore("?").endsWith(".m3u8",true)) "m3u8" else "mp4"
         val dir=File(context.getExternalFilesDir(null),"downloads/$id"); dir.mkdirs()
@@ -71,7 +71,7 @@ internal object FlixoraDownloadStore {
             val language = subtitleLanguage.replace(Regex("[^A-Za-z0-9_-]"), "").take(12).ifBlank { "und" }
             File(dir, "subtitle_${language}.srt").writeText(content, Charsets.UTF_8)
         }
-        put(context,FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued",quality,durationSeconds,rating,contentType))
+        put(context,FlixoraDownload(id,title,subtitle,poster,url,headers,file.absolutePath,0,0,0,"Queued",quality,durationSeconds,rating,contentType,sourceQuality))
         enqueueWork(context,id); return id
     }
     private fun enqueueWork(context:Context,id:String) {
@@ -315,6 +315,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
     private fun downloadHls(r:FlixoraDownload,root:File,initial:String) {
         var playlistUrl=r.sourceUrl
         var text=initial
+        val targetHeight=when{r.quality.contains("1080")->1080;r.quality.contains("720")->720;else->480}
         if(text.contains("#EXT-X-STREAM-INF")) {
             val lines=text.lines();val variants=mutableListOf<HlsVariant>()
             for(i in lines.indices) if(lines[i].startsWith("#EXT-X-STREAM-INF")) {
@@ -328,6 +329,10 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
                 ?: error("The selected ${target}p quality is not available for this video")
             playlistUrl=selected.url;text=readText(playlistUrl,r.headers)
             if(text.contains("#EXT-X-STREAM-INF")) error("Nested HLS master playlists are not supported by this source")
+        } else {
+            val declaredHeight = Regex("(?i)(?:^|[^0-9])(480|720|1080)\\s*p?(?:[^0-9]|$)")
+                .find(r.sourceQuality)?.groupValues?.get(1)?.toIntOrNull()
+            if (declaredHeight != targetHeight) error("The source quality cannot be verified as the selected ${targetHeight}p")
         }
         if(!text.contains("#EXT-X-ENDLIST")) error("This HLS source is live or incomplete; offline download needs a VOD playlist")
         val lines=text.lines();val duration=lines.mapNotNull{Regex("#EXTINF:([0-9.]+)").find(it)?.groupValues?.get(1)?.toDoubleOrNull()}.sum().toLong()
@@ -400,7 +405,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
 }
 
 
-internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String,String>, quality:String):Pair<Long,Long> = withContext(Dispatchers.IO) {
+internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String,String>, quality:String, sourceQuality:String=""):Pair<Long,Long> = withContext(Dispatchers.IO) {
     fun open(target:String, method:String="GET")=(URL(target).openConnection() as HttpURLConnection).apply {
         requestMethod=method;connectTimeout=12000;readTimeout=18000;instanceFollowRedirects=true
         headers.forEach{(k,v)->setRequestProperty(k,v)}
@@ -440,6 +445,10 @@ internal suspend fun inspectFlixoraDownloadSource(url:String, headers:Map<String
             base=variants.filter { it.second == target }.maxByOrNull { it.third }?.first
                 ?: error("The selected ${target}p quality is not available for this video")
             c=open(base);body=try { c.inputStream.bufferedReader().use{it.readText()} } finally { c.disconnect() }
+        } else {
+            val declaredHeight = Regex("(?i)(?:^|[^0-9])(480|720|1080)\\s*p?(?:[^0-9]|$)")
+                .find(sourceQuality)?.groupValues?.get(1)?.toIntOrNull()
+            require(declaredHeight == target) { "The source quality cannot be verified as the selected ${target}p" }
         }
         val durations=Regex("#EXTINF:([0-9.]+)").findAll(body).mapNotNull{it.groupValues[1].toDoubleOrNull()}.toList()
         val segments=body.lines().map{it.trim()}.filter{it.isNotEmpty()&&!it.startsWith("#")}.map{resolve(base,it)}
