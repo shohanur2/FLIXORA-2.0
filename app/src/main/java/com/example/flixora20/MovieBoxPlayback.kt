@@ -831,12 +831,23 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 }.orEmpty()
         }.orEmpty()
         if (offlineFilePath != null) {
-            // Offline playback must only expose subtitle files stored beside the
-            // downloaded video; never leave online URLs in the selectable list.
+            // Offline playback only uses sidecar subtitles stored beside the video.
             subtitles = offlineSubtitleTracks
-            if (offlineSubtitleTracks.isNotEmpty()) {
-                selectedSubtitle = offlineSubtitleTracks.first().label
-                importedSubtitleEnabled = false
+            val sidecar = offlineSubtitleTracks.firstOrNull()
+            val sidecarFile = sidecar?.url?.let { runCatching { File(Uri.parse(it).path.orEmpty()) }.getOrNull() }
+            if (sidecar != null && sidecarFile?.isFile == true && sidecarFile.length() > 8L) {
+                runCatching {
+                    FlixoraSubtitleParser.parse(
+                        sidecar.label,
+                        sidecar.language.ifBlank { "und" },
+                        sidecarFile.readText(Charsets.UTF_8),
+                        "srt"
+                    )
+                }.onSuccess { document ->
+                    importedSubtitle = document
+                    importedSubtitleEnabled = true
+                    selectedSubtitle = null
+                }
             }
         }
         val cached = playerSubtitleCacheFile(context, item.id, selectedSeason, selectedEpisode)
@@ -853,7 +864,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 cached.delete()
                 File(cached.parentFile, cached.nameWithoutExtension + ".lang").delete()
             }
-        } else {
+        } else if (offlineFilePath == null) {
             importedSubtitle = null
             importedSubtitleEnabled = false
         }
@@ -2107,7 +2118,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                                     context, item.title, item.year, item.isSeries, downloadSeason, episode
                                                 ).map { PlayerSubtitle(it.label, it.url, "bn") }
                                             }
-                                            val subtitleDocument = if (episode == selectedEpisode && importedSubtitleEnabled) {
+                                            var subtitleDocument = if (episode == selectedEpisode && importedSubtitleEnabled) {
                                                 importedSubtitle
                                             } else {
                                                 val matchingSubtitle = episodeSubtitleTracks.firstOrNull {
@@ -2118,6 +2129,30 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                                     runCatching { loadPlayerSubtitleDocument(context, track) }
                                                         .onFailure { android.util.Log.w("FLIXORA_DOWNLOAD", "Subtitle sidecar could not be fetched", it) }
                                                         .getOrNull()
+                                                }
+                                            }
+                                            // If the active player/source did not provide a downloadable
+                                            // subtitle track, fetch the matching language from the same
+                                            // FLIXORA subtitle provider service before queuing the video.
+                                            if (subtitleDocument == null) {
+                                                runCatching {
+                                                    val providerOptions = SubtitleProviderRepository.search(
+                                                        item.title, item.year, item.isSeries, downloadSeason, episode
+                                                    )
+                                                    val preferred = providerOptions.firstOrNull {
+                                                        it.language.equals(preferredSubtitleLanguage, true)
+                                                    } ?: providerOptions.firstOrNull {
+                                                        it.language.equals("en", true)
+                                                    } ?: providerOptions.firstOrNull()
+                                                    preferred?.let {
+                                                        SubtitleProviderRepository.download(
+                                                            context, it, item.isSeries, downloadSeason, episode
+                                                        )
+                                                    }
+                                                }.onSuccess { fetched ->
+                                                    if (fetched != null) subtitleDocument = fetched
+                                                }.onFailure {
+                                                    android.util.Log.w("FLIXORA_DOWNLOAD", "Provider subtitle could not be saved for offline playback", it)
                                                 }
                                             }
                                             val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
