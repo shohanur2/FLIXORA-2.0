@@ -145,6 +145,19 @@ internal object FlixoraWatchHistory {
     }
 }
 
+
+internal object FlixoraEpisodeResume {
+    private const val PREFS = "flixora_episode_resume"
+    private fun key(itemId: String, season: Int, episode: Int): String = "resume:$itemId:s$season:e$episode"
+    fun find(context: Context, itemId: String, season: Int, episode: Int): Long =
+        context.getSharedPreferences(PREFS, 0).getLong(key(itemId, season, episode), 0L).coerceAtLeast(0L)
+    fun update(context: Context, itemId: String, season: Int, episode: Int, positionMs: Long, durationMs: Long) {
+        if (durationMs <= 0L) return
+        context.getSharedPreferences(PREFS, 0).edit()
+            .putLong(key(itemId, season, episode), positionMs.coerceIn(0L, durationMs)).apply()
+    }
+}
+
 private object MePreferences {
     private const val PREFS = "flixora_me_preferences"
     fun get(context: Context, key: String, fallback: Boolean = false) =
