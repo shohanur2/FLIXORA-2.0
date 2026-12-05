@@ -1532,7 +1532,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 }
                                 Text("VIDEO QUALITY", color = PlayerMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 12.dp))
                                 streams.forEach { stream ->
-                                    Row(Modifier.fillMaxWidth().clickable { selectedStream = stream; showSettingsPanel = false }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().clickable { failedStreamUrls = emptySet(); playbackRecoveryAttempts = 0; selectedStream = stream; showSettingsPanel = false }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(playerQualityLabel(stream), color = Color.White, fontSize = 12.sp)
                                         Spacer(Modifier.weight(1f))
                                         if (selectedStream == stream) Text("✓", color = gold)
@@ -1545,7 +1545,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     Text(playerLanguageName(item.language).takeUnless { it == "Unknown language" } ?: "Original Audio", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                                 } else streams.forEach { stream ->
                                     Row(
-                                        Modifier.fillMaxWidth().clickable { selectedStream = stream; showLanguagePanel = false }
+                                        Modifier.fillMaxWidth().clickable { failedStreamUrls = emptySet(); playbackRecoveryAttempts = 0; selectedStream = stream; showLanguagePanel = false }
                                             .padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -1560,6 +1560,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 streams.forEach { stream ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
+                                            failedStreamUrls = emptySet()
+                                            playbackRecoveryAttempts = 0
                                             selectedStream = stream
                                             showQualityPanel = false
                                         }.padding(vertical = 7.dp),
