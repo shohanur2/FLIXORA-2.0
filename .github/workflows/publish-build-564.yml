@@ -50,7 +50,12 @@ jobs:
           : "${GH_TOKEN:?Missing DOWNLOADS_REPO_TOKEN secret in FLIXORA-2.0 repository}"
           REPO="shohanur2/FLIXORA-DOWNLOADS"
           TAG="android-v2.0.0"
-          NOTES="Discover a better way to enjoy entertainment with FLIXORA. Explore movies and series, keep your favorites close, and enjoy a smooth, intuitive viewing experience with a player designed for effortless entertainment.\n\nThank you for choosing FLIXORA."
+          NOTES="$(cat <<'EOF'
+Discover a better way to enjoy entertainment with FLIXORA. Explore movies and series, keep your favorites close, and enjoy a smooth, intuitive viewing experience with a player designed for effortless entertainment.
+
+Thank you for choosing FLIXORA.
+EOF
+          )"
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "$REPO" --title "FLIXORA 2.0.0" --notes "$NOTES"
             gh release delete-asset "$TAG" "FLIXORA-v2.0.0.apk" --repo "$REPO" --yes 2>/dev/null || true
