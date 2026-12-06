@@ -339,7 +339,8 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onRetryConnectivity = {
                                         hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
-                                    }
+                                    },
+                                    onUsernameChanged = { updated -> authState = authState?.copy(username = updated) }
                                 )
                             }
                         }
@@ -399,7 +400,8 @@ private fun HomeScreen(
     authState: FlixoraAuthState,
     onLogout: () -> Unit,
     onOpenLogin: () -> Unit,
-    onRetryConnectivity: () -> Unit
+    onRetryConnectivity: () -> Unit,
+    onUsernameChanged: (String) -> Unit
 ) {
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -924,7 +926,8 @@ private fun HomeScreen(
                 onLogout = onLogout,
                 onConnectTv = openTvScanner,
                 accountMode = authState.mode,
-                username = authState.username
+                username = authState.username,
+                onUsernameChanged = onUsernameChanged
             )
             Box(
                 modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
