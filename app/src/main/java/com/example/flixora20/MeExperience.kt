@@ -242,7 +242,7 @@ internal fun FlixoraMeScreen(
                 Column {
                     OutlinedTextField(
                         value = editedUsername,
-                        onValueChange = { editedUsername = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24) },
+                        onValueChange = { editedUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24) },
                         singleLine = true,
                         label = { Text("New Username", color = MeMuted) },
                         supportingText = { Text("3-24 characters • letters, numbers, underscore", color = MeMuted, fontSize = 10.sp) },
@@ -436,7 +436,7 @@ internal fun FlixoraMeScreen(
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable { editedUsername = username; showUsernameEditor = true }
                                     .padding(horizontal = 5.dp, vertical = 3.dp),
-                                color = MeGoldLight,
+                                color = Color.White,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
                             )
