@@ -2368,7 +2368,6 @@ private class PlayerSystemVolumeController(context: Context) {
     // Adjust the real Android media stream. Android displays its native volume UI.
     fun adjustBySteps(steps: Int): Int {
         if (steps == 0) return currentPercent
-        val direction = if (steps < 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val target = (current - steps).coerceIn(0, max)
