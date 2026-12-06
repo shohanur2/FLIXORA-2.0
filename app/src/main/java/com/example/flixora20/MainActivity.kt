@@ -481,6 +481,9 @@ private fun HomeScreen(
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val appContext = LocalContext.current.applicationContext
+    var showAppUpdateDialog by remember {
+        mutableStateOf(!FlixoraUpdateSession.dismissedThisLaunch)
+    }
     val openTvScanner: () -> Unit = {
         if (authState.mode != "signed_in") {
             onOpenLogin()
@@ -522,6 +525,27 @@ private fun HomeScreen(
         savedIds = refreshed.map { it.id }.toSet()
     }
     LaunchedEffect(homeSections) { refreshSavedItems() }
+
+    // Auto-check once per app process. Not Now only dismisses for this launch;
+    // a fresh app launch resets the process-local session flag.
+    if (
+        showAppUpdateDialog &&
+        selectedNavigation == 0 &&
+        selectedItem == null &&
+        selectedBrowseCategory == null &&
+        !showSearch &&
+        !showMeSettings &&
+        !showOfflineSection &&
+        !showPlayer
+    ) {
+        FlixoraAppUpdateDialog(
+            onDismiss = {
+                FlixoraUpdateSession.dismissedThisLaunch = true
+                showAppUpdateDialog = false
+            }
+        )
+    }
+
     val showOfflineMessage = {
         showOfflineSection = true
     }
