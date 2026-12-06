@@ -1,4 +1,4 @@
-// FLIXORA 2.0 website-driven updater; APK publishing remains disabled until explicitly approved.
+// FLIXORA 2.0 website-driven in-app update prompt and APK installer.
 package com.example.flixora20
 
 import android.content.Intent
@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -43,6 +46,11 @@ private val FLIXORA_UPDATE_METADATA_URLS = listOf(
 private const val FLIXORA_UPDATE_PREFS = "flixora_app_update"
 private const val FLIXORA_UPDATE_FILE = "flixora-update.apk"
 
+internal object FlixoraUpdateSession {
+    // Process-local: Not Now suppresses the prompt until FLIXORA is fully closed and opened again.
+    @Volatile var dismissedThisLaunch: Boolean = false
+}
+
 private data class FlixoraUpdateInfo(
     val available: Boolean,
     val versionName: String,
@@ -59,6 +67,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), FLIXORA_UPDATE_FILE)
     }
     var checking by remember { mutableStateOf(true) }
+    var showDialog by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf<FlixoraUpdateInfo?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var installedVersion by remember { mutableStateOf(0L) }
@@ -132,13 +141,15 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                     downloadedReady = inspectDownloadedApk(result.versionCode)
                     downloadedBytes = if (updateFile.exists()) updateFile.length() else 0L
                     isPaused = downloadedBytes > 0L && !downloadedReady
-                } else if (result.versionCode <= installedVersion) {
-                    statusMessage = "You're up to date. FLIXORA ${packageInfo.versionName ?: ""} is the latest version."
+                    showDialog = true
                 } else {
-                    statusMessage = "No new APK has been published yet."
+                    // No update: keep the Home page clean and do not show an empty update dialog.
+                    onDismiss()
                 }
             } catch (failure: Exception) {
+                // If metadata cannot be reached, do not interrupt the user with an error popup.
                 error = failure.message ?: "Could not connect to the FLIXORA website."
+                onDismiss()
             } finally {
                 checking = false
             }
@@ -281,9 +292,9 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
 
     LaunchedEffect(Unit) { checkForUpdate() }
 
-    AlertDialog(
+    if (showDialog) AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        title = { Text("Check Updates") },
+        title = { Text("A New Update Is Available", color = Color(0xFFD6AD45)) },
         text = {
             Column {
                 when {
@@ -322,14 +333,31 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         confirmButton = {
             when {
                 checking -> TextButton(onClick = {}, enabled = false) { Text("Checking…") }
-                downloadedReady -> TextButton(onClick = ::installUpdate) { Text("Install") }
-                isDownloading -> TextButton(onClick = { pauseRequested.set(true) }) { Text("Pause") }
-                isPaused && info?.available == true -> TextButton(onClick = ::startDownload) { Text("Resume") }
+                downloadedReady -> TextButton(
+                    onClick = ::installUpdate,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                ) { Text("Install Update") }
+                isDownloading -> TextButton(
+                    onClick = { pauseRequested.set(true) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                ) { Text("Pause") }
+                isPaused && info?.available == true -> TextButton(
+                    onClick = ::startDownload,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                ) { Text("Resume") }
                 info?.available == true && (info?.versionCode ?: 0L) > installedVersion && info?.apkUrl?.startsWith("https://") == true ->
-                    TextButton(onClick = ::startDownload) { Text(if (downloadedBytes > 0L) "Resume Download" else "Download") }
+                    TextButton(
+                        onClick = ::startDownload,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                    ) { Text(if (downloadedBytes > 0L) "Resume Download" else "Update Now") }
                 else -> TextButton(onClick = ::checkForUpdate) { Text("Check again") }
             }
         },
+        colors = AlertDialogDefaults.colors(
+            containerColor = Color(0xFF111111),
+            titleContentColor = Color(0xFFD6AD45),
+            textContentColor = Color.White
+        ),
         dismissButton = {
             androidx.compose.foundation.layout.Row {
                 if (isDownloading) {
@@ -345,7 +373,10 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                             statusMessage = "Partial download cancelled."
                         }) { Text("Cancel Download") }
                     }
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                    ) { Text("Not Now") }
                 }
             }
         }
