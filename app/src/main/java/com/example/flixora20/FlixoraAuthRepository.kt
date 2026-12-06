@@ -235,6 +235,59 @@ internal object FlixoraAuthRepository {
         }
     }
 
+
+    suspend fun updateUsername(context: Context, username: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val normalized = username.trim().lowercase()
+            if (!normalized.matches(Regex("^[a-z0-9_]{3,24}$"))) {
+                throw IllegalStateException("Username must be 3-24 characters and use only letters, numbers, or underscores.")
+            }
+            val stored = FlixoraSecureStore.read(context)
+                ?: throw IllegalStateException("Please sign in again to change your username.")
+            if (stored.optString("mode") != "signed_in") {
+                throw IllegalStateException("Please sign in to change your username.")
+            }
+            val token = validAccessToken(context, stored)
+            val result = authorizedRawRequest(
+                "POST",
+                "/rest/v1/rpc/update_flixora_username",
+                token,
+                JSONObject().put("p_username", normalized)
+            )
+            val updated = (org.json.JSONTokener(result).nextValue() as? String).orEmpty()
+            if (updated != normalized) throw IllegalStateException("Could not verify the updated username.")
+            val latest = FlixoraSecureStore.read(context) ?: stored
+            latest.put("username", updated)
+            FlixoraSecureStore.write(context, latest)
+            updated
+        }
+    }
+
+    private fun authorizedRawRequest(method: String, path: String, accessToken: String, body: JSONObject? = null): String {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("apikey", API_KEY)
+            setRequestProperty("Authorization", "Bearer " + accessToken)
+            if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json") }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+                val message = json.optString("message").ifBlank { json.optString("hint") }
+                    .ifBlank { json.optString("details") }
+                    .ifBlank { "Could not update your username. Please try again." }
+                throw IllegalStateException(message)
+            }
+            return raw
+        } finally { connection.disconnect() }
+    }
+
     suspend fun loadProfileAvatar(context: Context): String? = withContext(Dispatchers.IO) {
         runCatching {
             val stored = FlixoraSecureStore.read(context) ?: return@runCatching null
