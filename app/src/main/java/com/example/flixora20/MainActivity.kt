@@ -526,8 +526,7 @@ private fun HomeScreen(
     }
     LaunchedEffect(homeSections) { refreshSavedItems() }
 
-    // Auto-check once per app process. Not Now only dismisses for this launch;
-    // a fresh app launch resets the process-local session flag.
+    // Silently check once per app process; only a genuinely newer release opens a popup.
     if (
         showAppUpdateDialog &&
         selectedNavigation == 0 &&
@@ -539,6 +538,7 @@ private fun HomeScreen(
         !showPlayer
     ) {
         FlixoraAppUpdateDialog(
+            autoCheck = true,
             onDismiss = {
                 FlixoraUpdateSession.dismissedThisLaunch = true
                 showAppUpdateDialog = false
