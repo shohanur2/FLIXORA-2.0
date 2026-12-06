@@ -95,6 +95,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
 
     fun checkForUpdate() {
         checking = true
+        showDialog = true
         error = null
         info = null
         statusMessage = null
@@ -142,13 +143,14 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                     isPaused = downloadedBytes > 0L && !downloadedReady
                     showDialog = true
                 } else {
-                    // No update: keep the Home page clean and do not show an empty update dialog.
-                    onDismiss()
+                    // Keep the manual Check Updates result visible even when this build is current.
+                    statusMessage = "You're using the latest available version of FLIXORA."
+                    showDialog = true
                 }
             } catch (failure: Exception) {
-                // If metadata cannot be reached, do not interrupt the user with an error popup.
+                // Manual checks should show a useful failure state with a retry action.
                 error = failure.message ?: "Could not connect to the FLIXORA website."
-                onDismiss()
+                showDialog = true
             } finally {
                 checking = false
             }
