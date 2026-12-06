@@ -348,9 +348,12 @@ internal fun FlixoraAppUpdateDialog(
                 }
             }
         },
-        confirmButton = {
+        // Download / install action is placed on the left.
+        dismissButton = {
             when {
-                checking -> TextButton(onClick = {}, enabled = false) { Text("Checking…") }
+                checking -> TextButton(onClick = {}, enabled = false) {
+                    Text("Checking…", color = Color(0xFFD6AD45))
+                }
                 downloadedReady -> TextButton(
                     onClick = ::installUpdate,
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
@@ -363,39 +366,32 @@ internal fun FlixoraAppUpdateDialog(
                     onClick = ::startDownload,
                     colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
                 ) { Text("Resume") }
-                info?.available == true && (info?.versionCode ?: 0L) > installedVersion && info?.apkUrl?.startsWith("https://") == true ->
+                info?.available == true &&
+                    (info?.versionCode ?: 0L) > installedVersion &&
+                    info?.apkUrl?.startsWith("https://") == true ->
                     TextButton(
                         onClick = ::startDownload,
                         colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                    ) { Text(if (downloadedBytes > 0L) "Resume Download" else "Update Now") }
-                else -> TextButton(onClick = ::checkForUpdate) { Text("Check again") }
+                    ) { Text(if (downloadedBytes > 0L) "Resume Download" else "Download") }
+                error != null || info == null ->
+                    TextButton(
+                        onClick = ::checkForUpdate,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                    ) { Text("Check Again") }
+                else -> Unit
             }
+        },
+        // Not Now is always on the right and uses white text.
+        confirmButton = {
+            TextButton(
+                onClick = { if (!isDownloading) onDismiss() },
+                enabled = !isDownloading,
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+            ) { Text("Not Now") }
         },
         containerColor = Color(0xFF111111),
         titleContentColor = Color(0xFFD6AD45),
-        textContentColor = Color.White,
-        dismissButton = {
-            androidx.compose.foundation.layout.Row {
-                if (isDownloading) {
-                    TextButton(onClick = { cancelRequested.set(true) }) { Text("Cancel") }
-                } else {
-                    if (downloadedBytes > 0L && !downloadedReady) {
-                        TextButton(onClick = {
-                            updateFile.delete()
-                            downloadedBytes = 0L
-                            totalBytes = 0L
-                            downloadSpeed = 0L
-                            isPaused = false
-                            statusMessage = "Partial download cancelled."
-                        }) { Text("Cancel Download") }
-                    }
-                    TextButton(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                    ) { Text("Not Now") }
-                }
-            }
-        }
+        textContentColor = Color.White
     )
 }
 
