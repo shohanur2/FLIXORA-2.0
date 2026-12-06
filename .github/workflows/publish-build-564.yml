@@ -1,0 +1,59 @@
+name: Publish FLIXORA 2.0 Build 564
+
+on:
+  push:
+    paths:
+      - .github/workflows/publish-build-564.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Build 564 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flixora-2.0-universal-release
+          path: release-apk
+          repository: shohanur2/FLIXORA-2.0
+          run-id: 47614959246
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify APK and calculate checksum
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find release-apk -type f -name '*.apk')
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one APK from Build 564, found ${#APKS[@]}"
+            exit 1
+          fi
+          APK="${APKS[0]}"
+          mv "$APK" release-apk/FLIXORA-2.0-v2.0.0-build564.apk
+          sha256sum release-apk/FLIXORA-2.0-v2.0.0-build564.apk | tee release-apk/SHA256SUMS.txt
+          echo "apk=release-apk/FLIXORA-2.0-v2.0.0-build564.apk" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum release-apk/FLIXORA-2.0-v2.0.0-build564.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release to FLIXORA-DOWNLOADS
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          APK_PATH: ${{ steps.verify.outputs.apk }}
+          APK_SHA256: ${{ steps.verify.outputs.sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing DOWNLOADS_REPO_TOKEN secret in FLIXORA-2.0 repository}"
+          REPO="shohanur2/FLIXORA-DOWNLOADS"
+          TAG="android-v2.0.0"
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" \
+              --title "FLIXORA 2.0 Android v2.0.0" \
+              --notes "FLIXORA 2.0 universal Android release.\n\n- Build: #564\n- Version: 2.0.0\n- Version code: 564\n- Source commit: c59a41ecd5ab84126831f2fb2f1840412d3632de\n- SHA-256: $APK_SHA256\n- Universal APK: ARM32 + ARM64"
+          fi
+          gh release upload "$TAG" "$APK_PATH" release-apk/SHA256SUMS.txt --repo "$REPO" --clobber
+          echo "Published $TAG with SHA-256 $APK_SHA256"
