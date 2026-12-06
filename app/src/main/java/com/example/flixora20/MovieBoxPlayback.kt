@@ -1500,7 +1500,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             .padding(end = 60.dp, bottom = 96.dp)
                             .clickable {
                                 player?.let { active ->
-                                    val target = (active.currentPosition + 60_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
+                                    val target = (active.currentPosition + 90_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
                                     requestPlayerSeek(target)
                                     playbackPosition = target
                                 }
@@ -1510,7 +1510,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         PlayerGlyph("forward", Color.White, 18.dp)
-                        Text("+60s", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                        Text("+90s", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
                     }
                 }
 
@@ -2369,10 +2369,13 @@ private class PlayerSystemVolumeController(context: Context) {
     fun adjustBySteps(steps: Int): Int {
         if (steps == 0) return currentPercent
         val direction = if (steps < 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
-        repeat(kotlin.math.abs(steps).coerceAtMost(50)) {
-            audioManager.adjustStreamVolume(
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val target = (current - steps).coerceIn(0, max)
+        if (target != current) {
+            audioManager.setStreamVolume(
                 AudioManager.STREAM_MUSIC,
-                direction,
+                target,
                 AudioManager.FLAG_SHOW_UI
             )
         }
@@ -2396,6 +2399,9 @@ private fun PlayerGestureSurface(
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val gestureScope = rememberCoroutineScope()
+    val currentOnSeek = rememberUpdatedState(onSeek)
+    val currentOnScreenTap = rememberUpdatedState(onScreenTap)
+    val currentOnLockedTap = rememberUpdatedState(onLockedTap)
     var lastTapAt by remember { mutableStateOf(0L) }
     var lastTapSide by remember { mutableStateOf(-1) }
     var singleTapJob by remember { mutableStateOf<Job?>(null) }
@@ -2416,7 +2422,7 @@ private fun PlayerGestureSurface(
         }
     }
 
-    Box(modifier = modifier.pointerInput(player, isLandscape, activity, sceneLocked, onScreenTap, onLockedTap) {
+    Box(modifier = modifier.pointerInput(player, isLandscape, activity, sceneLocked) {
         val topSafeZone = with(density) { 40.dp.toPx() }
         val touchSlop = viewConfiguration.touchSlop
         awaitEachGesture {
@@ -2428,7 +2434,7 @@ private fun PlayerGestureSurface(
             val start = down.position
             if (sceneLocked) {
                 val lockedUp = waitForUpOrCancellation()
-                if (lockedUp != null) onLockedTap()
+                if (lockedUp != null) currentOnLockedTap.value()
                 return@awaitEachGesture
             }
             val pointerId = down.id
@@ -2470,7 +2476,7 @@ private fun PlayerGestureSurface(
                             feedbackNonce++
                             holdJob = gestureScope.launch {
                                 while (isActive) {
-                                    onSeek((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
+                                    currentOnSeek.value((activePlayer.currentPosition - 2_000L).coerceAtLeast(0L))
                                     kotlinx.coroutines.delay(250)
                                 }
                             }
@@ -2528,7 +2534,7 @@ private fun PlayerGestureSurface(
                     val deltaY = change.position.y - previousY
                     previousY = change.position.y
                     pendingVerticalDelta += deltaY
-                    val stepSize = with(density) { 22.dp.toPx() }
+                    val stepSize = with(density) { 14.dp.toPx() }
                     val steps = (pendingVerticalDelta / stepSize).toInt()
                     if (steps != 0 && volumeSide) {
                         volumePercent = volumeController?.adjustBySteps(steps) ?: volumePercent
@@ -2561,7 +2567,7 @@ private fun PlayerGestureSurface(
                     player?.let { active ->
                         val target = if (side == 0) (active.currentPosition - 10_000L).coerceAtLeast(0L)
                         else (active.currentPosition + 10_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                        onSeek(target)
+                        currentOnSeek.value(target)
                     }
                     feedbackType = if (side == 0) "−10s" else "+10s"
                     feedbackSide = side
@@ -2575,7 +2581,7 @@ private fun PlayerGestureSurface(
                     lastTapSide = side
                     singleTapJob = gestureScope.launch {
                         kotlinx.coroutines.delay(330)
-                        onScreenTap()
+                        currentOnScreenTap.value()
                     }
                 }
             }
