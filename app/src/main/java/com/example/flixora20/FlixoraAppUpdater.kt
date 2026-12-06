@@ -44,8 +44,6 @@ private val FLIXORA_UPDATE_METADATA_URLS = listOf(
 )
 private const val FLIXORA_UPDATE_PREFS = "flixora_app_update"
 private const val FLIXORA_UPDATE_FILE = "flixora-update.apk"
-// Temporary UI-only preview for the private testing build. Set to false before public release.
-private const val FLIXORA_UPDATE_POPUP_TEST_MODE = true
 
 internal object FlixoraUpdateSession {
     // Process-local: Not Now suppresses the prompt until FLIXORA is fully closed and opened again.
@@ -138,7 +136,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                 val legacyInstalledVersion = packageInfo.versionCode.toLong()
                 installedVersion = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else legacyInstalledVersion
                 info = result
-                if (FLIXORA_UPDATE_POPUP_TEST_MODE || (result.versionCode > installedVersion && result.available && result.apkUrl.startsWith("https://"))) {
+                if (result.versionCode > installedVersion && result.available && result.apkUrl.startsWith("https://")) {
                     downloadedReady = inspectDownloadedApk(result.versionCode)
                     downloadedBytes = if (updateFile.exists()) updateFile.length() else 0L
                     isPaused = downloadedBytes > 0L && !downloadedReady
@@ -149,16 +147,8 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                 }
             } catch (failure: Exception) {
                 // If metadata cannot be reached, do not interrupt the user with an error popup.
-                if (FLIXORA_UPDATE_POPUP_TEST_MODE) {
-                    info = FlixoraUpdateInfo(
-                        available = false,
-                        versionName = "2.0.1",
-                        versionCode = installedVersion + 1L,
-                        apkUrl = "",
-                        releaseNotes = "This is a private testing preview. No update will be downloaded or installed."
-                    )
-                    showDialog = true
-                } else {
+                error = failure.message ?: "Could not connect to the FLIXORA website."
+                onDismiss() else {
                     error = failure.message ?: "Could not connect to the FLIXORA website."
                     onDismiss()
                 }
@@ -310,14 +300,6 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         text = {
             Column {
                 when {
-                    FLIXORA_UPDATE_POPUP_TEST_MODE -> {
-                        Text("This is a preview of the FLIXORA update popup.")
-                        Spacer(Modifier.height(8.dp))
-                        Text("Testing only — no APK will be downloaded or installed.")
-                        if (info?.releaseNotes?.isNotBlank() == true) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(info!!.releaseNotes)
-                        }
                     }
                     checking -> Text("Checking the FLIXORA website…")
                     error != null -> Text(error!!)
@@ -353,7 +335,6 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             when {
-                FLIXORA_UPDATE_POPUP_TEST_MODE -> TextButton(onClick = {}, enabled = false) { Text("Testing Only") }
                 checking -> TextButton(onClick = {}, enabled = false) { Text("Checking…") }
                 downloadedReady -> TextButton(
                     onClick = ::installUpdate,
