@@ -239,7 +239,7 @@ internal object FlixoraAuthRepository {
     suspend fun updateUsername(context: Context, username: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val normalized = username.trim()
-            if (!normalized.matches(Regex("^[a-z0-9_]{3,24}$"))) {
+            if (!normalized.matches(Regex("^[A-Za-z0-9_]{3,24}$"))) {
                 throw IllegalStateException("Username must be 3-24 characters and use only letters, numbers, or underscores.")
             }
             val stored = FlixoraSecureStore.read(context)
