@@ -148,10 +148,7 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
             } catch (failure: Exception) {
                 // If metadata cannot be reached, do not interrupt the user with an error popup.
                 error = failure.message ?: "Could not connect to the FLIXORA website."
-                onDismiss() else {
-                    error = failure.message ?: "Could not connect to the FLIXORA website."
-                    onDismiss()
-                }
+                onDismiss()
             } finally {
                 checking = false
             }
@@ -300,7 +297,6 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         text = {
             Column {
                 when {
-                    }
                     checking -> Text("Checking the FLIXORA website…")
                     error != null -> Text(error!!)
                     info == null -> Text("Update information is unavailable.")
