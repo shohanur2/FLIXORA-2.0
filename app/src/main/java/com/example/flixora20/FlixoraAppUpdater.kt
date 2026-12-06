@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -353,11 +352,9 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                 else -> TextButton(onClick = ::checkForUpdate) { Text("Check again") }
             }
         },
-        colors = AlertDialogDefaults.colors(
-            containerColor = Color(0xFF111111),
-            titleContentColor = Color(0xFFD6AD45),
-            textContentColor = Color.White
-        ),
+        containerColor = Color(0xFF111111),
+        titleContentColor = Color(0xFFD6AD45),
+        textContentColor = Color.White,
         dismissButton = {
             androidx.compose.foundation.layout.Row {
                 if (isDownloading) {
