@@ -46,8 +46,9 @@ private const val FLIXORA_UPDATE_PREFS = "flixora_app_update"
 private const val FLIXORA_UPDATE_FILE = "flixora-update.apk"
 
 internal object FlixoraUpdateSession {
-    // Process-local: Not Now suppresses the prompt until FLIXORA is fully closed and opened again.
+    // Process-local: automatic update checks run silently once per app launch.
     @Volatile var dismissedThisLaunch: Boolean = false
+    @Volatile var autoCheckStartedThisLaunch: Boolean = false
 }
 
 private data class FlixoraUpdateInfo(
@@ -59,7 +60,10 @@ private data class FlixoraUpdateInfo(
 )
 
 @Composable
-internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
+internal fun FlixoraAppUpdateDialog(
+    onDismiss: () -> Unit,
+    autoCheck: Boolean = false
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val updateFile = remember {
@@ -93,9 +97,9 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         return archive.packageName == context.packageName && archiveVersion == targetVersion
     }
 
-    fun checkForUpdate() {
+    fun checkForUpdate(showNoUpdateResult: Boolean = true) {
         checking = true
-        showDialog = true
+        showDialog = showNoUpdateResult
         error = null
         info = null
         statusMessage = null
@@ -145,12 +149,12 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
                 } else {
                     // Keep the manual Check Updates result visible even when this build is current.
                     statusMessage = "You're using the latest available version of FLIXORA."
-                    showDialog = true
+                    showDialog = showNoUpdateResult
                 }
             } catch (failure: Exception) {
                 // Manual checks should show a useful failure state with a retry action.
                 error = failure.message ?: "Could not connect to the FLIXORA website."
-                showDialog = true
+                showDialog = showNoUpdateResult
             } finally {
                 checking = false
             }
@@ -291,11 +295,24 @@ internal fun FlixoraAppUpdateDialog(onDismiss: () -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) { checkForUpdate() }
+    LaunchedEffect(Unit) {
+        if (!autoCheck || !FlixoraUpdateSession.autoCheckStartedThisLaunch) {
+            if (autoCheck) FlixoraUpdateSession.autoCheckStartedThisLaunch = true
+            checkForUpdate(showNoUpdateResult = !autoCheck)
+        }
+    }
 
     if (showDialog) AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        title = { Text("A New Update Is Available", color = Color(0xFFD6AD45)) },
+        title = {
+            val updateAvailable = info?.let {
+                it.available && it.versionCode > installedVersion && it.apkUrl.startsWith("https://")
+            } == true
+            Text(
+                if (updateAvailable) "A New Update Is Available" else "FLIXORA Update",
+                color = Color(0xFFD6AD45)
+            )
+        },
         text = {
             Column {
                 when {
