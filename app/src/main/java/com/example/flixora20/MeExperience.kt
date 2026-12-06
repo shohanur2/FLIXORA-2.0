@@ -186,11 +186,15 @@ internal fun FlixoraMeScreen(
     onLogout: () -> Unit,
     onConnectTv: () -> Unit,
     accountMode: String,
-    username: String
+    username: String,
+    onUsernameChanged: (String) -> Unit
 ) {
     val context = LocalContext.current
     var avatarUri by remember { mutableStateOf(MePreferences.avatar(context)) }
     val avatarScope = rememberCoroutineScope()
+    var showUsernameEditor by remember { mutableStateOf(false) }
+    var editedUsername by remember(username) { mutableStateOf(username) }
+    var usernameBusy by remember { mutableStateOf(false) }
     LaunchedEffect(accountMode) {
         if (accountMode == "signed_in") {
             avatarUri = ""
@@ -228,6 +232,58 @@ internal fun FlixoraMeScreen(
     LaunchedEffect(Unit) { history = FlixoraWatchHistory.all(context) }
 
     BackHandler(enabled = showAllHistory) { showAllHistory = false }
+
+    if (showUsernameEditor) {
+        AlertDialog(
+            onDismissRequest = { if (!usernameBusy) showUsernameEditor = false },
+            containerColor = Color(0xFF17130C),
+            title = { Text("Edit Username", color = MeGoldLight, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = editedUsername,
+                        onValueChange = { editedUsername = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(24) },
+                        singleLine = true,
+                        label = { Text("New Username", color = MeMuted) },
+                        supportingText = { Text("3-24 characters • letters, numbers, underscore", color = MeMuted, fontSize = 10.sp) },
+                        enabled = !usernameBusy,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MeGold,
+                            unfocusedBorderColor = Color(0xFF66552D),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = MeGoldLight
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !usernameBusy && editedUsername.trim() != username && editedUsername.trim().matches(Regex("^[a-zA-Z0-9_]{3,24}$")),
+                    onClick = {
+                        usernameBusy = true
+                        avatarScope.launch {
+                            FlixoraAuthRepository.updateUsername(context, editedUsername)
+                                .onSuccess { updated ->
+                                    onUsernameChanged(updated)
+                                    showUsernameEditor = false
+                                    Toast.makeText(context, "Username updated successfully", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { error ->
+                                    Toast.makeText(context, error.message ?: "Could not update username", Toast.LENGTH_LONG).show()
+                                }
+                            usernameBusy = false
+                        }
+                    }
+                ) { Text(if (usernameBusy) "Saving..." else "SAVE", color = MeGoldLight) }
+            },
+            dismissButton = {
+                TextButton(enabled = !usernameBusy, onClick = { showUsernameEditor = false }) {
+                    Text("CANCEL", color = MeMuted)
+                }
+            }
+        )
+    }
 
     if (showAllHistory) {
         Column(
@@ -369,7 +425,22 @@ internal fun FlixoraMeScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     if (accountMode == "signed_in") {
-                        MeShiningUsername(username, Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            MeShiningUsername(username, Modifier.weight(1f))
+                            Text(
+                                "✎",
+                                modifier = Modifier.padding(start = 5.dp, top = 1.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { editedUsername = username; showUsernameEditor = true }
+                                    .padding(horizontal = 5.dp, vertical = 3.dp),
+                                color = MeGoldLight,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
