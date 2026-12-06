@@ -1042,10 +1042,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (isLandscape) {
             controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
-            controller?.show(WindowInsetsCompat.Type.statusBars())
+            controller?.show(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.statusBars())
+            controller?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
     LaunchedEffect(isLandscape) {
@@ -1053,7 +1053,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             kotlinx.coroutines.delay(1400)
             activity?.window?.let { window ->
                 WindowInsetsControllerCompat(window, window.decorView)
-                    .hide(WindowInsetsCompat.Type.statusBars())
+                    .hide(WindowInsetsCompat.Type.systemBars())
             }
         } else {
             // The lock is a landscape-only control: returning to portrait always unlocks.
@@ -1061,7 +1061,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             showUnlockHint = false
             activity?.window?.let { window ->
                 WindowInsetsControllerCompat(window, window.decorView)
-                    .show(WindowInsetsCompat.Type.statusBars())
+                    .show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -1178,7 +1178,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     Column(
         Modifier.fillMaxSize().background(PlayerBackground)
             .then(if (isLandscape) Modifier else Modifier.statusBarsPadding())
-            .navigationBarsPadding()
+            .then(if (isLandscape) Modifier else Modifier.navigationBarsPadding())
     ) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().then(if (isLandscape) Modifier.weight(1f) else Modifier)
