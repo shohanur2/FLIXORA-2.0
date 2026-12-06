@@ -324,7 +324,7 @@ internal fun FlixoraAppUpdateDialog(
                         Text("FLIXORA ${info!!.versionName} is downloaded and ready to install.")
                         if (info!!.releaseNotes.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
-                            Text(info!!.releaseNotes)
+                            FlixoraReleaseNotes(info!!.releaseNotes)
                         }
                         statusMessage?.let { Spacer(Modifier.height(8.dp)); Text(it) }
                     }
@@ -332,7 +332,7 @@ internal fun FlixoraAppUpdateDialog(
                         Text(if (info!!.available) "A new version, FLIXORA ${info!!.versionName}, is available." else "No new APK has been published yet.")
                         if (info!!.releaseNotes.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
-                            Text(info!!.releaseNotes)
+                            FlixoraReleaseNotes(info!!.releaseNotes)
                         }
                         if (isDownloading || downloadedBytes > 0L) {
                             Spacer(Modifier.height(12.dp))
@@ -393,6 +393,21 @@ internal fun FlixoraAppUpdateDialog(
         titleContentColor = Color(0xFFD6AD45),
         textContentColor = Color.White
     )
+}
+
+@Composable
+private fun FlixoraReleaseNotes(notes: String) {
+    val points = notes.lines()
+        .map { it.trim().removePrefix("•").removePrefix("-").trim() }
+        .filter { it.isNotBlank() }
+    Column {
+        Text("What's New", color = Color(0xFFD6AD45))
+        Spacer(Modifier.height(6.dp))
+        points.forEach { point ->
+            Text("•  $point", color = Color.White)
+            Spacer(Modifier.height(4.dp))
+        }
+    }
 }
 
 private enum class DownloadResult { Paused, Cancelled, Completed }
