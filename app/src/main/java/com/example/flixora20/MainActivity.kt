@@ -439,20 +439,6 @@ private fun HomeScreen(
     val isHomeSurface = selectedNavigation == 0 && selectedCategory < 0 &&
         selectedBrowseCategory == null && !showSearch && selectedItem == null &&
         !showPlayer && !showMeSettings && !showOfflineSection
-    androidx.compose.runtime.DisposableEffect(context, isHomeSurface) {
-        val homeWindow = (context as? android.app.Activity)?.window
-        val previousPreferredRate = homeWindow?.attributes?.preferredRefreshRate ?: 0f
-        if (isHomeSurface && android.os.Build.VERSION.SDK_INT >= 23 && homeWindow != null) {
-            homeWindow.attributes = homeWindow.attributes.apply { preferredRefreshRate = 120f }
-        }
-        onDispose {
-            if (homeWindow != null && android.os.Build.VERSION.SDK_INT >= 23) {
-                homeWindow.attributes = homeWindow.attributes.apply {
-                    preferredRefreshRate = previousPreferredRate
-                }
-            }
-        }
-    }
     var miniPlayerSession by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     var restoredMiniPlayer by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     val hostActivity = LocalContext.current as? MainActivity
