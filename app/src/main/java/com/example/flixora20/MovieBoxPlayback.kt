@@ -871,7 +871,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 val finalPosition = current.currentPosition.coerceAtLeast(0L)
                 val finalDuration = current.duration.coerceAtLeast(0L)
                 if (finalDuration > 0L) {
-                    onPlaybackProgress(item, finalPosition, finalDuration)
+                    onPlaybackProgress(item, finalPosition, finalDuration, activePlaybackSeason, activePlaybackEpisode)
                     FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, finalPosition, finalDuration)
                 }
             }
