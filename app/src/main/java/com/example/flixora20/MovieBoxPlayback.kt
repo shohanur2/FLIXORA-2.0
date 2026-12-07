@@ -1049,7 +1049,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var sceneLocked by remember(item.id) { mutableStateOf(false) }
     var showUnlockHint by remember(item.id) { mutableStateOf(false) }
     val isAnyPlayerPanelOpen = showLanguagePanel || showQualityPanel || showSubtitlePanel ||
-        showSettingsPanel || showResourcePanel || showAllEpisodesPanel || showDownloadDialog
+        showSettingsPanel || showResourcePanel || showAllEpisodesPanel || showDownloadDialog ||
+        showSkipDurationMenu
 
     DisposableEffect(activity, isLandscape) {
         val window = activity?.window
@@ -1540,11 +1541,20 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                         DropdownMenu(
                             expanded = showSkipDurationMenu,
-                            onDismissRequest = { showSkipDurationMenu = false }
+                            onDismissRequest = { showSkipDurationMenu = false },
+                            containerColor = Color.Transparent,
+                            tonalElevation = 0.dp
                         ) {
                             listOf(30, 60, 90).forEach { seconds ->
                                 DropdownMenuItem(
-                                    text = { Text("${seconds} seconds", color = if (skipDurationSeconds == seconds) Color(0xFFD6AD45) else Color.White) },
+                                    text = {
+                                        Text(
+                                            "${seconds}sec",
+                                            color = Color(0xFFD6AD45),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    },
                                     onClick = {
                                         skipDurationSeconds = seconds
                                         context.getSharedPreferences("flixora_player_settings", Context.MODE_PRIVATE)
