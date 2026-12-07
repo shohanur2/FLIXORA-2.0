@@ -60,7 +60,9 @@ internal data class FlixoraWatchRecord(
     val item: FlixoraMediaItem,
     val positionMs: Long,
     val durationMs: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val season: Int = 1,
+    val episode: Int = 1
 ) {
     val percent: Int get() = if (durationMs > 0L) ((positionMs * 100L) / durationMs).toInt().coerceIn(0, 100) else 0
 }
@@ -96,7 +98,11 @@ internal object FlixoraWatchHistory {
                         sourceSection = o.optString("sourceSection"),
                         releaseDate = o.optString("releaseDate")
                     )
-                    add(FlixoraWatchRecord(item, o.optLong("position"), o.optLong("duration"), o.optLong("updated")))
+                    add(FlixoraWatchRecord(
+                        item, o.optLong("position"), o.optLong("duration"), o.optLong("updated"),
+                        o.optInt("season", 1).coerceAtLeast(1),
+                        o.optInt("episode", 1).coerceAtLeast(1)
+                    ))
                 }
             }.sortedByDescending { it.updatedAt }
         }.getOrDefault(emptyList())
@@ -105,10 +111,16 @@ internal object FlixoraWatchHistory {
     fun find(context: Context, itemId: String): FlixoraWatchRecord? =
         all(context).firstOrNull { it.item.id == itemId }
 
-    @Synchronized fun update(context: Context, item: FlixoraMediaItem, positionMs: Long, durationMs: Long) {
+    @Synchronized fun update(
+        context: Context, item: FlixoraMediaItem, positionMs: Long, durationMs: Long,
+        season: Int = 1, episode: Int = 1
+    ) {
         if (positionMs <= 0L || durationMs <= 0L) return
         val records = all(context).filterNot { it.item.id == item.id }.toMutableList()
-        records.add(0, FlixoraWatchRecord(item, positionMs.coerceAtMost(durationMs), durationMs, System.currentTimeMillis()))
+        records.add(0, FlixoraWatchRecord(
+            item, positionMs.coerceAtMost(durationMs), durationMs, System.currentTimeMillis(),
+            season.coerceAtLeast(1), episode.coerceAtLeast(1)
+        ))
         val array = JSONArray()
         records.take(100).forEach { record ->
             val media = record.item
@@ -120,7 +132,8 @@ internal object FlixoraWatchHistory {
                 .put("durationMin", media.durationMin).put("subjectType", media.subjectType)
                 .put("language", media.language).put("sourceSection", media.sourceSection)
                 .put("releaseDate", media.releaseDate).put("position", record.positionMs)
-                .put("duration", record.durationMs).put("updated", record.updatedAt))
+                .put("duration", record.durationMs).put("updated", record.updatedAt)
+                .put("season", record.season).put("episode", record.episode))
         }
         context.getSharedPreferences(PREFS, 0).edit().putString(KEY, array.toString()).apply()
     }
@@ -139,7 +152,8 @@ internal object FlixoraWatchHistory {
                 .put("country", m.country).put("description", m.description).put("durationMin", m.durationMin)
                 .put("subjectType", m.subjectType).put("language", m.language).put("sourceSection", m.sourceSection)
                 .put("releaseDate", m.releaseDate).put("position", record.positionMs)
-                .put("duration", record.durationMs).put("updated", record.updatedAt))
+                .put("duration", record.durationMs).put("updated", record.updatedAt)
+                .put("season", record.season).put("episode", record.episode))
         }
         context.getSharedPreferences(PREFS, 0).edit().putString(KEY, array.toString()).apply()
     }
@@ -313,10 +327,7 @@ internal fun FlixoraMeScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     items(history) { record ->
-                        val episodeMatch = Regex(
-                            """(?i)S(\\d{1,2})\\s*E(\\d{1,3})"""
-                        ).find(record.item.title)
-                        Row(
+                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                                 .clickable { onOpenItem(record.item) }
                                 .padding(vertical = 2.dp),
@@ -357,10 +368,10 @@ internal fun FlixoraMeScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (episodeMatch != null) {
+                                if (record.item.isSeries || record.item.subjectType == 2 || record.item.subjectType == 6) {
                                     Spacer(Modifier.height(5.dp))
                                     Text(
-                                        "Season ${episodeMatch.groupValues[1]} • Episode ${episodeMatch.groupValues[2]}",
+                                        "Season ${record.season} • Episode ${record.episode}",
                                         color = MeGoldLight,
                                         fontSize = 12.sp,
                                         maxLines = 1
@@ -523,6 +534,9 @@ internal fun FlixoraMeScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(record.item.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (record.item.isSeries || record.item.subjectType == 2 || record.item.subjectType == 6) {
+                            Text("S${record.season} • E${record.episode}", color = MeGoldLight, fontSize = 10.sp)
+                        }
                         Text("${record.percent}% watched", color = MeGoldLight, fontSize = 11.sp)
                     }
                 }
