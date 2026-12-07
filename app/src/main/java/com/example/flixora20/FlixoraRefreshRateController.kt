@@ -5,17 +5,18 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.WindowManager
 
 /**
- * Requests a sensible default refresh rate while respecting the refresh-rate
- * ceiling selected in Android's display settings. The OS remains responsible
- * for power-saving and adaptive refresh-rate decisions.
+ * Uses 90Hz as FLIXORA's default where supported, then follows changes made
+ * by the user in Android's display refresh-rate settings.
  */
 internal class FlixoraRefreshRateController(
     private val activity: Activity
 ) {
     private val handler = Handler(Looper.getMainLooper())
+    private val preferences by lazy {
+        activity.getSharedPreferences("flixora_display_refresh", Activity.MODE_PRIVATE)
+    }
     private var observing = false
 
     private val settingsObserver = object : ContentObserver(handler) {
@@ -47,7 +48,6 @@ internal class FlixoraRefreshRateController(
             activity.contentResolver.unregisterContentObserver(settingsObserver)
             observing = false
         }
-        // Release FLIXORA's preference while it is not in the foreground.
         updateWindowPreference(0f)
     }
 
@@ -61,17 +61,33 @@ internal class FlixoraRefreshRateController(
         }.getOrDefault(emptyList())
 
         val systemRate = runCatching {
-            Settings.Global.getFloat(
-                activity.contentResolver,
-                "peak_refresh_rate",
-                0f
-            )
+            Settings.Global.getFloat(activity.contentResolver, "peak_refresh_rate", 0f)
         }.getOrDefault(0f)
 
-        // Use Android's selected refresh-rate ceiling when available.
-        // Otherwise, request 90Hz only on displays that actually support it.
-        val requestedRate = if (systemRate > 0f) {
-            systemRate
+        val hasPreviousSystemRate = preferences.contains("last_system_peak_rate")
+        val previousSystemRate = preferences.getFloat("last_system_peak_rate", -1f)
+        val hasUserOverride = preferences.contains("user_selected_refresh_rate")
+
+        // On first launch, keep FLIXORA's 90Hz default. If Android's selected
+        // refresh-rate setting changes later (even while the app is closed),
+        // remember and follow that new system choice.
+        if (!hasPreviousSystemRate) {
+            preferences.edit().putFloat("last_system_peak_rate", systemRate).apply()
+        } else if (systemRate > 0f &&
+            previousSystemRate > 0f &&
+            kotlin.math.abs(systemRate - previousSystemRate) >= 0.5f
+        ) {
+            preferences.edit()
+                .putFloat("last_system_peak_rate", systemRate)
+                .putFloat("user_selected_refresh_rate", systemRate)
+                .apply()
+        }
+
+        val requestedRate = if (hasUserOverride ||
+            (hasPreviousSystemRate && systemRate > 0f &&
+                kotlin.math.abs(systemRate - previousSystemRate) >= 0.5f)
+        ) {
+            preferences.getFloat("user_selected_refresh_rate", systemRate)
         } else {
             90f
         }
@@ -79,7 +95,6 @@ internal class FlixoraRefreshRateController(
         val supportedRate = supportedRates.firstOrNull {
             kotlin.math.abs(it - requestedRate) < 0.5f
         }
-
         updateWindowPreference(supportedRate ?: 0f)
     }
 
