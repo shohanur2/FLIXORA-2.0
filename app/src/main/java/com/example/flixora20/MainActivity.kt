@@ -953,7 +953,12 @@ private fun HomeScreen(
                     } else {
                         selectedItem = item
                         selectedComingSoon = isComingSoonItem(item)
-                        showPlayer = false
+                        if (selectedComingSoon) {
+                            showPlayer = false
+                        } else {
+                            SparkBoxCoreRepository.prewarmPlayback(item)
+                            showPlayer = true
+                        }
                     }
                 },
                 onOpenSettings = { showMeSettings = true },
