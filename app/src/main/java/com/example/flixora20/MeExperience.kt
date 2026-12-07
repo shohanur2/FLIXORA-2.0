@@ -61,8 +61,8 @@ internal data class FlixoraWatchRecord(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
-    val season: Int = 1,
-    val episode: Int = 1
+    val season: Int = 0,
+    val episode: Int = 0
 ) {
     val percent: Int get() = if (durationMs > 0L) ((positionMs * 100L) / durationMs).toInt().coerceIn(0, 100) else 0
 }
@@ -100,8 +100,8 @@ internal object FlixoraWatchHistory {
                     )
                     add(FlixoraWatchRecord(
                         item, o.optLong("position"), o.optLong("duration"), o.optLong("updated"),
-                        o.optInt("season", 1).coerceAtLeast(1),
-                        o.optInt("episode", 1).coerceAtLeast(1)
+                        o.optInt("season", 0).coerceAtLeast(0),
+                        o.optInt("episode", 0).coerceAtLeast(0)
                     ))
                 }
             }.sortedByDescending { it.updatedAt }
@@ -368,7 +368,7 @@ internal fun FlixoraMeScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (record.item.isSeries || record.item.subjectType == 2 || record.item.subjectType == 6) {
+                                if ((record.item.isSeries || record.item.subjectType == 2 || record.item.subjectType == 6) && record.season > 0 && record.episode > 0) {
                                     Spacer(Modifier.height(5.dp))
                                     Text(
                                         "Season ${record.season} • Episode ${record.episode}",
@@ -534,7 +534,7 @@ internal fun FlixoraMeScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(record.item.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (record.item.isSeries || record.item.subjectType == 2 || record.item.subjectType == 6) {
+                        if ((record.item.isSeries || record.item.subjectType == 2 || record.item.subjectType == 6) && record.season > 0 && record.episode > 0) {
                             Text("S${record.season} • E${record.episode}", color = MeGoldLight, fontSize = 10.sp)
                         }
                         Text("${record.percent}% watched", color = MeGoldLight, fontSize = 11.sp)
