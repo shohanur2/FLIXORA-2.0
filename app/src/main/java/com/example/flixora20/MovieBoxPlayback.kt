@@ -408,10 +408,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var streams by remember(item.id, offlineFilePath) { mutableStateOf(existingSession?.streams ?: emptyList()) }
     var subtitles by remember(item.id) { mutableStateOf(existingSession?.subtitles ?: emptyList()) }
     var seasons by remember(item.id) { mutableStateOf(existingSession?.seasons ?: emptyList()) }
-    var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: savedWatchRecord?.season ?: 1) }
-    var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: savedWatchRecord?.episode ?: 1) }
-    var activePlaybackSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: savedWatchRecord?.season ?: 1) }
-    var activePlaybackEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: savedWatchRecord?.episode ?: 1) }
+    val savedSeason = savedWatchRecord?.season?.takeIf { it > 0 } ?: 1
+    val savedEpisode = savedWatchRecord?.episode?.takeIf { it > 0 } ?: 1
+    var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: savedSeason) }
+    var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: savedEpisode) }
+    var activePlaybackSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: savedSeason) }
+    var activePlaybackEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: savedEpisode) }
     var selectedStream by remember(item.id, offlineFilePath) {
         mutableStateOf(
             existingSession?.selectedStream ?: offlineFilePath?.let { path ->
@@ -448,7 +450,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             existingSession?.player?.currentPosition
                 ?: FlixoraEpisodeResume.find(context, item.id, selectedSeason, selectedEpisode)
                     .takeIf { it > 0L }
-                ?: savedWatchRecord?.positionMs
+                ?: savedWatchRecord?.takeIf {
+                    val episodic = item.isSeries || item.subjectType == 2 || item.subjectType == 6
+                    !episodic || (it.season > 0 && it.episode > 0)
+                }?.positionMs
                 ?: 0L
         )
     }
