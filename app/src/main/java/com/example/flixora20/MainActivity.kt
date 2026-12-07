@@ -404,6 +404,8 @@ private fun HomeScreen(
     onUsernameChanged: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val homeListState = rememberLazyListState()
+    val isHomeScrolling = homeListState.isScrollInProgress
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -434,6 +436,23 @@ private fun HomeScreen(
     var offlinePlaybackFile by remember { mutableStateOf<String?>(null) }
     var selectedComingSoon by remember { mutableStateOf(false) }
     var showPlayer by remember { mutableStateOf(false) }
+    val isHomeSurface = selectedNavigation == 0 && selectedCategory < 0 &&
+        selectedBrowseCategory == null && !showSearch && selectedItem == null &&
+        !showPlayer && !showMeSettings && !showOfflineSection
+    androidx.compose.runtime.DisposableEffect(context, isHomeSurface) {
+        val homeWindow = (context as? android.app.Activity)?.window
+        val previousPreferredRate = homeWindow?.attributes?.preferredRefreshRate ?: 0f
+        if (isHomeSurface && android.os.Build.VERSION.SDK_INT >= 23 && homeWindow != null) {
+            homeWindow.attributes = homeWindow.attributes.apply { preferredRefreshRate = 120f }
+        }
+        onDispose {
+            if (homeWindow != null && android.os.Build.VERSION.SDK_INT >= 23) {
+                homeWindow.attributes = homeWindow.attributes.apply {
+                    preferredRefreshRate = previousPreferredRate
+                }
+            }
+        }
+    }
     var miniPlayerSession by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     var restoredMiniPlayer by remember { mutableStateOf<FlixoraMiniPlayerSession?>(null) }
     val hostActivity = LocalContext.current as? MainActivity
@@ -714,8 +733,8 @@ private fun HomeScreen(
                     }
                 },
                 isOnline = hasValidatedInternet,
-                onPlaybackProgress = { media, position, duration ->
-                    FlixoraWatchHistory.update(appContext, media, position, duration)
+                onPlaybackProgress = { media, position, duration, season, episode ->
+                    FlixoraWatchHistory.update(appContext, media, position, duration, season, episode)
                 },
                 existingSession = restoredMiniPlayer,
                 onRestoreConsumed = { restoredMiniPlayer = null },
@@ -1071,17 +1090,21 @@ private fun HomeScreen(
         }.distinctBy { it.id }.filter { it.backdrop.isNotBlank() }
     }
     var heroIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(heroIndex) {
+    LaunchedEffect(heroIndex, isHomeScrolling) {
         heroZoomTarget = 1f
-        delay(1_000)
-        heroZoomTarget = 1.08f
+        if (!isHomeScrolling) {
+            delay(1_000)
+            if (!isHomeScrolling) heroZoomTarget = 1.08f
+        }
     }
     LaunchedEffect(heroItems.size) {
         heroIndex = 0
-        if (heroItems.size > 1) {
+    }
+    LaunchedEffect(heroItems.size, isHomeScrolling) {
+        if (heroItems.size > 1 && !isHomeScrolling) {
             while (true) {
                 delay(8_000)
-                heroIndex = (heroIndex + 1) % heroItems.size
+                if (!isHomeScrolling) heroIndex = (heroIndex + 1) % heroItems.size
             }
         }
     }
@@ -1104,6 +1127,7 @@ private fun HomeScreen(
             .statusBarsPadding()
     ) {
         LazyColumn(
+            state = homeListState,
             modifier = Modifier.fillMaxSize().fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)
         ) {
