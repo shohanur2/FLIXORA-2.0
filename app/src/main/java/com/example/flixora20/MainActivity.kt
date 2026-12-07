@@ -196,6 +196,7 @@ internal fun FlixoraGoldenRating(
 }
 
 class MainActivity : ComponentActivity() {
+    private val refreshRateController by lazy { FlixoraRefreshRateController(this) }
     private var refreshConnectivity: (() -> Unit)? = null
     private var miniPlayerActive = false
     private var activePlayer: ExoPlayer? = null
@@ -233,6 +234,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        refreshRateController.stop()
         if (!miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
         super.onPause()
     }
@@ -264,6 +266,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshRateController.start()
         window.decorView.postDelayed({ refreshConnectivity?.invoke() }, 1_200L)
     }
 
