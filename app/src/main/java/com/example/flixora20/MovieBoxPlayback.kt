@@ -401,16 +401,17 @@ fun MovieBoxDetailsScreen(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, onPlaybackProgress: (FlixoraMediaItem, Long, Long) -> Unit = { _, _, _ -> }, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}, offlineFilePath: String? = null) {
+internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, onItemClick: (FlixoraMediaItem) -> Unit, isOnline: Boolean, onPlaybackProgress: (FlixoraMediaItem, Long, Long, Int, Int) -> Unit = { _, _, _, _, _ -> }, existingSession: FlixoraMiniPlayerSession? = null, onRestoreConsumed: () -> Unit = {}, onMinimize: (FlixoraMiniPlayerSession) -> Unit = {}, onOpenDownloads: () -> Unit = {}, offlineFilePath: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val savedWatchRecord = remember(context, item.id) { FlixoraWatchHistory.find(context, item.id) }
     var streams by remember(item.id, offlineFilePath) { mutableStateOf(existingSession?.streams ?: emptyList()) }
     var subtitles by remember(item.id) { mutableStateOf(existingSession?.subtitles ?: emptyList()) }
     var seasons by remember(item.id) { mutableStateOf(existingSession?.seasons ?: emptyList()) }
-    var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: 1) }
-    var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: 1) }
-    var activePlaybackSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: 1) }
-    var activePlaybackEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: 1) }
+    var selectedSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: savedWatchRecord?.season ?: 1) }
+    var selectedEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: savedWatchRecord?.episode ?: 1) }
+    var activePlaybackSeason by remember(item.id) { mutableStateOf(existingSession?.selectedSeason ?: savedWatchRecord?.season ?: 1) }
+    var activePlaybackEpisode by remember(item.id) { mutableStateOf(existingSession?.selectedEpisode ?: savedWatchRecord?.episode ?: 1) }
     var selectedStream by remember(item.id, offlineFilePath) {
         mutableStateOf(
             existingSession?.selectedStream ?: offlineFilePath?.let { path ->
@@ -446,6 +447,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         mutableStateOf(
             existingSession?.player?.currentPosition
                 ?: FlixoraEpisodeResume.find(context, item.id, selectedSeason, selectedEpisode)
+                    .takeIf { it > 0L }
+                ?: savedWatchRecord?.positionMs
+                ?: 0L
         )
     }
     var isScrubbing by remember(item.id) { mutableStateOf(false) }
@@ -525,7 +529,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     ((isNowPlaying && now - lastHistoryWriteAt >= 5_000L) ||
                         (wasPlaying && !isNowPlaying))
                 ) {
-                    onPlaybackProgress(item, playbackPosition, playbackDuration)
+                    onPlaybackProgress(item, playbackPosition, playbackDuration, activePlaybackSeason, activePlaybackEpisode)
                     FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, playbackPosition, playbackDuration)
                     lastHistoryWriteAt = now
                 }
@@ -974,6 +978,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
     }
     var showSettingsPanel by remember(item.id) { mutableStateOf(false) }
+    var skipDurationSeconds by remember(item.id) {
+        val saved = context.getSharedPreferences("flixora_player_settings", Context.MODE_PRIVATE)
+            .getInt("skip_duration_seconds", 90)
+        mutableStateOf(if (saved in listOf(30, 60, 90)) saved else 90)
+    }
+    var showSkipDurationMenu by remember(item.id) { mutableStateOf(false) }
     var showInfo by remember(item.id) { mutableStateOf(false) }
     var showResourcePanel by remember(item.id) { mutableStateOf(false) }
     var showAllEpisodesPanel by remember(item.id) { mutableStateOf(false) }
@@ -1495,22 +1505,50 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         PlayerGlyph("lock", Color.White, 17.dp)
                         Text("Tap to lock", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
-                    Row(
-                        Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 60.dp, bottom = 96.dp)
-                            .clickable {
-                                player?.let { active ->
-                                    val target = (active.currentPosition + 90_000L).coerceAtMost(active.duration.coerceAtLeast(0L))
-                                    requestPlayerSeek(target)
-                                    playbackPosition = target
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 60.dp, bottom = 96.dp)
                     ) {
-                        PlayerGlyph("forward", Color.White, 18.dp)
-                        Text("+90s", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                    player?.let { active ->
+                                        val delta = skipDurationSeconds * 1000L
+                                        val target = (active.currentPosition + delta).coerceAtMost(active.duration.coerceAtLeast(0L))
+                                        requestPlayerSeek(target)
+                                        playbackPosition = target
+                                    }
+                                }.padding(start = 7.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PlayerGlyph("forward", Color.White, 18.dp)
+                                Text("+${skipDurationSeconds}s", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                            }
+                            Text(
+                                "⌄",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .clickable { showSkipDurationMenu = true }
+                                    .padding(horizontal = 5.dp, vertical = 4.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSkipDurationMenu,
+                            onDismissRequest = { showSkipDurationMenu = false }
+                        ) {
+                            listOf(30, 60, 90).forEach { seconds ->
+                                DropdownMenuItem(
+                                    text = { Text("${seconds} seconds", color = if (skipDurationSeconds == seconds) Color(0xFFD6AD45) else Color.White) },
+                                    onClick = {
+                                        skipDurationSeconds = seconds
+                                        context.getSharedPreferences("flixora_player_settings", Context.MODE_PRIVATE)
+                                            .edit().putInt("skip_duration_seconds", seconds).apply()
+                                        showSkipDurationMenu = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
