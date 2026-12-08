@@ -243,9 +243,30 @@ internal fun FlixoraMeScreen(
     }
     var history by remember { mutableStateOf(FlixoraWatchHistory.all(context)) }
     var showAllHistory by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { history = FlixoraWatchHistory.all(context) }
 
     BackHandler(enabled = showAllHistory) { showAllHistory = false }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            containerColor = Color(0xFF17130C),
+            title = { Text("Clear Watch History?", color = MeGoldLight, fontWeight = FontWeight.Bold) },
+            text = { Text("This will remove all saved watch progress from this device.", color = MeMuted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    FlixoraWatchHistory.clearAll(context)
+                    history = emptyList()
+                    showClearHistoryDialog = false
+                    Toast.makeText(context, "Watch history cleared", Toast.LENGTH_SHORT).show()
+                }) { Text("CLEAR ALL", color = MeGoldLight) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) { Text("CANCEL", color = MeMuted) }
+            }
+        )
+    }
 
     if (showUsernameEditor) {
         AlertDialog(
@@ -317,6 +338,16 @@ internal fun FlixoraMeScreen(
                     color = MeGoldLight,
                     fontSize = 32.sp
                 )
+                if (history.isNotEmpty()) {
+                    Text(
+                        "Clear All",
+                        modifier = Modifier.align(Alignment.CenterEnd).clickable { showClearHistoryDialog = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = MeGoldLight,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
             if (history.isEmpty()) {
                 MeEmptyPanel("Your watch history will appear here")
@@ -385,6 +416,18 @@ internal fun FlixoraMeScreen(
                                     fontWeight = FontWeight.Medium
                                 )
                             }
+                            Text(
+                                "×",
+                                modifier = Modifier.padding(start = 8.dp).clip(CircleShape)
+                                    .clickable {
+                                        FlixoraWatchHistory.clear(context, record.item.id)
+                                        history = FlixoraWatchHistory.all(context)
+                                        Toast.makeText(context, "Removed from Watch History", Toast.LENGTH_SHORT).show()
+                                    }.padding(horizontal = 10.dp, vertical = 8.dp),
+                                color = MeGoldLight,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
@@ -511,6 +554,16 @@ internal fun FlixoraMeScreen(
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.weight(1f))
+            if (history.isNotEmpty()) {
+                Text(
+                    "Clear",
+                    modifier = Modifier.clickable { showClearHistoryDialog = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = MeGoldLight,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             Text(
                 "All",
                 modifier = Modifier.clickable { showAllHistory = true }
