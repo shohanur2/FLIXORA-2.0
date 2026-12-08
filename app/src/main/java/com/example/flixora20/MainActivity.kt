@@ -2588,14 +2588,19 @@ private fun SearchScreen(
         if (searchResults == null) onSearch(query)
     }
 
-    BackHandler(enabled = showResultsPage) {
+    fun leaveSearchResults() {
         showResultsPage = false
+        onSearchTextChange("")
         keyboard?.hide()
+    }
+
+    BackHandler(enabled = showResultsPage) {
+        leaveSearchResults()
     }
     Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(Panel)
-                .clickable { if (showResultsPage) showResultsPage = false else onBack() },
+                .clickable { if (showResultsPage) leaveSearchResults() else onBack() },
                 contentAlignment = Alignment.Center) { Text("‹", color = MainText, fontSize = 30.sp) }
             Spacer(Modifier.width(10.dp))
             Text(if (showResultsPage) "Search Results" else "Search", color = MainText,
