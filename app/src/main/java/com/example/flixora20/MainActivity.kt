@@ -432,6 +432,7 @@ private fun HomeScreen(
     var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
+    var searchReturnCategory by remember { mutableIntStateOf(-1) }
     var showOfflineSection by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
     var feedError by remember { mutableStateOf<String?>(null) }
@@ -612,7 +613,15 @@ private fun HomeScreen(
                 }
             }
             selectedItem != null -> { selectedItem = null; selectedComingSoon = false }
-            showSearch -> { showSearch = false; keyboard?.hide() }
+            showSearch -> {
+                showSearch = false
+                selectedCategory = searchReturnCategory
+                searchText = ""
+                searchResults = null
+                searchError = null
+                searchLoading = false
+                keyboard?.hide()
+            }
             searchText.isNotBlank() -> {
                 searchText = ""
                 searchResults = null
@@ -844,7 +853,15 @@ private fun HomeScreen(
                 }
             },
             onItemClick = { if (hasValidatedInternet) { showSearch = false; openHomeItem(it) } else showOfflineMessage() },
-            onBack = { showSearch = false; keyboard?.hide() },
+            onBack = {
+                showSearch = false
+                selectedCategory = searchReturnCategory
+                searchText = ""
+                searchResults = null
+                searchError = null
+                searchLoading = false
+                keyboard?.hide()
+            },
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
@@ -1169,7 +1186,10 @@ private fun HomeScreen(
                             .height(46.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(Panel)
-                            .clickable { showSearch = true }
+                            .clickable {
+                                 searchReturnCategory = selectedCategory
+                                 showSearch = true
+                             }
                             .padding(horizontal = 11.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2566,6 +2586,11 @@ private fun SearchScreen(
         keyboard?.hide()
         showResultsPage = true
         if (searchResults == null) onSearch(query)
+    }
+
+    BackHandler(enabled = showResultsPage) {
+        showResultsPage = false
+        keyboard?.hide()
     }
     Column(Modifier.fillMaxSize().background(Background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
