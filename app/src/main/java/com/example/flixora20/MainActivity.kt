@@ -13,6 +13,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.util.Rational
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.Player
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
@@ -200,6 +201,11 @@ class MainActivity : ComponentActivity() {
     private var refreshConnectivity: (() -> Unit)? = null
     private var miniPlayerActive = false
     private var activePlayer: ExoPlayer? = null
+    private val playbackWakeLockListener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePlaybackScreenWakeLock()
+        }
+    }
     private var systemPipModeChanged: ((Boolean) -> Unit)? = null
     private var notificationNavigation: (() -> Unit)? = null
 
@@ -225,7 +231,26 @@ class MainActivity : ComponentActivity() {
     }
 
     fun setActivePlayer(player: ExoPlayer?) {
+        if (activePlayer === player) {
+            updatePlaybackScreenWakeLock()
+            return
+        }
+        activePlayer?.removeListener(playbackWakeLockListener)
         activePlayer = player
+        activePlayer?.addListener(playbackWakeLockListener)
+        updatePlaybackScreenWakeLock()
+    }
+
+    private fun updatePlaybackScreenWakeLock() {
+        val shouldKeepScreenOn = activePlayer?.isPlaying == true &&
+            (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ||
+                isInPictureInPictureMode) &&
+            !isFinishing && !isDestroyed
+        if (shouldKeepScreenOn) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     fun shouldStartPlayback(): Boolean {
@@ -236,6 +261,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         refreshRateController.stop()
         if (!miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
+        updatePlaybackScreenWakeLock()
         super.onPause()
     }
 
@@ -262,11 +288,13 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         systemPipModeChanged?.invoke(isInPictureInPictureMode)
+        updatePlaybackScreenWakeLock()
     }
 
     override fun onResume() {
         super.onResume()
         refreshRateController.start()
+        updatePlaybackScreenWakeLock()
         window.decorView.postDelayed({ refreshConnectivity?.invoke() }, 1_200L)
     }
 
