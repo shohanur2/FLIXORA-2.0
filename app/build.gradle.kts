@@ -18,7 +18,7 @@ android {
         // GitHub Actions run numbers keep Android versionCode increasing on every CI build.
         // For each app update, bump versionName manually (2.0.0 -> 2.0.1 -> 2.0.2, etc.).
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
-        versionName = "2.0.1"
+        versionName = "2.0.2"
 
         externalNativeBuild {
             cmake {
