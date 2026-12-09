@@ -201,11 +201,6 @@ class MainActivity : ComponentActivity() {
     private var refreshConnectivity: (() -> Unit)? = null
     private var miniPlayerActive = false
     private var activePlayer: ExoPlayer? = null
-    private val playbackWakeLockListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            updatePlaybackScreenWakeLock()
-        }
-    }
     private var systemPipModeChanged: ((Boolean) -> Unit)? = null
     private var notificationNavigation: (() -> Unit)? = null
 
@@ -231,25 +226,12 @@ class MainActivity : ComponentActivity() {
     }
 
     fun setActivePlayer(player: ExoPlayer?) {
-        if (activePlayer === player) {
-            updatePlaybackScreenWakeLock()
-            return
-        }
-        activePlayer?.removeListener(playbackWakeLockListener)
         activePlayer = player
-        activePlayer?.addListener(playbackWakeLockListener)
-        updatePlaybackScreenWakeLock()
     }
 
-    private fun updatePlaybackScreenWakeLock() {
-        val shouldKeepScreenOn = activePlayer?.isPlaying == true &&
-            (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) ||
-                isInPictureInPictureMode) &&
-            !isFinishing && !isDestroyed
-        if (shouldKeepScreenOn) {
+    private fun keepScreenAwakeWhileAppIsVisible() {
+        if (!isFinishing && !isDestroyed) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
@@ -261,7 +243,6 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         refreshRateController.stop()
         if (!miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
-        updatePlaybackScreenWakeLock()
         super.onPause()
     }
 
@@ -279,6 +260,7 @@ class MainActivity : ComponentActivity() {
         // If the system PiP window is dismissed or PiP could not be entered,
         // do not leave a hidden mini-player running in the background.
         if (miniPlayerActive && !isInPictureInPictureMode) activePlayer?.pause()
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onStop()
     }
 
@@ -288,13 +270,13 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         systemPipModeChanged?.invoke(isInPictureInPictureMode)
-        updatePlaybackScreenWakeLock()
+        if (isInPictureInPictureMode) keepScreenAwakeWhileAppIsVisible()
     }
 
     override fun onResume() {
         super.onResume()
         refreshRateController.start()
-        updatePlaybackScreenWakeLock()
+        keepScreenAwakeWhileAppIsVisible()
         window.decorView.postDelayed({ refreshConnectivity?.invoke() }, 1_200L)
     }
 
