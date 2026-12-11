@@ -221,8 +221,9 @@ internal object FlixoraDownloadStore {
     }
 
     fun isPaused(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("paused_$id",false)
+    fun isDeleted(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("deleted_$id",false)
     fun delete(context:Context,id:String) {
-        context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",true).apply()
+        context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",true).putBoolean("deleted_$id",true).apply()
         // Leave the serialized chain intact; a deleted queued item becomes a no-op.
         get(context,id)?.let{File(it.filePath).parentFile?.deleteRecursively()}
         val a=JSONArray(); all(context).filterNot{it.id==id}.forEach{d->
@@ -321,12 +322,13 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
             c.inputStream.use{input->FileOutputStream(file,append).buffered().use{out->
                 val b=ByteArray(128*1024)
                 while(true){
-                    if(isStopped||FlixoraDownloadStore.isPaused(applicationContext,r.id))throw InterruptedException("Paused")
+                    if(isStopped||FlixoraDownloadStore.isPaused(applicationContext,r.id)||FlixoraDownloadStore.isDeleted(applicationContext,r.id))throw InterruptedException("Paused")
                     val n=input.read(b);if(n<0)break;out.write(b,0,n);downloaded+=n
                     val now=System.currentTimeMillis()
                     if(now-lastAt>=800){val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L);update(r,downloaded,total,speed,"Downloading");last=downloaded;lastAt=now}
                 }
             }}
+            if(FlixoraDownloadStore.isDeleted(applicationContext,r.id)) throw InterruptedException("Deleted")
             update(r,file.length(),if(total>0)total else file.length(),0,"Completed")
         }finally{c.disconnect()}
     }
@@ -413,10 +415,11 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
             } else rewritten+=line
         }
         File(r.filePath).writeText(rewritten.joinToString("\n"))
+        if(FlixoraDownloadStore.isDeleted(applicationContext,r.id)) throw InterruptedException("Deleted")
         update(r,downloaded,total,0,"Completed",duration)
     }
     private fun fetchToFile(url:String,file:File,headers:Map<String,String>) {
-        if(FlixoraDownloadStore.isPaused(applicationContext,inputData.getString("download_id").orEmpty())||isStopped)throw InterruptedException("Paused")
+        if(FlixoraDownloadStore.isPaused(applicationContext,inputData.getString("download_id").orEmpty())||FlixoraDownloadStore.isDeleted(applicationContext,inputData.getString("download_id").orEmpty())||isStopped)throw InterruptedException("Paused")
         val c=connection(url,headers)
         try{if(c.responseCode !in 200..299)error("HLS segment HTTP ${c.responseCode}");c.inputStream.use{input->FileOutputStream(file).use{input.copyTo(it,128*1024)}}}finally{c.disconnect()}
     }
