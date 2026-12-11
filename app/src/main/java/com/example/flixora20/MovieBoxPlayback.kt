@@ -2565,12 +2565,24 @@ private fun PlayerGestureSurface(
                 }
                 if (activePlayer != null && activePlayer.duration > 0L) {
                     val duration = activePlayer.duration
-                    val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1).toFloat() * duration).toLong()
-                    val target = (activePlayer.currentPosition + deltaMs).coerceIn(0L, duration)
-                    activePlayer.seekTo(target)
-                    feedbackType = if (deltaMs < 0L) "−${playerTime(-deltaMs)}" else "+${playerTime(deltaMs)}"
-                    feedbackSide = if (deltaMs < 0L) 0 else 1
-                    feedbackNonce++
+                    val sweepStartPosition = activePlayer.currentPosition.coerceIn(0L, duration)
+                    val sweepSensitivityMs = minOf(duration, 120_000L)
+                    var sweepTargetPosition = sweepStartPosition
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        totalHorizontalDelta += change.position.x - previousX
+                        previousX = change.position.x
+                        val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1).toFloat() * sweepSensitivityMs).toLong()
+                        sweepTargetPosition = (sweepStartPosition + deltaMs).coerceIn(0L, duration)
+                        val actualDelta = sweepTargetPosition - sweepStartPosition
+                        feedbackType = if (actualDelta < 0L) "−${playerTime(-actualDelta)}" else "+${playerTime(actualDelta)}"
+                        feedbackSide = if (actualDelta < 0L) 0 else 1
+                        feedbackNonce++
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                    currentOnSeek.value(sweepTargetPosition)
                 }
             } else if (movedVertically) {
                 // Right-side vertical swipe controls device media volume; left side controls brightness.
@@ -2674,7 +2686,7 @@ private fun PlayerGestureSurface(
                     fontWeight = FontWeight.Bold
                 )
             }
-        } else if (feedbackType == "−10s" || feedbackType == "+10s") {
+        } else if (feedbackType.startsWith("−") || feedbackType.startsWith("+")) {
             Text(
                 text = feedbackType,
                 modifier = Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
