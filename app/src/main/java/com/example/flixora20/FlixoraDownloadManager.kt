@@ -258,6 +258,7 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
     private fun readText(url:String,headers:Map<String,String>):String = connection(url,headers).let { c->try{c.inputStream.bufferedReader().use{it.readText()}}finally{c.disconnect()} }
     private fun resolve(url:String,base:String)=URL(URL(base),url).toString()
     private fun update(r:FlixoraDownload,downloaded:Long,total:Long,speed:Long,status:String,duration:Long=r.durationSeconds) {
+        if (FlixoraDownloadStore.isDeleted(applicationContext, r.id)) return
         val updated = r.copy(downloaded=downloaded,total=total,speed=speed,status=status,durationSeconds=duration)
         FlixoraDownloadStore.put(applicationContext, updated)
         when (status) {
