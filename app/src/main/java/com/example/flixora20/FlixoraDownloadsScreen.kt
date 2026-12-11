@@ -94,11 +94,7 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit, onPla
                             }
                             Spacer(Modifier.weight(1f))
                             Text("Delete", color = DownloadMuted, fontSize = 12.sp, modifier = Modifier.clickable {
-                                if (item.status == "Completed") confirmDeleteId = item.id
-                                else {
-                                    FlixoraDownloadStore.delete(context, item.id)
-                                    records = FlixoraDownloadStore.all(context)
-                                }
+                                confirmDeleteId = item.id
                             }.padding(8.dp))
                         }
                     }
