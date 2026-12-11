@@ -76,11 +76,14 @@ internal object FlixoraDownloadStore {
     }
     private fun enqueueWork(context:Context,id:String) {
         val req=OneTimeWorkRequestBuilder<FlixoraDownloadWorker>().setInputData(Data.Builder().putString("download_id",id).build()).addTag("flixora-download").build()
-        WorkManager.getInstance(context).enqueueUniqueWork("flixora_download_$id",ExistingWorkPolicy.REPLACE,req)
+        // A single WorkManager chain guarantees FIFO downloads: the next item
+        // cannot start until the current item has completed or been paused.
+        WorkManager.getInstance(context).enqueueUniqueWork("flixora_download_queue",ExistingWorkPolicy.APPEND_OR_REPLACE,req)
     }
     fun pause(context:Context,id:String) {
         context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",true).apply()
-        WorkManager.getInstance(context).cancelUniqueWork("flixora_download_$id")
+        // Do not cancel the queue chain: the worker observes this flag,
+        // exits cleanly, and lets the next queued download start.
         get(context,id)?.let {
             val paused = it.copy(status="Paused", speed=0)
             put(context, paused)
@@ -219,7 +222,8 @@ internal object FlixoraDownloadStore {
 
     fun isPaused(context:Context,id:String)=context.getSharedPreferences(PREFS,0).getBoolean("paused_$id",false)
     fun delete(context:Context,id:String) {
-        WorkManager.getInstance(context).cancelUniqueWork("flixora_download_$id")
+        context.getSharedPreferences(PREFS,0).edit().putBoolean("paused_$id",true).apply()
+        // Leave the serialized chain intact; a deleted queued item becomes a no-op.
         get(context,id)?.let{File(it.filePath).parentFile?.deleteRecursively()}
         val a=JSONArray(); all(context).filterNot{it.id==id}.forEach{d->
             val h=JSONObject();d.headers.forEach{(k,v)->h.put(k,v)}
@@ -267,7 +271,11 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
     }
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
         val id=inputData.getString("download_id")?:return@withContext Result.failure()
-        var r=FlixoraDownloadStore.get(applicationContext,id)?:return@withContext Result.failure()
+        var r=FlixoraDownloadStore.get(applicationContext,id)?:return@withContext Result.success()
+        if (FlixoraDownloadStore.isPaused(applicationContext,id)) {
+            FlixoraDownloadStore.put(applicationContext, r.copy(status="Paused", speed=0))
+            return@withContext Result.success()
+        }
         setForeground(createDownloadForegroundInfo(r))
         val root=File(r.filePath).parentFile?:return@withContext Result.failure();root.mkdirs()
         try {
@@ -277,7 +285,10 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
         } catch(e:Exception) {
             val latest=FlixoraDownloadStore.get(applicationContext,id)?:r
             if(FlixoraDownloadStore.isPaused(applicationContext,id)||isStopped) {
-                update(latest,latest.downloaded,latest.total,0,"Paused"); Result.success()
+                if (FlixoraDownloadStore.get(applicationContext,id) != null) {
+                    update(latest,latest.downloaded,latest.total,0,"Paused")
+                }
+                Result.success()
             } else {
                 val failed = latest.copy(downloaded=File(latest.filePath).length(), speed=0, status="Failed")
                 FlixoraDownloadStore.put(applicationContext, failed)
