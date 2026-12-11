@@ -2498,6 +2498,7 @@ private fun PlayerGestureSurface(
             var previousY = start.y
             var previousX = start.x
             var totalHorizontalDelta = 0f
+            var horizontalReleased = false
             var holdJob: Job? = null
             var released = false
 
@@ -2547,6 +2548,7 @@ private fun PlayerGestureSurface(
                     movedHorizontally = true
                     totalHorizontalDelta = delta.x
                     previousX = change.position.x
+                    horizontalReleased = !change.pressed
                     change.consume()
                 } else if (!change.pressed) {
                     released = true
@@ -2555,33 +2557,33 @@ private fun PlayerGestureSurface(
 
             if (movedHorizontally) {
                 val activePlayer = player
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                    totalHorizontalDelta += change.position.x - previousX
-                    previousX = change.position.x
-                    change.consume()
-                    if (!change.pressed) break
-                }
                 if (activePlayer != null && activePlayer.duration > 0L) {
                     val duration = activePlayer.duration
+                    // Capture the playback position as soon as the swipe becomes a seek.
                     val sweepStartPosition = activePlayer.currentPosition.coerceIn(0L, duration)
                     val sweepSensitivityMs = minOf(duration, 120_000L)
                     var sweepTargetPosition = sweepStartPosition
-                    while (true) {
+                    fun updateSweepPreview() {
+                        val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1).toFloat() * sweepSensitivityMs).toLong()
+                        sweepTargetPosition = (sweepStartPosition + deltaMs).coerceIn(0L, duration)
+                        val actualDelta = sweepTargetPosition - sweepStartPosition
+                        val direction = if (actualDelta < 0L) "−" else "+"
+                        feedbackType = "$direction${playerTime(kotlin.math.abs(actualDelta))}  ${playerTime(sweepTargetPosition)} / ${playerTime(duration)}"
+                        feedbackSide = if (actualDelta < 0L) 0 else 1
+                        feedbackNonce++
+                    }
+                    updateSweepPreview()
+                    // Update the preview continuously while the same finger is moving.
+                    while (!horizontalReleased) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         totalHorizontalDelta += change.position.x - previousX
                         previousX = change.position.x
-                        val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1).toFloat() * sweepSensitivityMs).toLong()
-                        sweepTargetPosition = (sweepStartPosition + deltaMs).coerceIn(0L, duration)
-                        val actualDelta = sweepTargetPosition - sweepStartPosition
-                        feedbackType = if (actualDelta < 0L) "−${playerTime(-actualDelta)}" else "+${playerTime(actualDelta)}"
-                        feedbackSide = if (actualDelta < 0L) 0 else 1
-                        feedbackNonce++
+                        updateSweepPreview()
                         change.consume()
-                        if (!change.pressed) break
+                        horizontalReleased = !change.pressed
                     }
+                    // Commit exactly the previewed position when the finger is lifted.
                     currentOnSeek.value(sweepTargetPosition)
                 }
             } else if (movedVertically) {
