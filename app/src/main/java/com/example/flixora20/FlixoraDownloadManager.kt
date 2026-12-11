@@ -272,6 +272,9 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
     override suspend fun doWork():Result=withContext(Dispatchers.IO) {
         val id=inputData.getString("download_id")?:return@withContext Result.failure()
         var r=FlixoraDownloadStore.get(applicationContext,id)?:return@withContext Result.success()
+        // A resume request may be appended while the original queued worker is
+        // still waiting. Skip the duplicate if the earlier queue entry finished.
+        if (r.status == "Completed") return@withContext Result.success()
         if (FlixoraDownloadStore.isPaused(applicationContext,id)) {
             FlixoraDownloadStore.put(applicationContext, r.copy(status="Paused", speed=0))
             return@withContext Result.success()
