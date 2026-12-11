@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +30,7 @@ private val DownloadMuted = Color(0xFF9A9A9A)
 internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit, onPlayOffline: (FlixoraDownload) -> Unit) {
     val context = LocalContext.current
     var records by remember { mutableStateOf(FlixoraDownloadStore.all(context)) }
+    var confirmDeleteId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         while (true) {
             records = FlixoraDownloadStore.all(context).sortedByDescending { it.status == "Downloading" }
@@ -91,8 +94,11 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit, onPla
                             }
                             Spacer(Modifier.weight(1f))
                             Text("Delete", color = DownloadMuted, fontSize = 12.sp, modifier = Modifier.clickable {
-                                FlixoraDownloadStore.delete(context, item.id)
-                                records = FlixoraDownloadStore.all(context)
+                                if (item.status == "Completed") confirmDeleteId = item.id
+                                else {
+                                    FlixoraDownloadStore.delete(context, item.id)
+                                    records = FlixoraDownloadStore.all(context)
+                                }
                             }.padding(8.dp))
                         }
                     }
@@ -100,6 +106,25 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit, onPla
             }
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { navigationBar() }
+    }
+    val pendingDelete = records.firstOrNull { it.id == confirmDeleteId }
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteId = null },
+            containerColor = DownloadPanel,
+            title = { Text("Delete download?", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to delete this downloaded file?", color = DownloadMuted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    FlixoraDownloadStore.delete(context, pendingDelete.id)
+                    records = FlixoraDownloadStore.all(context)
+                    confirmDeleteId = null
+                }) { Text("Delete", color = DownloadGold, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteId = null }) { Text("Not Now", color = Color.White) }
+            }
+        )
     }
 }
 
