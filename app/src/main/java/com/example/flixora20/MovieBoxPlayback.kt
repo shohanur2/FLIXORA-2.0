@@ -2462,6 +2462,7 @@ private fun PlayerGestureSurface(
     }
     var feedbackType by remember { mutableStateOf("") }
     var feedbackSide by remember { mutableStateOf(-1) }
+    var sweepPreviewActive by remember { mutableStateOf(false) }
     var feedbackProgress by remember { mutableStateOf(0f) }
     var volumePercent by remember(player) { mutableStateOf(volumeController?.currentPercent ?: 0) }
     var feedbackNonce by remember { mutableStateOf(0) }
@@ -2564,6 +2565,7 @@ private fun PlayerGestureSurface(
                     val sweepSensitivityMs = minOf(duration, 120_000L)
                     var sweepTargetPosition = sweepStartPosition
                     fun updateSweepPreview() {
+                        sweepPreviewActive = true
                         val deltaMs = (totalHorizontalDelta / size.width.coerceAtLeast(1).toFloat() * sweepSensitivityMs).toLong()
                         sweepTargetPosition = (sweepStartPosition + deltaMs).coerceIn(0L, duration)
                         val actualDelta = sweepTargetPosition - sweepStartPosition
@@ -2587,6 +2589,7 @@ private fun PlayerGestureSurface(
                     currentOnSeek.value(sweepTargetPosition)
                 }
             } else if (movedVertically) {
+                sweepPreviewActive = false
                 // Right-side vertical swipe controls device media volume; left side controls brightness.
                 val volumeSide = start.x >= size.width / 2f
                 feedbackType = if (volumeSide) "Volume" else "Brightness"
@@ -2636,6 +2639,7 @@ private fun PlayerGestureSurface(
                         currentOnSeek.value(target)
                     }
                     feedbackType = if (side == 0) "−10s" else "+10s"
+                    sweepPreviewActive = false
                     feedbackSide = side
                     feedbackNonce++
                     singleTapJob?.cancel()
@@ -2691,7 +2695,7 @@ private fun PlayerGestureSurface(
         } else if (feedbackType.startsWith("−") || feedbackType.startsWith("+")) {
             Text(
                 text = feedbackType,
-                modifier = Modifier.align(if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
+                modifier = Modifier.align(if (sweepPreviewActive) Alignment.Center else if (feedbackSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(horizontal = 40.dp),
                 color = Color.White,
                 fontSize = 18.sp,
