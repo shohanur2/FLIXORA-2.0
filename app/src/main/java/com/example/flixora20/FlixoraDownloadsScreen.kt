@@ -112,9 +112,13 @@ internal fun FlixoraDownloadsScreen(navigationBar: @Composable () -> Unit, onPla
             text = { Text("Are you sure you want to delete this downloaded file?", color = DownloadMuted) },
             confirmButton = {
                 TextButton(onClick = {
-                    FlixoraDownloadStore.delete(context, pendingDelete.id)
-                    records = FlixoraDownloadStore.all(context)
+                    val deletingId = pendingDelete.id
+                    // Dismiss the confirmation first so a list refresh cannot
+                    // leave the same dialog visible for a second tap.
                     confirmDeleteId = null
+                    records = records.filterNot { it.id == deletingId }
+                    FlixoraDownloadStore.delete(context, deletingId)
+                    records = FlixoraDownloadStore.all(context).filterNot { it.id == deletingId }
                 }) { Text("Delete", color = DownloadGold, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
