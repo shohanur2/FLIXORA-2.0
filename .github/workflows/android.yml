@@ -128,9 +128,33 @@ jobs:
           done < <(find app -name libflixora_jni.so -type f)
           echo "Universal APK contains both ABI libraries and has no build-machine dependency paths"
 
-      - name: Upload universal release APK
-        uses: actions/upload-artifact@v4
+      - name: Read Android app version
+        id: app_version
+        shell: bash
+        run: |
+          VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' app/build.gradle.kts | head -n1)"
+          CODE="$(sed -n 's/^[[:space:]]*versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: \([0-9]*\)/\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare versioned APK for public release
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" "FLIXORA-Android-v${{ steps.app_version.outputs.version }}.apk"
+
+      - name: Publish APK to FLIXORA-DOWNLOADS
+        uses: softprops/action-gh-release@v2
         with:
-          name: flixora-2.0-universal-release
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          repository: shohanur2/FLIXORA-DOWNLOADS
+          token: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          tag_name: android-v${{ steps.app_version.outputs.version }}
+          name: FLIXORA Android v${{ steps.app_version.outputs.version }}
+          body: |
+            FLIXORA Android v${{ steps.app_version.outputs.version }} (version code ${{ steps.app_version.outputs.code }}).
+          files: FLIXORA-Android-v${{ steps.app_version.outputs.version }}.apk
+          fail_on_unmatched_files: true
+          make_latest: true
