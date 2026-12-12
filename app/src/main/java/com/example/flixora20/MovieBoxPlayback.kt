@@ -1284,7 +1284,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         Spacer(Modifier.width(6.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                item.title,
+                                if (item.isSeries) {
+                                    "${item.title}  ·  S${selectedSeason.toString().padStart(2, '0')} E${selectedEpisode.toString().padStart(2, '0')}"
+                                } else {
+                                    item.title
+                                },
                                 color = Color.White,
                                 fontSize = playerOverlayTitleSize,
                                 fontWeight = FontWeight.ExtraBold,
