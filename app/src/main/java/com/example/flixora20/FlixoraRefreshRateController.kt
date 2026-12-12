@@ -7,8 +7,8 @@ import android.os.Looper
 import android.provider.Settings
 
 /**
- * Uses 90Hz as FLIXORA's default where supported, then follows changes made
- * by the user in Android's display refresh-rate settings.
+ * Uses a battery-friendly 60Hz UI default where supported, then follows
+ * changes made by the user in Android's display refresh-rate settings.
  */
 internal class FlixoraRefreshRateController(
     private val activity: Activity
@@ -68,7 +68,7 @@ internal class FlixoraRefreshRateController(
         val previousSystemRate = preferences.getFloat("last_system_peak_rate", -1f)
         val hasUserOverride = preferences.contains("user_selected_refresh_rate")
 
-        // On first launch, keep FLIXORA's 90Hz default. If Android's selected
+        // On first launch, use a battery-friendly 60Hz default. If Android's selected
         // refresh-rate setting changes later (even while the app is closed),
         // remember and follow that new system choice.
         if (!hasPreviousSystemRate) {
@@ -89,7 +89,7 @@ internal class FlixoraRefreshRateController(
         ) {
             preferences.getFloat("user_selected_refresh_rate", systemRate)
         } else {
-            90f
+            60f
         }
 
         val supportedRate = supportedRates.firstOrNull {
