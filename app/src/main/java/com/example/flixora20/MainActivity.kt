@@ -317,8 +317,13 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(Unit) {
                 while (true) {
-                    hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
-                    delay(2_000L)
+                    val isAppResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    if (isAppResumed) {
+                        hasValidatedInternet = OfflineConnectivity.hasValidatedInternet(this@MainActivity)
+                    }
+                    // Connectivity is also refreshed immediately in onResume().
+                    // Avoid waking the CPU every two seconds, especially in background.
+                    delay(if (isAppResumed) 15_000L else 60_000L)
                 }
             }
             MaterialTheme {
