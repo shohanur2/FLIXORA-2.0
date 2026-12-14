@@ -1,0 +1,82 @@
+name: FLIXORA SwiftUI-inspired Android Experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - experiment/swiftui-inspired-compose
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flixora-swiftui-experiment
+  cancel-in-progress: true
+
+jobs:
+  build-experiment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout FLIXORA experiment
+        uses: actions/checkout@v4
+
+      - name: Checkout SparkBoxCore
+        uses: actions/checkout@v4
+        with:
+          repository: devfahim00/SparkBoxCore
+          ref: main
+          path: sparkbox-core-src
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK and CMake
+        run: |
+          sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)" >> "$GITHUB_ENV"
+
+      - name: Set up Rust Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Apply FLIXORA SparkBoxCore compatibility patches
+        working-directory: sparkbox-core-src
+        run: |
+          python3 ../scripts/patch_sparkbox_home_diagnostics.py
+          python3 ../scripts/patch_sparkbox_fast_stream.py
+
+      - name: Build SparkBoxCore Android libraries
+        working-directory: sparkbox-core-src
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release -p sparkbox-ffi
+          test -s ../app/src/main/jniLibs/arm64-v8a/libsparkbox_ffi.so
+          test -s ../app/src/main/jniLibs/armeabi-v7a/libsparkbox_ffi.so
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build experiment debug APK
+        run: gradle :app:assembleDebug
+
+      - name: Upload experiment APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: flixora-swiftui-inspired-experiment
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
