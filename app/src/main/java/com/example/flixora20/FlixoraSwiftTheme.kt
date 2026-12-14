@@ -7,7 +7,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 /**
@@ -44,7 +43,7 @@ internal fun FlixoraSwiftTheme(content: @Composable () -> Unit) {
 
     MaterialTheme(
         colorScheme = colors,
-        typography = Typography(defaultFontFamily = FontFamily.SansSerif),
+        typography = Typography(),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(8.dp),
             small = RoundedCornerShape(13.dp),
