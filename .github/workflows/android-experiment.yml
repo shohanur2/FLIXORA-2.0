@@ -72,6 +72,13 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build experiment debug APK
+        # The Gradle script declares a release signing config during configuration.
+        # Debug builds do not use it, so provide non-secret placeholders only here.
+        env:
+          ANDROID_KEYSTORE_PASSWORD: debug-only-unused
+          ANDROID_KEYSTORE_PATH: /tmp/unused-release-key.jks
+          ANDROID_KEY_ALIAS: debug-only-unused
+          ANDROID_KEY_PASSWORD: debug-only-unused
         run: gradle :app:assembleDebug
 
       - name: Upload experiment APK
