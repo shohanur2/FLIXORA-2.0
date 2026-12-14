@@ -326,7 +326,7 @@ class MainActivity : ComponentActivity() {
                     delay(if (isAppResumed) 15_000L else 60_000L)
                 }
             }
-            MaterialTheme {
+            FlixoraSwiftTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Background) {
                     CompositionLocalProvider(
                         androidx.compose.material3.LocalTextStyle provides
