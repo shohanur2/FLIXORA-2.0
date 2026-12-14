@@ -152,7 +152,7 @@ private val RobotoSlabFont = FontFamily(
     Font(R.font.roboto_slab_variable, FontWeight.W800),
     Font(R.font.roboto_slab_variable, FontWeight.W900)
 )
-private val RobotoFont = RobotoSlabFont
+private val RobotoFont = FontFamily.SansSerif
 private val OpenSansFont = RobotoSlabFont
 private val BlackOpsOneFont = FontFamily(Font(R.font.black_ops_one_regular))
 
@@ -2211,6 +2211,10 @@ private fun OriginalBottomNavItem(
     Column(
         modifier = modifier
             .height(56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                if (selected) Color.White.copy(alpha = 0.105f) else Color.Transparent
+            )
             .graphicsLayer {
                 scaleX = bubbleScale
                 scaleY = bubbleScale
