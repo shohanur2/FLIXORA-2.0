@@ -30,7 +30,6 @@
         </provider>
         <activity
             android:name=".MainActivity"
-            android:label="Flixora"
             android:exported="true"
             android:supportsPictureInPicture="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
