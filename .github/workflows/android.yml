@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - experiment/home-screen-ui
+      - fix/build-619-search-logo
 
 permissions:
   contents: read
