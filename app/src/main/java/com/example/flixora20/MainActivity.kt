@@ -854,7 +854,34 @@ private fun HomeScreen(
                         searchError = null
                         activeSearchJob = scope.launch {
                         try {
-                            val results = SparkBoxCoreRepository.searchItems(normalizedQuery, 1, 30)
+                            // Resolve common misspellings through the native title suggestion
+                            // endpoint, then merge exact and suggested-title results.
+                            val suggestedTitles = runCatching {
+                                SparkBoxCoreRepository.suggest(normalizedQuery)
+                            }.getOrDefault(emptyList())
+                            val candidateQueries = (suggestedTitles.take(3) + normalizedQuery)
+                                .map { it.trim() }
+                                .filter { it.length >= 2 }
+                                .distinctBy { it.lowercase() }
+                            val collected = linkedMapOf<String, FlixoraMediaItem>()
+                            for (candidate in candidateQueries) {
+                                val batch = runCatching {
+                                    SparkBoxCoreRepository.searchItems(candidate, 1, 30)
+                                }.getOrDefault(emptyList())
+                                batch.forEach { collected.putIfAbsent(it.id, it) }
+                                if (collected.size >= 60) break
+                            }
+                            val results = collected.values
+                                .sortedWith(
+                                    compareByDescending<FlixoraMediaItem> {
+                                        searchTitleMatchScore(normalizedQuery, it.title)
+                                    }.thenByDescending {
+                                        it.sourceSection.contains("trending", true) ||
+                                            it.sourceSection.contains("popular", true)
+                                    }.thenByDescending {
+                                        it.rating.toDoubleOrNull() ?: 0.0
+                                    }
+                                )
                             if (requestId == activeSearchRequest) {
                                 searchResults = results
                                 searchError = null
@@ -1857,14 +1884,29 @@ private fun buildHomeDisplaySections(source: List<FlixoraHomeSection>): List<Fli
             ranked = previous.ranked || section.ranked)
     }
     val originalSections = merged.values.toList()
-    val result = originalSections.toMutableList()
+    val releaseSections = originalSections.filter { section ->
+        listOf("new release", "new releases", "latest release", "latest releases")
+            .any { section.title.contains(it, ignoreCase = true) } ||
+            (section.title.contains("latest", true) && section.title.contains("movie", true)) ||
+            (section.title.contains("latest", true) && section.title.contains("series", true))
+    }
+    val releaseItems = releaseSections.flatMap { it.items }.distinctBy { it.id }
+        .sortedWith(compareByDescending<FlixoraMediaItem> {
+            releaseDateSortKey(it.releaseDate, it.year)
+        }.thenByDescending { it.rating.toDoubleOrNull() ?: 0.0 })
+    val result = originalSections.filterNot { it in releaseSections }.toMutableList()
+    if (releaseItems.isNotEmpty()) {
+        result.add(0, FlixoraHomeSection("New Releases", releaseItems, false, false))
+    }
     val allItems = originalSections.flatMap { it.items }.distinctBy { it.id }
     val animeItems = allItems.filter { browseKind(it) == "Anime" }
     fun addIfMissing(title: String, items: List<FlixoraMediaItem>, ranked: Boolean = false) {
         if (items.isEmpty() || result.any { it.title.equals(title, ignoreCase = true) }) return
         result.add(FlixoraHomeSection(title, items.distinctBy { it.id }, ranked, false))
     }
-    addIfMissing("New Anime Releases", animeItems.sortedByDescending { it.year.toIntOrNull() ?: 0 })
+    addIfMissing("New Anime Releases", animeItems.sortedByDescending {
+        releaseDateSortKey(it.releaseDate, it.year)
+    })
     val ratedAnime = animeItems.mapNotNull { item -> item.rating.toDoubleOrNull()?.let { item to it } }
         .sortedByDescending { it.second }.map { it.first }
     addIfMissing("Top Rated Anime", ratedAnime, ranked = true)
@@ -1876,7 +1918,64 @@ private fun buildHomeDisplaySections(source: List<FlixoraHomeSection>): List<Fli
         it.title.contains("release", true) || it.title.contains("new", true) }
         .flatMap { it.items }.distinctBy { it.id }
     addIfMissing("Latest Releases", latest)
-    return result
+    // Keep newly released titles ahead of evergreen/trending rows. Preserve
+    // the provider's ordering within all other sections.
+    val ordered = result.withIndex().sortedWith(
+        compareBy<IndexedValue<FlixoraHomeSection>> {
+            val title = it.value.title.lowercase()
+            when {
+                title == "new releases" -> 0
+                title.contains("new release") || title.contains("latest release") -> 1
+                title.contains("trending") || title.contains("popular") -> 2
+                else -> 3
+            }
+        }.thenBy { it.index }
+    ).map { it.value }
+    return ordered
+}
+
+private fun releaseDateSortKey(releaseDate: String, year: String): Long {
+    val digits = releaseDate.filter(Char::isDigit)
+    val dateKey = when {
+        digits.length >= 8 -> digits.take(8).toLongOrNull() ?: 0L
+        digits.length >= 4 -> digits.take(4).toLongOrNull()?.times(10_000L) ?: 0L
+        else -> 0L
+    }
+    if (dateKey > 0L) return dateKey
+    return (year.toIntOrNull() ?: 0).toLong() * 10_000L
+}
+
+private fun searchTitleMatchScore(query: String, title: String): Int {
+    fun normalize(value: String) = value.lowercase()
+        .replace(Regex("[^a-z0-9]+"), "")
+    val q = normalize(query)
+    val t = normalize(title)
+    if (q.isBlank() || t.isBlank()) return 0
+    if (t == q) return 10_000
+    if (t.startsWith(q)) return 8_000 - (t.length - q.length).coerceAtMost(500)
+    if (t.contains(q)) return 6_000 - (t.length - q.length).coerceAtMost(500)
+    val distance = levenshteinDistance(q, t.take(48))
+    val maxLength = maxOf(q.length, minOf(t.length, 48))
+    val similarity = if (maxLength == 0) 0 else ((maxLength - distance).coerceAtLeast(0) * 1000) / maxLength
+    return similarity
+}
+
+private fun levenshteinDistance(left: String, right: String): Int {
+    var previous = IntArray(right.length + 1) { it }
+    for (i in left.indices) {
+        val current = IntArray(right.length + 1)
+        current[0] = i + 1
+        for (j in right.indices) {
+            val cost = if (left[i] == right[j]) 0 else 1
+            current[j + 1] = minOf(
+                current[j] + 1,
+                previous[j + 1] + 1,
+                previous[j] + cost
+            )
+        }
+        previous = current
+    }
+    return previous[right.length]
 }
 
 @Composable
@@ -2125,8 +2224,8 @@ private fun BrowseSectorScreen(
                     ) {
                         if (item.cover.isNotBlank()) {
                             AsyncImage(
-                                model = ImageRequest.Builder(context).data(item.cover).size(360, 540)
-                                    .crossfade(false).diskCachePolicy(CachePolicy.ENABLED)
+                                model = ImageRequest.Builder(context).data(item.cover).size(600, 900)
+                                    .crossfade(true).diskCachePolicy(CachePolicy.ENABLED)
                                     .memoryCachePolicy(CachePolicy.ENABLED).build(),
                                 contentDescription = item.title,
                                 contentScale = ContentScale.Crop,
@@ -2753,8 +2852,8 @@ private fun SearchResultListRow(
                 AsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(item.cover)
-                        .size(300, 450)
-                        .crossfade(false)
+                        .size(600, 900)
+                        .crossfade(true)
                         .diskCachePolicy(CachePolicy.ENABLED)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .build(),
