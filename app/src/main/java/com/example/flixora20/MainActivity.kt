@@ -447,6 +447,7 @@ private fun HomeScreen(
     var returnToMeFromSaved by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
     var showSearch by remember { mutableStateOf(false) }
+    var showSearchResultsPage by remember { mutableStateOf(false) }
     var searchReturnCategory by remember { mutableIntStateOf(-1) }
     var showOfflineSection by remember { mutableStateOf(false) }
     var homeSections by remember { mutableStateOf<List<FlixoraHomeSection>>(emptyList()) }
@@ -605,6 +606,7 @@ private fun HomeScreen(
         selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
         selectedCategory = -1
         showSearch = false
+        showSearchResultsPage = false
         searchText = ""
         searchResults = null
         searchLoading = false
@@ -630,6 +632,7 @@ private fun HomeScreen(
             selectedItem != null -> { selectedItem = null; selectedComingSoon = false }
             showSearch -> {
                 showSearch = false
+                showSearchResultsPage = false
                 selectedCategory = searchReturnCategory
                 searchText = ""
                 searchResults = null
@@ -824,6 +827,8 @@ private fun HomeScreen(
     if (showSearch) {
         SearchScreen(
             sections = homeSections,
+            showResultsPage = showSearchResultsPage,
+            onShowResultsPageChange = { showSearchResultsPage = it },
             searchText = searchText,
             onSearchTextChange = { value ->
                 searchText = value
@@ -867,9 +872,10 @@ private fun HomeScreen(
                     }
                 }
             },
-            onItemClick = { if (hasValidatedInternet) { showSearch = false; openHomeItem(it) } else showOfflineMessage() },
+            onItemClick = { if (hasValidatedInternet) openHomeItem(it) else showOfflineMessage() },
             onBack = {
                 showSearch = false
+                showSearchResultsPage = false
                 selectedCategory = searchReturnCategory
                 searchText = ""
                 searchResults = null
@@ -2555,6 +2561,8 @@ private fun NavigationSectorScreen(
 @Composable
 private fun SearchScreen(
     sections: List<FlixoraHomeSection>,
+    showResultsPage: Boolean,
+    onShowResultsPageChange: (Boolean) -> Unit,
     searchText: String,
     onSearchTextChange: (String) -> Unit,
     searchResults: List<FlixoraMediaItem>?,
@@ -2568,7 +2576,6 @@ private fun SearchScreen(
     val context = LocalContext.current.applicationContext
     val keyboard = LocalSoftwareKeyboardController.current
     var history by remember { mutableStateOf<List<String>>(emptyList()) }
-    var showResultsPage by remember { mutableStateOf(false) }
     val allItems = remember(sections) {
         sections.filter { !it.isBanner }.flatMap { section ->
             section.items.map { if (it.sourceSection.isBlank()) it.copy(sourceSection = section.title) else it }
@@ -2599,12 +2606,12 @@ private fun SearchScreen(
         context.getSharedPreferences("flixora_search_history", Context.MODE_PRIVATE)
             .edit().putString("queries", history.joinToString("\n")).apply()
         keyboard?.hide()
-        showResultsPage = true
+        onShowResultsPageChange(true)
         if (searchResults == null) onSearch(query)
     }
 
     fun leaveSearchResults() {
-        showResultsPage = false
+        onShowResultsPageChange(false)
         onSearchTextChange("")
         keyboard?.hide()
     }
@@ -2629,7 +2636,7 @@ private fun SearchScreen(
             Box(Modifier.weight(1f)) {
                 if (searchText.isBlank()) Text("Search movies, web series, drama, anime...", color = MutedText, fontSize = 12.sp)
                 BasicTextField(value = searchText, onValueChange = { value ->
-                    showResultsPage = false
+                    onShowResultsPageChange(false)
                     onSearchTextChange(value)
                 }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -2639,7 +2646,7 @@ private fun SearchScreen(
             }
             if (searchText.isNotBlank()) Text("×", color = MainText, fontSize = 20.sp,
                 modifier = Modifier.clickable {
-                    showResultsPage = false
+                    onShowResultsPageChange(false)
                     onSearchTextChange("")
                 }.padding(horizontal = 4.dp))
             Text("Go", color = Color(0xFFD6AD55), fontWeight = FontWeight.Bold,
@@ -2712,7 +2719,9 @@ private fun SearchScreen(
                 item { ForYouSections(items = allItems, onItemClick = onItemClick) }
             }
         }
-        navigationBar()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            navigationBar()
+        }
     }
 }
 
