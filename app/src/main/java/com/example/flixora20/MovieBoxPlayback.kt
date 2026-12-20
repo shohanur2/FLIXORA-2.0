@@ -501,46 +501,47 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
 
     LaunchedEffect(player, item.id, activePlaybackSeason, activePlaybackEpisode) {
-        val currentPlayer = player
+        // Do not keep a polling coroutine alive when no player is attached.
+        val currentPlayer = player ?: return@LaunchedEffect
         val hostActivity = activity as? MainActivity
         hostActivity?.setActivePlayer(currentPlayer)
-        if (currentPlayer != null && hostActivity?.shouldStartPlayback() == false) {
+        if (hostActivity?.shouldStartPlayback() == false) {
             currentPlayer.pause()
         }
         var lastHistoryWriteAt = 0L
-        var wasPlaying = currentPlayer?.isPlaying == true
-        while (true) {
-            player?.let { active ->
-                val actualPosition = active.currentPosition.coerceAtLeast(0L)
-                val now = android.os.SystemClock.elapsedRealtime()
-                val pending = pendingSeekPosition
-                if (pending != null) {
-                    val difference = kotlin.math.abs(actualPosition - pending)
-                    if (difference <= 2_500L || now - pendingSeekStartedAt >= 6_000L) {
-                        pendingSeekPosition = null
-                        playbackPosition = actualPosition
-                    } else {
-                        playbackPosition = pending
-                    }
-                } else if (!isScrubbing) {
+        var wasPlaying = currentPlayer.isPlaying
+        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            val actualPosition = currentPlayer.currentPosition.coerceAtLeast(0L)
+            val now = android.os.SystemClock.elapsedRealtime()
+            val pending = pendingSeekPosition
+            if (pending != null) {
+                val difference = kotlin.math.abs(actualPosition - pending)
+                if (difference <= 2_500L || now - pendingSeekStartedAt >= 6_000L) {
+                    pendingSeekPosition = null
                     playbackPosition = actualPosition
+                } else {
+                    playbackPosition = pending
                 }
-                playbackDuration = active.duration.takeIf { it > 0L } ?: 0L
-                val isNowPlaying = active.isPlaying
-                playing = isNowPlaying
-                // Persist progress every five seconds while playing, and once when
-                // playback pauses. This avoids rewriting the full history JSON each second.
-                if (playbackDuration > 0L &&
-                    ((isNowPlaying && now - lastHistoryWriteAt >= 5_000L) ||
-                        (wasPlaying && !isNowPlaying))
-                ) {
-                    onPlaybackProgress(item, playbackPosition, playbackDuration, activePlaybackSeason, activePlaybackEpisode)
-                    FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, playbackPosition, playbackDuration)
-                    lastHistoryWriteAt = now
-                }
-                wasPlaying = isNowPlaying
+            } else if (!isScrubbing) {
+                playbackPosition = actualPosition
             }
-            kotlinx.coroutines.delay(350)
+            playbackDuration = currentPlayer.duration.takeIf { it > 0L } ?: 0L
+            val isNowPlaying = currentPlayer.isPlaying
+            playing = isNowPlaying
+            // Persist progress every five seconds while playing, and once when
+            // playback pauses. Avoid rewriting watch history on every UI tick.
+            if (playbackDuration > 0L &&
+                ((isNowPlaying && now - lastHistoryWriteAt >= 5_000L) ||
+                    (wasPlaying && !isNowPlaying))
+            ) {
+                onPlaybackProgress(item, playbackPosition, playbackDuration, activePlaybackSeason, activePlaybackEpisode)
+                FlixoraEpisodeResume.update(context, item.id, activePlaybackSeason, activePlaybackEpisode, playbackPosition, playbackDuration)
+                lastHistoryWriteAt = now
+            }
+            wasPlaying = isNowPlaying
+            // A one-second UI/progress refresh is sufficient for the seekbar;
+            // when paused, back off further to reduce idle work and recompositions.
+            kotlinx.coroutines.delay(if (isNowPlaying) 1_000L else 2_000L)
         }
     }
 
