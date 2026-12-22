@@ -25,6 +25,9 @@ import android.content.pm.ActivityInfo
 import android.app.Activity
 import android.os.SystemClock
 import android.media.AudioManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -117,6 +120,7 @@ import androidx.media3.ui.PlayerView
 import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
 import com.example.flixora20.data.MovieLinkBdPlaybackRepository
+import com.example.flixora20.data.Play4uPlaybackRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
@@ -435,6 +439,29 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var resolveRequestToken by remember(item.id) { mutableStateOf(0) }
     var player by remember(item.id) { mutableStateOf(existingSession?.player) }
     val audioBoostController = remember(context) { PlayerSystemVolumeController(context) }
+    val play4uWebView = remember(context) {
+        WebView(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadsImagesAutomatically = true
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest
+                ): Boolean = !request.url.scheme.equals("https", ignoreCase = true)
+            }
+        }
+    }
+    DisposableEffect(play4uWebView) {
+        onDispose {
+            play4uWebView.stopLoading()
+            play4uWebView.loadUrl("about:blank")
+            play4uWebView.destroy()
+        }
+    }
     DisposableEffect(audioBoostController) {
         onDispose { audioBoostController?.release() }
     }
@@ -589,10 +616,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             val activeResult = if (nativeStreams.isNotEmpty()) {
                 nativeFastResult
             } else {
-                runCatching {
+                val movieLinkResult = runCatching {
                     MovieLinkBdPlaybackRepository.resolve(item.title, item.isSeries, season, episode)
                 }.onFailure { failure ->
-                    android.util.Log.w("FLIXORA_PLAYER", "Alternate playback source unavailable", failure)
+                    android.util.Log.w("FLIXORA_PLAYER", "MovieLinkBD playback source unavailable", failure)
+                }.getOrNull()
+                movieLinkResult ?: runCatching {
+                    Play4uPlaybackRepository.resolve(item.title, item.year, item.isSeries, season, episode)
+                }.onFailure { failure ->
+                    android.util.Log.w("FLIXORA_PLAYER", "Play4U playback source unavailable", failure)
                 }.getOrNull()
             } ?: throw IllegalStateException("No playable source returned a stream.")
             val fastStreams = if (nativeStreams.isNotEmpty()) nativeStreams else parsePlayerStreams(activeResult)
@@ -607,6 +639,20 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             activePlaybackEpisode = episode
             streamRevision += 1
             loading = false
+
+            // Add Play4U as a selectable in-app provider without delaying the first frame.
+            // If it was already used as the startup fallback, it is already in fastStreams.
+            if (fastStreams.none { it.kind.equals("webview", ignoreCase = true) }) scope.launch {
+                val play4uResult = runCatching {
+                    Play4uPlaybackRepository.resolve(item.title, item.year, item.isSeries, season, episode)
+                }.onFailure { failure ->
+                    android.util.Log.w("FLIXORA_PLAYER", "Play4U provider lookup unavailable", failure)
+                }.getOrNull() ?: return@launch
+                val play4uStreams = parsePlayerStreams(play4uResult)
+                if (requestToken == resolveRequestToken && play4uStreams.isNotEmpty()) {
+                    streams = (streams + play4uStreams).distinctBy { it.url }
+                }
+            }
 
             // Preserve the fast first frame. MovieBox resource enrichment runs
             // only when its native source was the one that supplied playback.
@@ -775,6 +821,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     LaunchedEffect(selectedStream, streamRevision) {
         if (hasRestoredPlayer && streamRevision == (existingSession?.streamRevision ?: streamRevision)) return@LaunchedEffect
         val stream = selectedStream ?: return@LaunchedEffect
+        if (stream.kind.equals("webview", ignoreCase = true)) {
+            player?.pause()
+            player = null
+            return@LaunchedEffect
+        }
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
@@ -1905,6 +1956,15 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         color = Color(0xFFFFC857),
                         fontSize = 11.sp,
                         modifier = Modifier.align(Alignment.Center).padding(18.dp)
+                    )
+                }
+                selectedStream?.takeIf { it.kind.equals("webview", ignoreCase = true) }?.let { webStream ->
+                    AndroidView(
+                        factory = { play4uWebView },
+                        update = { view ->
+                            if (view.url != webStream.url) view.loadUrl(webStream.url)
+                        },
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
