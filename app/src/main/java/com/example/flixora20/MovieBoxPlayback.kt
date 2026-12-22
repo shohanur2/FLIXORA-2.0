@@ -116,6 +116,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
+import com.example.flixora20.data.MovieLinkBdPlaybackRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
@@ -565,27 +566,38 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             pendingSeekStartedAt = 0L
         }
         try {
-            val detail = playbackDetail
-                ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
-            val fastResult = try {
-                SparkBoxCoreRepository.streamsFast(detail, season, episode, item.isSeries)
-            } catch (firstFailure: Exception) {
-                android.util.Log.w(
-                    "FLIXORA_PLAYER",
-                    "Fast Original stream request failed; refreshing once",
-                    firstFailure
-                )
-                SparkBoxCoreRepository.streamsFast(
-                    detail, season, episode, item.isSeries, forceRefresh = true
-                )
-            }
+            val detail = runCatching {
+                playbackDetail ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
+            }.getOrNull()
+            val nativeFastResult = if (detail != null) {
+                runCatching {
+                    SparkBoxCoreRepository.streamsFast(detail, season, episode, item.isSeries)
+                }.recoverCatching { firstFailure ->
+                    android.util.Log.w(
+                        "FLIXORA_PLAYER",
+                        "Fast Original stream request failed; refreshing once",
+                        firstFailure
+                    )
+                    SparkBoxCoreRepository.streamsFast(
+                        detail, season, episode, item.isSeries, forceRefresh = true
+                    )
+                }.getOrNull()
+            } else null
             if (requestToken != resolveRequestToken) return
 
-            val fastStreams = parsePlayerStreams(fastResult)
-            if (fastStreams.isEmpty()) {
-                throw IllegalStateException("MovieBox returned no playable Original stream.")
-            }
-            val fastSubtitles = parsePlayerSubtitles(fastResult)
+            val nativeStreams = nativeFastResult?.let(::parsePlayerStreams).orEmpty()
+            val activeResult = if (nativeStreams.isNotEmpty()) {
+                nativeFastResult
+            } else {
+                runCatching {
+                    MovieLinkBdPlaybackRepository.resolve(item.title, item.isSeries, season, episode)
+                }.onFailure { failure ->
+                    android.util.Log.w("FLIXORA_PLAYER", "Alternate playback source unavailable", failure)
+                }.getOrNull()
+            } ?: throw IllegalStateException("No playable source returned a stream.")
+            val fastStreams = if (nativeStreams.isNotEmpty()) nativeStreams else parsePlayerStreams(activeResult)
+            if (fastStreams.isEmpty()) throw IllegalStateException("No playable stream was found.")
+            val fastSubtitles = parsePlayerSubtitles(activeResult)
             streams = fastStreams
             subtitles = fastSubtitles
             selectedStream = fastStreams.firstOrNull {
@@ -596,10 +608,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             streamRevision += 1
             loading = false
 
-            // Build 1685 starts the Original video first. Full dub, quality and
-            // external-caption discovery runs only after the first stream is ready.
+            // Preserve the fast first frame. MovieBox resource enrichment runs
+            // only when its native source was the one that supplied playback.
             val subtitleRequestRevision = streamRevision
-            scope.launch {
+            if (detail != null && nativeStreams.isNotEmpty()) scope.launch {
                 val fullResult = runCatching {
                     SparkBoxCoreRepository.streams(detail, season, episode, item.isSeries)
                 }.getOrNull() ?: return@launch
