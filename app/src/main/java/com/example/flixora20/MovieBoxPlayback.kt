@@ -825,6 +825,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             player?.pause()
             player = null
             return@LaunchedEffect
+        } else {
+            play4uWebView.onPause()
+            play4uWebView.stopLoading()
+            if (play4uWebView.url != null && play4uWebView.url != "about:blank") {
+                play4uWebView.loadUrl("about:blank")
+            }
         }
         runCatching {
             val httpFactory = DefaultHttpDataSource.Factory()
