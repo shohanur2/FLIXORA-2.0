@@ -8,6 +8,9 @@ on:
       - experiment/home-screen-ui
       - fix/build-619-search-logo
       - feature/multi-source-playback
+  pull_request:
+    branches:
+      - fix/build-619-search-logo
 
 permissions:
   contents: read
