@@ -60,7 +60,7 @@ object MovieLinkBdPlaybackRepository {
             val c = source[i]
             if (quoted) {
                 if (escaped) escaped = false
-                else if (c == '\\\\') escaped = true
+                else if (c == '\\') escaped = true
                 else if (c == '"') quoted = false
             } else {
                 when (c) {
@@ -80,6 +80,7 @@ object MovieLinkBdPlaybackRepository {
         raw.startsWith("https://", true) -> raw
         raw.startsWith("//") -> "https:$raw"
         raw.startsWith("/") -> BASE + raw
+        raw.isNotBlank() -> "$BASE/${raw.trimStart('/')}"
         else -> ""
     }
 
@@ -133,7 +134,8 @@ object MovieLinkBdPlaybackRepository {
                     ?: throw IllegalStateException("Requested episode unavailable on MovieLinkBD")
             } else payload
             val links = JSONArray()
-            val referer = iframeUrl.substringBefore('/', iframeUrl.indexOf("://") + 3) + "/"
+            val parsedPlayerUrl = URL(iframeUrl)
+            val referer = "${parsedPlayerUrl.protocol}://${parsedPlayerUrl.host}/"
             val mp4 = chosen.optString("mp4").trim()
             val hls = chosen.optString("master").trim()
             fun add(url: String, label: String, quality: String, kind: String) {
