@@ -819,7 +819,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     }
 
     LaunchedEffect(selectedStream, streamRevision) {
-        if (hasRestoredPlayer && streamRevision == (existingSession?.streamRevision ?: streamRevision)) return@LaunchedEffect
+        if (hasRestoredPlayer && streamRevision == (existingSession?.streamRevision ?: streamRevision) && selectedStream == existingSession?.selectedStream) return@LaunchedEffect
         val stream = selectedStream ?: return@LaunchedEffect
         if (stream.kind.equals("webview", ignoreCase = true)) {
             player?.pause()
