@@ -116,7 +116,8 @@ object MovieLinkBdPlaybackRepository {
     suspend fun resolve(title: String, isSeries: Boolean, season: Int, episode: Int): JSONObject =
         withContext(Dispatchers.IO) {
             val detailUrl = findDetailUrl(title)
-            val detailHtml = get(detailUrl)
+            val detailPageUrl = URL(detailUrl)
+            val detailHtml = get(detailUrl, "${detailPageUrl.protocol}://${detailPageUrl.host}/")
             val iframeRaw = Regex("<iframe[^>]+src=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
                 .find(detailHtml)?.groupValues?.getOrNull(1).orEmpty()
             val iframeUrl = absolute(iframeRaw)
