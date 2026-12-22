@@ -77,7 +77,7 @@ object MovieLinkBdPlaybackRepository {
     }
 
     private fun absolute(raw: String): String = when {
-        raw.startsWith("https://", true) -> raw
+        raw.startsWith("https://", true) || raw.startsWith("http://", true) -> raw
         raw.startsWith("//") -> "https:$raw"
         raw.startsWith("/") -> BASE + raw
         raw.isNotBlank() -> "$BASE/${raw.trimStart('/')}"
