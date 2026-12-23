@@ -401,7 +401,7 @@ private fun parseSportsM3u(source: String): List<SportsChannel> {
                 val comma = line.lastIndexOf(',')
                 name = if (comma >= 0) line.substring(comma + 1).trim() else "Live Channel"
                 fun attr(key: String): String? =
-                    Regex("""(?:^|\\s)$key=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+                    Regex("""(?:^|\s)$key=["']([^"']*)["']""", RegexOption.IGNORE_CASE)
                         .find(line)?.groupValues?.getOrNull(1)
                 group = attr("group-title")?.ifBlank { null } ?: "Live TV"
                 logo = attr("tvg-logo").orEmpty()
