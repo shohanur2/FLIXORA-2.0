@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,10 +90,6 @@ internal fun PlatformHubScreen(
     onBack: () -> Unit,
     onItemClick: (FlixoraMediaItem) -> Unit
 ) {
-    val context = LocalContext.current
-    val imageLoader = remember {
-        ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
-    }
     val brand = remember(platform) { platformBrands.firstOrNull { it.name == platform } ?: platformBrands.first() }
     val allItems = remember(sections) { sections.flatMap { it.items }.distinctBy { it.id } }
     val categoryPool = remember(allItems, brand) {
@@ -212,10 +207,6 @@ internal fun PlatformHubScreen(
                 }.distinctBy { it.id }.take(14)
             }
             if (matching.isNotEmpty()) PlatformPosterRow(category, matching, onItemClick)
-        }
-        items(sections.filter { it.items.isNotEmpty() && !it.ranked }, key = { "${brand.name}:source:${it.title}" }) { section ->
-            val categoryItems = section.items.distinctBy { it.id }
-            if (categoryItems.isNotEmpty()) PlatformPosterRow(section.title, categoryItems, onItemClick)
         }
     }
 }
