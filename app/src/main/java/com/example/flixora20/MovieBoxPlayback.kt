@@ -309,19 +309,34 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
                 "dub", "dubLanguage", "dub_language", "audioTrack", "audio_track",
                 "trackLanguage", "track_language", "locale", "srclang"
             )
+            // Provider metadata is not consistent: language can be nested several
+            // levels deep (for example audio.track.language or audio[0].lang).
+            // Walk language-related fields recursively instead of assuming one shape.
             fun readLanguageValue(value: Any?): List<String> = when (value) {
                 is JSONObject -> {
-                    val keys = listOf("name", "label", "language", "lang", "code", "iso639", "locale", "title")
-                    keys.flatMap { key ->
-                        if (value.has(key)) readLanguageValue(value.opt(key)) else emptyList()
+                    val found = mutableListOf<String>()
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val child = value.opt(key)
+                        if (key.contains(Regex("(?i)(lang|locale|iso.?639|dub|audio.?track|track.?lang)"))) {
+                            found += readLanguageValue(child)
+                        } else if (child is JSONObject || child is JSONArray) {
+                            found += readLanguageValue(child)
+                        }
                     }
+                    found
+                }
+                is JSONArray -> buildList {
+                    for (index in 0 until value.length()) addAll(readLanguageValue(value.opt(index)))
                 }
                 null -> emptyList()
                 else -> value.toString().trim().takeIf { it.isNotBlank() && it != "null" }?.let(::listOf).orEmpty()
             }
             val metadataCandidates = languageKeys
                 .filter { link.has(it) }
-                .flatMap { key -> readLanguageValue(link.opt(key)) }
+                .flatMap { key -> readLanguageValue(link.opt(key)) } +
+                readLanguageValue(link)
             val descriptiveCandidates = listOf("name", "title", "trackName", "track_name", "audio", "label", "source")
                 .filter { link.has(it) }
                 .flatMap { key -> readLanguageValue(link.opt(key)) }
