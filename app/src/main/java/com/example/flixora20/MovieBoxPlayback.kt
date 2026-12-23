@@ -2556,7 +2556,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         itemsIndexed(
-                            recommendedItems,
+                            recommendedItems.take(12),
                             key = { _, related -> "player-recommended-${related.id}" }
                         ) { index, related ->
                             Column(
