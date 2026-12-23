@@ -298,7 +298,6 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
                 }
             }
             val label = link.optString("label")
-            val labelLanguage = label.split(" · ").firstOrNull().orEmpty().trim()
             val labelQuality = label.split(" · ").drop(1).joinToString(" · ").trim()
             // MovieBox responses use several different shapes for audio metadata.
             // Read explicit language/audio fields first, then inspect nested track
