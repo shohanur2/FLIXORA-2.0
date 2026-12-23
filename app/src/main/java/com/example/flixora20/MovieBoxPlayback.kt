@@ -508,7 +508,10 @@ fun MovieBoxDetailsScreen(
         ?.takeIf { !it.isNullOrBlank() } ?: item.description
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(gradientTop, gradientMiddle, gradientBottom))).statusBarsPadding()
+        modifier = Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(gradientTop, gradientMiddle, gradientBottom)))
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
@@ -548,13 +551,9 @@ fun MovieBoxDetailsScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(if (item.isSeries) "Series" else "Movie", color = PlayerMuted, fontSize = 12.sp, fontFamily = PlayerRoboto)
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                description.ifBlank { if (loading) "Loading details…" else "No description available." },
-                color = PlayerMuted,
-                fontSize = 14.sp
-            )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+            // Keep the primary action above long descriptions so it is immediately
+            // reachable for every content type, including long Bangla drama synopses.
             Box(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                     .background(Color.White).clickable(onClick = onPlay).padding(15.dp),
@@ -562,6 +561,12 @@ fun MovieBoxDetailsScreen(
             ) {
                 Text("▶  Watch Now", color = PlayerBackground, fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                description.ifBlank { if (loading) "Loading details…" else "No description available." },
+                color = PlayerMuted,
+                fontSize = 14.sp
+            )
             if (detail?.optJSONArray("dubs")?.length()?.let { it > 0 } == true) {
                 Spacer(Modifier.height(16.dp))
                 Text("Available audio versions", color = PlayerText, fontWeight = FontWeight.SemiBold)
@@ -2127,14 +2132,18 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = playerContentHorizontalPadding, vertical = 13.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         item.title,
                         color = PlayerText,
                         fontSize = playerContentTitleSize,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = PlayerRoboto,
-                        maxLines = 1,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
@@ -2169,7 +2178,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         color = PlayerMuted,
                         fontSize = 12.sp,
                         fontFamily = PlayerRoboto,
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
                 val playerInfoDescription = item.description.ifBlank {
