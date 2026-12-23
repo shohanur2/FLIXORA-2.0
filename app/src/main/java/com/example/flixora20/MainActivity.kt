@@ -603,7 +603,7 @@ private fun HomeScreen(
         returnToMeFromSaved = false
         selectedNavigation = index.coerceIn(0, 4)
         showMeSettings = false
-        selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
+        selectedBrowseCategory = null
         selectedCategory = -1
         showSearch = false
         showSearchResultsPage = false
@@ -811,6 +811,22 @@ private fun HomeScreen(
             initialCategory = selectedBrowseCategory!!,
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
             onItemClick = { if (hasValidatedInternet) { selectedBrowseCategory = null; openHomeItem(it) } else showOfflineMessage() },
+            navigationBar = {
+                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
+            }
+        )
+        MiniPlayerLayer(
+            session = miniPlayerSession,
+            isSystemPipMode = isSystemPipMode,
+            onExpand = expandMiniPlayer,
+            onClose = closeMiniPlayer
+        )
+        return
+    }
+
+    if (selectedNavigation == 1 && selectedItem == null) {
+        SportsScreen(
+            onBack = { selectedNavigation = 0 },
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
@@ -2345,7 +2361,7 @@ private fun BottomNavigationBar(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
-        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Sports", "Sports") { onNavigate(1) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
@@ -3040,22 +3056,11 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
         fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * sx, y * sy)
         val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
         when (label) {
-            "Browser" -> {
-                drawRoundRect(
-                    iconColor,
-                    topLeft = p(2.5f, 5f),
-                    size = androidx.compose.ui.geometry.Size(19f * sx, 13.5f * sy),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f * sx, 2.5f * sy),
-                    style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else stroke
-                )
-                if (selected) {
-                    drawLine(cutoutColor, p(8f, 12f), p(16f, 12f), strokeWidth = 1.5.dp.toPx())
-                }
-                drawLine(iconColor, p(8f, 18.5f), p(16f, 18.5f), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(10f, 18.5f), p(9f, 21f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(14f, 18.5f), p(15f, 21f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(8f, 5f), p(5f, 2.5f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(16f, 5f), p(19f, 2.5f), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+            "Sports" -> {
+                drawCircle(iconColor, radius = 8.5f * sx, center = p(12f, 12f), style = stroke)
+                drawLine(iconColor, p(4.5f, 7f), p(19.5f, 17f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(4.5f, 17f), p(19.5f, 7f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(iconColor, p(12f, 3.5f), p(12f, 20.5f), strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round)
             }
             "Saved" -> {
                 drawRoundRect(
