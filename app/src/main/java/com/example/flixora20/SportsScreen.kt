@@ -75,7 +75,7 @@ private object SportsPlaylistRepository {
                     var language = ""
                     var tvgId = ""
                     fun attribute(line: String, key: String): String =
-                        Regex("""(?:^|\\s)${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
+                        Regex("""(?:^|\s)${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
                             .find(line)?.groupValues?.getOrNull(1).orEmpty()
                     body.lineSequence().forEach { raw ->
                         val line = raw.trim().removePrefix("\uFEFF")
