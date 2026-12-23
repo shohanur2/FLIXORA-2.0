@@ -81,6 +81,7 @@ internal object MovieBoxWebPlaybackResolver {
                     .put("quality", quality)
                     .put("resolution", resolution ?: 0)
                     .put("language", "Original")
+                    .put("streamId", stream.opt("id")?.toString().orEmpty())
                     .put("headers", headers))
             }
             accepted.sortByDescending { it.optInt("resolution") }
@@ -89,11 +90,7 @@ internal object MovieBoxWebPlaybackResolver {
             }
 
             val subtitles = JSONArray()
-            val streamId = rawStreams.optJSONObject(0)?.let {
-                listOf("id", "streamId").firstNotNullOfOrNull { key ->
-                    it.opt(key)?.toString()?.takeIf { value -> value.isNotBlank() && value != "null" }
-                }
-            }.orEmpty()
+            val streamId = accepted.firstOrNull()?.optString("streamId").orEmpty()
             if (streamId.isNotBlank()) {
                 val captionJson = getJson(
                     "/wefeed-h5api-bff/subject/caption?subjectId=${encode(subjectId)}&id=${encode(streamId)}",
@@ -243,8 +240,6 @@ internal object MovieBoxWebPlaybackResolver {
         "Origin" to ORIGIN,
         "User-Agent" to USER_AGENT
     )
-
-    private data class HttpResult(val status: Int, val xUser: String, val body: String)
 
     private fun request(
         url: String,
