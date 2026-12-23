@@ -412,7 +412,6 @@ fun MovieBoxDetailsScreen(
             var season = if (item.isSeries) saved?.season?.takeIf { it > 0 } ?: 1 else 0
             var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
             if (seasonRequest != null) {
-                val available = seasonRequest.optJSONArray("unused")
                 val matching = (0 until seasonRequest.length()).mapNotNull { index ->
                     seasonRequest.optJSONObject(index)
                 }
