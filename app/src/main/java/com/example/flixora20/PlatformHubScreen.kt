@@ -23,57 +23,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.decode.SvgDecoder
 import com.example.flixora20.data.FlixoraHomeSection
 import com.example.flixora20.data.FlixoraMediaItem
 
 private data class PlatformBrand(
     val name: String,
-    val iconSlug: String,
-    val tint: String,
+    val faviconDomain: String,
     val colors: List<Color>,
     val categories: List<String>
 )
 
 private val platformBrands = listOf(
-    PlatformBrand("Netflix", "netflix", "E50914", listOf(Color(0xFF280508), Color(0xFFE50914)),
-        listOf("Top Movies", "New Movies", "Action", "Comedy", "Drama", "Sci-Fi", "Anime", "Popular Series")),
-    PlatformBrand("Prime Video", "primevideo", "00A8E1", listOf(Color(0xFF061C35), Color(0xFF0878D1)),
-        listOf("Top Movies", "New Movies", "Action & Adventure", "Thriller", "Drama", "Sci-Fi", "Comedy", "Popular Series")),
-    PlatformBrand("Disney+", "disneyplus", "FFFFFF", listOf(Color(0xFF07112F), Color(0xFF244A9B)),
-        listOf("Top Movies", "Family", "Animation", "Adventure", "Sci-Fi", "Fantasy", "Comedy", "Popular Series")),
-    PlatformBrand("Apple TV+", "appletv", "FFFFFF", listOf(Color(0xFF17171B), Color(0xFF55555D)),
-        listOf("Top Movies", "New Movies", "Drama", "Sci-Fi", "Thriller", "Comedy", "Documentary", "Popular Series")),
-    PlatformBrand("Hulu", "hulu", "1CE783", listOf(Color(0xFF062619), Color(0xFF159B5B)),
-        listOf("Top Movies", "New Movies", "Drama", "Comedy", "Crime", "Horror", "Sci-Fi", "Popular Series")),
-    PlatformBrand("Max", "hbo", "FFFFFF", listOf(Color(0xFF17122D), Color(0xFF5540A0)),
-        listOf("Top Movies", "New Movies", "Drama", "Crime", "Action", "Thriller", "Comedy", "Popular Series")),
-    PlatformBrand("Paramount+", "paramountplus", "FFFFFF", listOf(Color(0xFF071A3A), Color(0xFF1269B0)),
-        listOf("Top Movies", "Action", "Adventure", "Comedy", "Drama", "Family", "Sci-Fi", "Popular Series")),
-    PlatformBrand("Peacock", "peacock", "F9C80E", listOf(Color(0xFF171717), Color(0xFF4A4A4A)),
-        listOf("Top Movies", "New Movies", "Comedy", "Drama", "Crime", "Reality", "Thriller", "Popular Series")),
-    PlatformBrand("Crunchyroll", "crunchyroll", "F47521", listOf(Color(0xFF351600), Color(0xFFF47521)),
-        listOf("Anime", "Top Anime", "Action Anime", "Adventure Anime", "Fantasy Anime", "Romance Anime", "New Anime", "Anime Series")),
-    PlatformBrand("ZEE5", "zee5", "8230C6", listOf(Color(0xFF26103D), Color(0xFF8230C6)),
-        listOf("Top Movies", "New Movies", "Drama", "Comedy", "Action", "Thriller", "Romance", "Popular Series")),
-    PlatformBrand("hoichoi", "hoichoi", "F4A900", listOf(Color(0xFF351F00), Color(0xFFB87500)),
-        listOf("Top Movies", "New Movies", "Bengali Drama", "Thriller", "Crime", "Comedy", "Romance", "Popular Series")),
-    PlatformBrand("Sony LIV", "sonyliv", "FFFFFF", listOf(Color(0xFF16102E), Color(0xFF6542B8)),
-        listOf("Top Movies", "New Movies", "Action", "Drama", "Crime", "Thriller", "Comedy", "Popular Series")),
-    PlatformBrand("JioHotstar", "hotstar", "1D9BF0", listOf(Color(0xFF071A36), Color(0xFF1465B8)),
-        listOf("Top Movies", "New Movies", "Action", "Drama", "Comedy", "Family", "Animation", "Popular Series")),
-    PlatformBrand("Pika Show", "pika", "D6AD45", listOf(Color(0xFF29231A), Color(0xFF9B772D)),
-        listOf("Top Movies", "New Movies", "Action", "Comedy", "Drama", "Sci-Fi", "Anime", "Popular Series"))
+    PlatformBrand("Netflix", "netflix.com", listOf(Color(0xFF280508), Color(0xFFE50914)), listOf("Top Movies", "New Movies", "Action", "Comedy", "Drama", "Sci-Fi", "Anime", "Popular Series")),
+    PlatformBrand("Prime Video", "primevideo.com", listOf(Color(0xFF061C35), Color(0xFF0878D1)), listOf("Top Movies", "New Movies", "Action & Adventure", "Thriller", "Drama", "Sci-Fi", "Comedy", "Popular Series")),
+    PlatformBrand("Disney+", "disneyplus.com", listOf(Color(0xFF07112F), Color(0xFF244A9B)), listOf("Top Movies", "Family", "Animation", "Adventure", "Sci-Fi", "Fantasy", "Comedy", "Popular Series")),
+    PlatformBrand("Apple TV+", "tv.apple.com", listOf(Color(0xFF17171B), Color(0xFF55555D)), listOf("Top Movies", "New Movies", "Drama", "Sci-Fi", "Thriller", "Comedy", "Documentary", "Popular Series")),
+    PlatformBrand("Hulu", "hulu.com", listOf(Color(0xFF062619), Color(0xFF159B5B)), listOf("Top Movies", "New Movies", "Drama", "Comedy", "Crime", "Horror", "Sci-Fi", "Popular Series")),
+    PlatformBrand("Max", "max.com", listOf(Color(0xFF17122D), Color(0xFF5540A0)), listOf("Top Movies", "New Movies", "Drama", "Crime", "Action", "Thriller", "Comedy", "Popular Series")),
+    PlatformBrand("Paramount+", "paramountplus.com", listOf(Color(0xFF071A3A), Color(0xFF1269B0)), listOf("Top Movies", "Action", "Adventure", "Comedy", "Drama", "Family", "Sci-Fi", "Popular Series")),
+    PlatformBrand("Peacock", "peacocktv.com", listOf(Color(0xFF171717), Color(0xFF4A4A4A)), listOf("Top Movies", "New Movies", "Comedy", "Drama", "Crime", "Reality", "Thriller", "Popular Series")),
+    PlatformBrand("Crunchyroll", "crunchyroll.com", listOf(Color(0xFF351600), Color(0xFFF47521)), listOf("Anime", "Top Anime", "Action Anime", "Adventure Anime", "Fantasy Anime", "Romance Anime", "New Anime", "Anime Series")),
+    PlatformBrand("ZEE5", "zee5.com", listOf(Color(0xFF26103D), Color(0xFF8230C6)), listOf("Top Movies", "New Movies", "Drama", "Comedy", "Action", "Thriller", "Romance", "Popular Series")),
+    PlatformBrand("hoichoi", "hoichoi.tv", listOf(Color(0xFF351F00), Color(0xFFB87500)), listOf("Top Movies", "New Movies", "Bengali Drama", "Thriller", "Crime", "Comedy", "Romance", "Popular Series")),
+    PlatformBrand("Sony LIV", "sonyliv.com", listOf(Color(0xFF16102E), Color(0xFF6542B8)), listOf("Top Movies", "New Movies", "Action", "Drama", "Crime", "Thriller", "Comedy", "Popular Series")),
+    PlatformBrand("JioHotstar", "hotstar.com", listOf(Color(0xFF071A36), Color(0xFF1465B8)), listOf("Top Movies", "New Movies", "Action", "Drama", "Comedy", "Family", "Animation", "Popular Series")),
+    PlatformBrand("Tubi", "tubitv.com", listOf(Color(0xFF102B1B), Color(0xFF35A853)), listOf("Top Movies", "New Movies", "Action", "Comedy", "Horror", "Sci-Fi", "Drama", "Popular Series")),
+    PlatformBrand("MUBI", "mubi.com", listOf(Color(0xFF071B36), Color(0xFF1457A5)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Documentary", "Thriller", "Comedy")),
+    PlatformBrand("Bilibili", "bilibili.com", listOf(Color(0xFF062C4C), Color(0xFF00A1D6)), listOf("Anime", "Top Anime", "Action Anime", "Comedy", "Adventure", "Drama", "New Anime")),
+    PlatformBrand("Viu", "viu.com", listOf(Color(0xFF271018), Color(0xFFE7B51D)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Comedy", "Thriller", "Popular Series")),
+    PlatformBrand("iQIYI", "iq.com", listOf(Color(0xFF063A2C), Color(0xFF00B88A)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Action", "Fantasy", "Anime", "Popular Series")),
+    PlatformBrand("WeTV", "wetv.vip", listOf(Color(0xFF062E4A), Color(0xFF00A9E0)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Comedy", "Action", "Anime", "Popular Series"))
 )
 
 @Composable
 internal fun PlatformLogoStrip(onPlatformClick: (String) -> Unit) {
-    val context = LocalContext.current
-    val imageLoader = remember {
-        ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
-    }
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -89,17 +73,12 @@ internal fun PlatformLogoStrip(onPlatformClick: (String) -> Unit) {
                     .clickable { onPlatformClick(brand.name) },
                 contentAlignment = Alignment.Center
             ) {
-                if (brand.iconSlug == "pika") {
-                    Text("PIKA", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                } else {
-                    AsyncImage(
-                        model = "https://cdn.simpleicons.org/${brand.iconSlug}/${brand.tint}",
-                        contentDescription = "${brand.name} logo",
-                        imageLoader = imageLoader,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth(.72f).height(34.dp)
-                    )
-                }
+                AsyncImage(
+                    model = "https://www.google.com/s2/favicons?domain=${brand.faviconDomain}&sz=128",
+                    contentDescription = "${brand.name} official site icon",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(38.dp)
+                )
             }
         }
     }
@@ -118,8 +97,17 @@ internal fun PlatformHubScreen(
     }
     val brand = remember(platform) { platformBrands.firstOrNull { it.name == platform } ?: platformBrands.first() }
     val allItems = remember(sections) { sections.flatMap { it.items }.distinctBy { it.id } }
-    val movies = remember(allItems) { allItems.filter { !it.isSeries } }
-    val shows = remember(allItems) { allItems.filter { it.isSeries } }
+    val categoryPool = remember(allItems, brand) {
+        val wanted = brand.categories.flatMap { category -> category.lowercase().split(" ", "&", "/", "-") }
+            .filter { it.length > 2 && it !in setOf("and", "new", "top", "popular", "series", "shows", "anime") }.toSet()
+        allItems.filter { item ->
+            val metadata = "${item.genre} ${item.sourceSection}".lowercase()
+            wanted.any { metadata.contains(it) } ||
+                (brand.name in setOf("Crunchyroll", "Bilibili") && metadata.contains("anime"))
+        }
+    }
+    val movies = remember(categoryPool) { categoryPool.filter { !it.isSeries } }
+    val shows = remember(categoryPool) { categoryPool.filter { it.isSeries } }
     val hero = remember(allItems, brand) {
         val preferred = when {
             brand.name == "Crunchyroll" -> allItems.filter { it.genre.contains("anime", true) || it.sourceSection.contains("anime", true) }
@@ -159,17 +147,14 @@ internal fun PlatformHubScreen(
                 ) {
                     Text("‹", color = Color.White, fontSize = 34.sp,
                         modifier = Modifier.clickable(onClick = onBack).padding(end = 16.dp))
-                    if (brand.iconSlug != "pika") {
-                        AsyncImage(
-                            model = "https://cdn.simpleicons.org/${brand.iconSlug}/${brand.tint}",
-                            contentDescription = "${brand.name} logo",
-                            imageLoader = imageLoader,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.width(70.dp).height(30.dp)
-                        )
-                    } else {
-                        Text("PIKA SHOW", color = Color(0xFFD6AD45), fontWeight = FontWeight.Black, fontSize = 16.sp)
-                    }
+                    AsyncImage(
+                        model = "https://www.google.com/s2/favicons?domain=${brand.faviconDomain}&sz=128",
+                        contentDescription = "${brand.name} official site icon",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text(brand.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 8.dp))
                     Spacer(Modifier.weight(1f))
                     Text("⌕", color = Color.White, fontSize = 28.sp)
                 }
