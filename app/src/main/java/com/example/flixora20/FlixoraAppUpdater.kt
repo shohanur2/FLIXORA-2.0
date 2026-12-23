@@ -7,11 +7,18 @@ import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -38,10 +45,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
-private val FLIXORA_UPDATE_METADATA_URLS = listOf(
-    "https://flixora.eu.org/app-update.json",
-    "https://flixora-web-site.vercel.app/app-update.json"
-)
+private const val FLIXORA_UPDATE_METADATA_URL = "https://flixora-web-site.vercel.app/app-update.json"
 private const val FLIXORA_UPDATE_PREFS = "flixora_app_update"
 private const val FLIXORA_UPDATE_FILE = "flixora-update.apk"
 
@@ -106,35 +110,27 @@ internal fun FlixoraAppUpdateDialog(
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    var lastFailure: Exception? = null
-                    for (endpoint in FLIXORA_UPDATE_METADATA_URLS) {
-                        try {
-                            val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                                requestMethod = "GET"
-                                connectTimeout = 12000
-                                readTimeout = 12000
-                                setRequestProperty("Cache-Control", "no-cache")
-                            }
-                            try {
-                                if (connection.responseCode !in 200..299) {
-                                    throw java.io.IOException("Website returned HTTP ${connection.responseCode}")
-                                }
-                                val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                                return@withContext FlixoraUpdateInfo(
-                                    available = json.optBoolean("available", false),
-                                    versionName = json.optString("versionName", ""),
-                                    versionCode = json.optLong("versionCode", 0L),
-                                    apkUrl = json.optString("apkUrl", ""),
-                                    releaseNotes = json.optString("releaseNotes", "")
-                                )
-                            } finally {
-                                connection.disconnect()
-                            }
-                        } catch (failure: Exception) {
-                            lastFailure = failure
-                        }
+                    val connection = (URL(FLIXORA_UPDATE_METADATA_URL).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 12000
+                        readTimeout = 12000
+                        setRequestProperty("Cache-Control", "no-cache, no-store")
                     }
-                    throw lastFailure ?: java.io.IOException("Could not reach the FLIXORA website.")
+                    try {
+                        if (connection.responseCode !in 200..299) {
+                            throw java.io.IOException("Could not check for updates right now.")
+                        }
+                        val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        FlixoraUpdateInfo(
+                            available = json.optBoolean("available", false),
+                            versionName = json.optString("versionName", ""),
+                            versionCode = json.optLong("versionCode", 0L),
+                            apkUrl = json.optString("apkUrl", ""),
+                            releaseNotes = json.optString("releaseNotes", "")
+                        )
+                    } finally {
+                        connection.disconnect()
+                    }
                 }
                 val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 @Suppress("DEPRECATION")
@@ -308,88 +304,153 @@ internal fun FlixoraAppUpdateDialog(
             val updateAvailable = info?.let {
                 it.available && it.versionCode > installedVersion && it.apkUrl.startsWith("https://")
             } == true
-            Text(
-                if (updateAvailable) "A New Update Is Available" else "FLIXORA Update",
-                color = Color(0xFFD6AD45)
-            )
+            Column {
+                Text(
+                    "FLIXORA",
+                    color = Color(0xFFD6AD45),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                )
+                Text(
+                    if (updateAvailable) "A NEW VERSION IS READY" else "APP UPDATE",
+                    color = Color.White,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium
+                )
+            }
         },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF171717), RoundedCornerShape(16.dp))
+                    .border(1.dp, Color(0xFF8F7134), RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 when {
-                    checking -> Text("Checking the FLIXORA website…")
-                    error != null -> Text(error!!)
-                    info == null -> Text("Update information is unavailable.")
-                    info!!.versionCode <= installedVersion -> Text(statusMessage ?: "You're up to date.")
+                    checking -> Text("Checking for the latest FLIXORA version…", color = Color.White)
+                    error != null -> Text(error!!, color = Color(0xFFFFB4AB))
+                    info == null -> Text("Update information is unavailable.", color = Color.White)
+                    info!!.versionCode <= installedVersion -> Text(
+                        statusMessage ?: "You're using the latest version.",
+                        color = Color.White
+                    )
                     downloadedReady -> {
-                        Text("FLIXORA ${info!!.versionName} is downloaded and ready to install.")
-                        if (info!!.releaseNotes.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            FlixoraReleaseNotes(info!!.releaseNotes)
-                        }
-                        statusMessage?.let { Spacer(Modifier.height(8.dp)); Text(it) }
+                        Text("FLIXORA ${info!!.versionName}", color = Color(0xFFD6AD45),
+                            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Your update is downloaded and ready.", color = Color.White)
+                        if (info!!.releaseNotes.isNotBlank()) FlixoraReleaseNotes(info!!.releaseNotes)
+                        statusMessage?.let { Text(it, color = Color(0xFFBDBDBD)) }
                     }
                     else -> {
-                        Text(if (info!!.available) "A new version, FLIXORA ${info!!.versionName}, is available." else "No new APK has been published yet.")
-                        if (info!!.releaseNotes.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            FlixoraReleaseNotes(info!!.releaseNotes)
-                        }
+                        Text("FLIXORA ${info!!.versionName}", color = Color(0xFFD6AD45),
+                            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text(
+                            if (info!!.available) "A newer version is available. Update now to enjoy the latest FLIXORA experience."
+                            else "No new version has been published yet.",
+                            color = Color.White
+                        )
+                        if (info!!.releaseNotes.isNotBlank()) FlixoraReleaseNotes(info!!.releaseNotes)
                         if (isDownloading || downloadedBytes > 0L) {
-                            Spacer(Modifier.height(12.dp))
-                            LinearProgressIndicator(
-                                progress = { if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f },
-                                modifier = Modifier.fillMaxWidth()
+                            Spacer(Modifier.height(2.dp))
+                            val progress = if (totalBytes > 0L) {
+                                (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f)
+                            } else 0f
+                            if (totalBytes > 0L) {
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFFD6AD45),
+                                    trackColor = Color(0xFF39332A)
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Color(0xFFD6AD45),
+                                    trackColor = Color(0xFF39332A)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    if (totalBytes > 0L) "${(progress * 100).toInt()}%"
+                                    else "Downloading",
+                                    color = Color(0xFFD6AD45),
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                                Text(
+                                    "${formatUpdateBytes(downloadedBytes)} / ${if (totalBytes > 0L) formatUpdateBytes(totalBytes) else "—"}",
+                                    color = Color(0xFFBDBDBD)
+                                )
+                            }
+                            Text(
+                                "Speed  ${formatUpdateSpeed(downloadSpeed)}",
+                                color = Color.White
                             )
-                            Spacer(Modifier.height(6.dp))
-                            Text("${formatUpdateBytes(downloadedBytes)} / ${if (totalBytes > 0L) formatUpdateBytes(totalBytes) else "—"}  •  ${formatUpdateBytes(downloadSpeed)}/s")
                         }
-                        statusMessage?.let { Spacer(Modifier.height(8.dp)); Text(it) }
+                        statusMessage?.let { Text(it, color = Color(0xFFBDBDBD)) }
                     }
                 }
             }
         },
-        // Download / install action is placed on the left.
         dismissButton = {
             when {
                 checking -> TextButton(onClick = {}, enabled = false) {
                     Text("Checking…", color = Color(0xFFD6AD45))
                 }
-                downloadedReady -> TextButton(
+                downloadedReady -> Button(
                     onClick = ::installUpdate,
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                ) { Text("Install Update") }
-                isDownloading -> TextButton(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFD6AD45),
+                        contentColor = Color(0xFF101010)
+                    )
+                ) { Text("INSTALL UPDATE", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                isDownloading -> Button(
                     onClick = { pauseRequested.set(true) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                ) { Text("Pause") }
-                isPaused && info?.available == true -> TextButton(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFD6AD45),
+                        contentColor = Color(0xFF101010)
+                    )
+                ) { Text("PAUSE", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                isPaused && info?.available == true -> Button(
                     onClick = ::startDownload,
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                ) { Text("Resume") }
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFD6AD45),
+                        contentColor = Color(0xFF101010)
+                    )
+                ) { Text("RESUME DOWNLOAD", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
                 info?.available == true &&
                     (info?.versionCode ?: 0L) > installedVersion &&
-                    info?.apkUrl?.startsWith("https://") == true ->
-                    TextButton(
-                        onClick = ::startDownload,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                    ) { Text(if (downloadedBytes > 0L) "Resume Download" else "Download") }
-                error != null || info == null ->
-                    TextButton(
-                        onClick = ::checkForUpdate,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
-                    ) { Text("Check Again") }
+                    info?.apkUrl?.startsWith("https://") == true -> Button(
+                    onClick = ::startDownload,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFD6AD45),
+                        contentColor = Color(0xFF101010)
+                    )
+                ) { Text(if (downloadedBytes > 0L) "RESUME DOWNLOAD" else "DOWNLOAD UPDATE",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+                error != null || info == null -> TextButton(
+                    onClick = ::checkForUpdate,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD6AD45))
+                ) { Text("CHECK AGAIN") }
                 else -> Unit
             }
         },
-        // Not Now is always on the right and uses white text.
         confirmButton = {
             TextButton(
                 onClick = { if (!isDownloading) onDismiss() },
                 enabled = !isDownloading,
                 colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
-            ) { Text("Not Now") }
+            ) { Text("NOT NOW") }
         },
-        containerColor = Color(0xFF111111),
+        containerColor = Color(0xFF101010),
         titleContentColor = Color(0xFFD6AD45),
         textContentColor = Color.White
     )
@@ -415,4 +476,9 @@ private enum class DownloadResult { Paused, Cancelled, Completed }
 private fun formatUpdateBytes(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
     return String.format(java.util.Locale.US, "%.1f MB", mb)
+}
+
+private fun formatUpdateSpeed(bytesPerSecond: Long): String {
+    val mbPerSecond = bytesPerSecond / (1024.0 * 1024.0)
+    return String.format(java.util.Locale.US, "%.2f MB/s", mbPerSecond)
 }
