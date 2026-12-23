@@ -810,7 +810,7 @@ private fun HomeScreen(
     if (selectedPlatform != null) {
         PlatformHubScreen(
             platform = selectedPlatform!!,
-            sections = contentSections,
+            sections = homeSections,
             onBack = { selectedPlatform = null },
             onItemClick = { openHomeItem(it) }
         )
