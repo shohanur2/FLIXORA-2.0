@@ -107,15 +107,9 @@ internal fun PlatformHubScreen(
     }
     val movies = remember(categoryPool) { categoryPool.filter { !it.isSeries } }
     val shows = remember(categoryPool) { categoryPool.filter { it.isSeries } }
-    val hero = remember(allItems, brand) {
-        val preferred = when {
-            brand.name == "Crunchyroll" -> allItems.filter { it.genre.contains("anime", true) || it.sourceSection.contains("anime", true) }
-            brand.name == "Disney+" -> allItems.filter { it.genre.contains("animation", true) || it.genre.contains("family", true) }
-            brand.name == "hoichoi" -> allItems.filter { it.country.contains("India", true) || it.language.contains("Bengali", true) }
-            else -> allItems
-        }
+    val hero = remember(allItems, categoryPool) {
+        val preferred = categoryPool.ifEmpty { allItems }
         preferred.firstOrNull { it.backdrop.isNotBlank() } ?: preferred.firstOrNull()
-            ?: allItems.firstOrNull { it.backdrop.isNotBlank() } ?: allItems.firstOrNull()
     }
     val topMovies = remember(movies) { movies.sortedByDescending { it.rating.toFloatOrNull() ?: 0f }.take(10) }
     val topShows = remember(shows) { shows.sortedByDescending { it.rating.toFloatOrNull() ?: 0f }.take(10) }
@@ -161,6 +155,8 @@ internal fun PlatformHubScreen(
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 28.dp)
                     ) {
+                        Text("FLIXORA PICKS", color = brand.colors.last(), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
+                        Spacer(Modifier.height(5.dp))
                         Text(hero.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, maxLines = 2)
                         Spacer(Modifier.height(8.dp))
                         Text(
