@@ -24,7 +24,7 @@ internal object MovieBoxWebPlaybackResolver {
     @Volatile private var tokenExpiresAt = 0L
     private val detailPaths = ConcurrentHashMap<String, String>()
 
-    suspend fun resolve(detail: JSONObject, season: Int, episode: Int, isSeries: Boolean): JSONObject =
+    suspend fun resolve(detail: JSONObject, season: Int, episode: Int, isSeries: Boolean, includeSubtitles: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
             val subjectId = detail.optString("subjectId")
                 .ifBlank { detail.optString("id") }
@@ -89,31 +89,35 @@ internal object MovieBoxWebPlaybackResolver {
                 throw IllegalStateException("MovieBox returned no unrestricted full-length stream")
             }
 
+            // The first-frame path must not wait for subtitle metadata.
+            // Full subtitle discovery runs in the player's background enrichment request.
             val subtitles = JSONArray()
-            val streamId = accepted.firstOrNull()?.optString("streamId").orEmpty()
-            if (streamId.isNotBlank()) {
-                val captionJson = getJson(
-                    "/wefeed-h5api-bff/subject/caption?subjectId=${encode(subjectId)}&id=${encode(streamId)}",
-                    detailPath
-                )
-                val captionData = captionJson?.optJSONObject("data") ?: captionJson
-                val captions = captionData?.optJSONArray("captions") ?: JSONArray()
-                for (i in 0 until captions.length()) {
-                    val caption = captions.optJSONObject(i) ?: continue
-                    val url = caption.optString("url").ifBlank { caption.optString("src") }
-                    if (!url.startsWith("https://")) continue
-                    val language = caption.optString("lan")
-                        .ifBlank { caption.optString("lang") }
-                        .ifBlank { caption.optString("language") }
-                        .ifBlank { "und" }
-                    val name = caption.optString("lanName")
-                        .ifBlank { caption.optString("label") }
-                        .ifBlank { caption.optString("name") }
-                        .ifBlank { language }
-                    subtitles.put(JSONObject()
-                        .put("label", name)
-                        .put("language", language)
-                        .put("url", url))
+            if (includeSubtitles) {
+                val streamId = accepted.firstOrNull()?.optString("streamId").orEmpty()
+                if (streamId.isNotBlank()) {
+                    val captionJson = getJson(
+                        "/wefeed-h5api-bff/subject/caption?subjectId=${encode(subjectId)}&id=${encode(streamId)}",
+                        detailPath
+                    )
+                    val captionData = captionJson?.optJSONObject("data") ?: captionJson
+                    val captions = captionData?.optJSONArray("captions") ?: JSONArray()
+                    for (i in 0 until captions.length()) {
+                        val caption = captions.optJSONObject(i) ?: continue
+                        val url = caption.optString("url").ifBlank { caption.optString("src") }
+                        if (!url.startsWith("https://")) continue
+                        val language = caption.optString("lan")
+                            .ifBlank { caption.optString("lang") }
+                            .ifBlank { caption.optString("language") }
+                            .ifBlank { "und" }
+                        val name = caption.optString("lanName")
+                            .ifBlank { caption.optString("label") }
+                            .ifBlank { caption.optString("name") }
+                            .ifBlank { language }
+                        subtitles.put(JSONObject()
+                            .put("label", name)
+                            .put("language", language)
+                            .put("url", url))
+                    }
                 }
             }
             JSONObject()
