@@ -119,7 +119,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                             ?: error("Unable to read selected playlist")
                     }
                 }.onSuccess { content ->
-                    channels = parseSportsM3u(content)
+                    channels = parseSportsPlaylist(content)
                     selectedChannel = null
                     selectedGroup = "All"
                     status = if (channels.isEmpty()) "No channel entries were found in this playlist."
@@ -164,7 +164,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
         status = "Connecting to playlist…"
         runCatching {
             val text = fetchSportsText(playlistUrl.trim())
-            parseSportsM3u(text)
+            parseSportsPlaylist(text)
         }.onSuccess { loaded ->
             channels = loaded
             selectedChannel = null
@@ -387,6 +387,40 @@ private suspend fun fetchSportsText(address: String): String = withContext(Dispa
 }
 
 private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+private fun parseSportsPlaylist(source: String): List<SportsChannel> {
+    val trimmed = source.trimStart().removePrefix("\uFEFF")
+    return if (trimmed.startsWith("[playlist]", true) || Regex("(?im)^File\\d+=").containsMatchIn(trimmed)) {
+        parseSportsPls(trimmed)
+    } else {
+        parseSportsM3u(trimmed)
+    }
+}
+
+private fun parseSportsPls(source: String): List<SportsChannel> {
+    val entries = linkedMapOf<Int, Pair<String, String>>()
+    val titles = mutableMapOf<Int, String>()
+    source.lineSequence().forEach { raw ->
+        val line = raw.trim()
+        val match = Regex("(?i)^(File|Title)(\\d+)=(.*)$").matchEntire(line) ?: return@forEach
+        val index = match.groupValues[2].toIntOrNull() ?: return@forEach
+        if (match.groupValues[1].equals("File", true)) {
+            val previous = entries[index]
+            entries[index] = (match.groupValues[3].trim() to (previous?.second ?: ""))
+        } else {
+            titles[index] = match.groupValues[3].trim()
+        }
+    }
+    return entries.mapNotNull { (index, pair) ->
+        val url = pair.first
+        if (!url.startsWith("http://", true) && !url.startsWith("https://", true) && !url.startsWith("rtsp://", true)) {
+            null
+        } else {
+            SportsChannel("pls-$index", titles[index].orEmpty().ifBlank { "Live Channel $index" },
+                "Live TV", url)
+        }
+    }
+}
 
 private fun parseSportsM3u(source: String): List<SportsChannel> {
     val result = mutableListOf<SportsChannel>()
