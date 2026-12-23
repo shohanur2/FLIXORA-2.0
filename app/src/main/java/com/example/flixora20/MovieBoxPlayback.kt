@@ -120,6 +120,7 @@ import com.example.flixora20.data.SparkBoxCoreRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
 private val PlayerRoboto = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
 private const val PLAYER_ERROR_MESSAGE = "FLIXORA\nWe couldn't load this video right now.\nPlease try again in a moment."
