@@ -1,6 +1,7 @@
 package com.example.flixora20
 
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -127,6 +128,8 @@ internal fun SportsScreen(
     val groups = remember(channels) {
         listOf("All") + channels.map { it.group }.distinct().sorted()
     }
+    BackHandler(enabled = selectedChannel != null) { selectedChannel = null }
+
     val visibleChannels = remember(channels, selectedGroup, query) {
         channels.filter {
             (selectedGroup == "All" || it.group == selectedGroup) &&
