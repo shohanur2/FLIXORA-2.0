@@ -91,7 +91,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
             }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 playbackState = state
