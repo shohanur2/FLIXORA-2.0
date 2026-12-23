@@ -654,18 +654,35 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (recommendationsLoading) return
         recommendationsLoading = true
         try {
-            val fromHome = runCatching { SparkBoxCoreRepository.loadHome().flatMap { it.items } }.getOrDefault(emptyList())
-            val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            val byGenre = if (genreQuery.isNotBlank()) {
-                runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 30) }.getOrDefault(emptyList())
-            } else emptyList()
-            val byTitle = runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
-            recommendedItems = (fromHome + byGenre + byTitle)
-                .asSequence()
+            fun visible(items: List<FlixoraMediaItem>) = items.asSequence()
                 .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
                 .distinctBy { it.id }
                 .take(12)
                 .toList()
+
+            // Paint cached posters immediately; network recommendations enrich them later.
+            val cachedHome = runCatching {
+                SparkBoxCoreRepository.loadCachedHome(context).flatMap { it.items }
+            }.getOrDefault(emptyList())
+            if (cachedHome.isNotEmpty()) recommendedItems = visible(cachedHome)
+
+            val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            kotlinx.coroutines.coroutineScope {
+                val homeRequest = async {
+                    runCatching { SparkBoxCoreRepository.loadHome().flatMap { it.items } }
+                        .getOrDefault(emptyList())
+                }
+                val genreRequest = async {
+                    if (genreQuery.isNotBlank()) {
+                        runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 30) }.getOrDefault(emptyList())
+                    } else emptyList()
+                }
+                val titleRequest = async {
+                    runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
+                }
+                recommendedItems = visible(homeRequest.await() + genreRequest.await() + titleRequest.await())
+                    .ifEmpty { visible(cachedHome) }
+            }
         } finally {
             recommendationsLoading = false
         }
