@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,8 +83,21 @@ internal fun PlatformHubScreen(
     val context = LocalContext.current
     val brand = remember(platform) { platformBrands.firstOrNull { it.name == platform } ?: platformBrands.first() }
     val allItems = remember(sections) { sections.flatMap { it.items }.distinctBy { it.id } }
-    val movies = remember(allItems) { allItems.filter { !it.isSeries }.take(10) }
-    val shows = remember(allItems) { allItems.filter { it.isSeries }.take(10) }
+    val movies = remember(allItems) { allItems.filter { !it.isSeries } }
+    val shows = remember(allItems) { allItems.filter { it.isSeries } }
+    val rankedMovies = remember(sections, movies) {
+        sections.filter { it.ranked }.flatMap { it.items }.filter { !it.isSeries }
+            .distinctBy { it.id }.take(10).ifEmpty { movies.take(10) }
+    }
+    val rankedShows = remember(sections, shows) {
+        sections.filter { it.ranked }.flatMap { it.items }.filter { it.isSeries }
+            .distinctBy { it.id }.take(10).ifEmpty { shows.take(10) }
+    }
+    val recentMovies = remember(movies) {
+        movies.sortedWith(compareByDescending<FlixoraMediaItem> { it.releaseDate.ifBlank { it.year } }
+            .thenByDescending { it.rating }).take(12)
+    }
+    val popularShows = remember(shows) { shows.take(12) }
     val hero = remember(allItems) { allItems.firstOrNull { it.backdrop.isNotBlank() } ?: allItems.firstOrNull() }
 
     LazyColumn(
@@ -126,7 +140,7 @@ internal fun PlatformHubScreen(
                         Text(hero.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black, maxLines = 2)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            listOf("Film", hero.year, hero.rating.takeIf { it.isNotBlank() }?.let { "★ $it" })
+                            listOf(if (hero.isSeries) "Series" else "Film", hero.year, hero.rating.takeIf { it.isNotBlank() }?.let { "★ $it" })
                                 .filterNotNull().filter { it.isNotBlank() }.joinToString("  ·  "),
                             color = Color.White.copy(.88f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                         )
@@ -135,7 +149,10 @@ internal fun PlatformHubScreen(
                             Text(hero.description, color = Color.White.copy(.86f), fontSize = 12.sp,
                                 maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(9.dp))
+                        Text("FLIXORA COLLECTION", color = brand.colors.last(), fontSize = 9.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
+                        Spacer(Modifier.height(15.dp))
                         Box(
                             Modifier.clip(RoundedCornerShape(28.dp)).background(brand.colors.last())
                                 .clickable { onItemClick(hero) }.padding(horizontal = 24.dp, vertical = 12.dp)
@@ -144,9 +161,11 @@ internal fun PlatformHubScreen(
                 }
             }
         }
-        item { PlatformRankedRow("Top 10 Movies", movies, onItemClick) }
-        item { PlatformRankedRow("Top 10 Shows", shows, onItemClick) }
-        items(sections.filter { it.items.isNotEmpty() }, key = { "platform:${it.title}" }) { section ->
+        item { PlatformRankedRow("Top 10 Movies", rankedMovies, onItemClick) }
+        item { PlatformRankedRow("Top 10 Shows", rankedShows, onItemClick) }
+        item { PlatformPosterRow("Recently Added Movies", recentMovies, onItemClick) }
+        item { PlatformPosterRow("Popular Series & Shows", popularShows, onItemClick) }
+        items(sections.filter { it.items.isNotEmpty() && !it.ranked }, key = { "platform:${it.title}" }) { section ->
             PlatformPosterRow(section.title, section.items, onItemClick)
         }
     }
@@ -168,12 +187,12 @@ private fun PlatformPosterRow(
         Text(title, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items, key = { "${title}:${it.id}" }) { item ->
+            itemsIndexed(items, key = { _, item -> "${title}:${item.id}" }) { index, item ->
                 Column(Modifier.width(if (ranked) 128.dp else 116.dp).clickable { onItemClick(item) }) {
                     Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF171717))) {
                         AsyncImage(item.cover.ifBlank { item.backdrop }, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         if (ranked) {
-                            Text((items.indexOf(item) + 1).toString(), color = Color.White,
+                            Text((index + 1).toString(), color = Color.White,
                                 fontSize = 40.sp, fontWeight = FontWeight.Black,
                                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 1.dp))
                         }
