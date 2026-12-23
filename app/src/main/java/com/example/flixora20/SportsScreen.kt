@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +39,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,6 +60,7 @@ private val SportsPanel = Color(0xFF191919)
 @Composable
 internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var channels by remember { mutableStateOf<List<SportsChannel>>(emptyList()) }
     var selectedGroup by remember { mutableStateOf("All") }
     var selectedChannel by remember { mutableStateOf<SportsChannel?>(null) }
@@ -109,7 +112,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
         if (uri != null) {
             loading = true
             status = "Reading playlist…"
-            LaunchedEffect(uri) {
+            scope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -248,7 +251,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("M3U / M3U8 playlist URL") }
                 )
-                Button(onClick = { LaunchedEffect(playlistUrl) { loadPlaylistFromUrl() } },
+                Button(onClick = { scope.launch { loadPlaylistFromUrl() } },
                     enabled = playlistUrl.startsWith("http") && !loading,
                     modifier = Modifier.padding(top = 8.dp)) { Text("Load playlist") }
             }
@@ -264,7 +267,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                 OutlinedTextField(value = password, onValueChange = { password = it },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), label = { Text("Password") })
-                Button(onClick = { LaunchedEffect(serverUrl, username, password) { loadXtreamChannels() } },
+                Button(onClick = { scope.launch { loadXtreamChannels() } },
                     enabled = serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank() && !loading,
                     modifier = Modifier.padding(top = 8.dp)) { Text("Connect provider") }
             }
@@ -275,7 +278,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                 AndroidView(
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
-                            player = this@SportsScreenPlayerHolder.player
+                            this.player = player
                         }
                     },
                     update = { view ->
