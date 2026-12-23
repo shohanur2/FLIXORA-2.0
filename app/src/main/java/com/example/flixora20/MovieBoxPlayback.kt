@@ -794,7 +794,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             fun visible(items: List<FlixoraMediaItem>) = items.asSequence()
                 .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
                 .distinctBy { it.id }
-                .take(12)
+                // Keep a broad candidate pool so each content-type rail can
+                // select its own titles instead of reusing the same first few posters.
+                .take(60)
                 .toList()
 
             // Paint cached posters immediately; network recommendations enrich them later.
@@ -817,8 +819,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 val titleRequest = async {
                     runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
                 }
-                recommendedItems = visible(homeRequest.await() + genreRequest.await() + titleRequest.await())
-                    .ifEmpty { visible(cachedHome) }
+                // Put title/genre matches first; use Home as a fallback pool,
+                // not as the dominant source of every related rail.
+                recommendedItems = visible(
+                    titleRequest.await() + genreRequest.await() + homeRequest.await()
+                ).ifEmpty { visible(cachedHome) }
             }
         } finally {
             recommendationsLoading = false
@@ -2536,7 +2541,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 }
 
                 Spacer(Modifier.height(22.dp))
-                Text("Recommended for You", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
+                Text("Related", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
                 if (recommendedItems.isEmpty()) {
                     Text("More titles will appear here when available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 } else {
@@ -2626,53 +2631,47 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                     }
                 }
-                // Keep the main Recommended for You rail first, then show
-                // useful genre/rating collections beneath it.
-                val extraRecommendationRows = remember(recommendedItems, item.id) {
+                // Split the related pool into mutually exclusive media types.
+                // Every rail gets its own filtered set, so movie posters cannot
+                // leak into anime/series rows (and vice versa).
+                val relatedTypeRows = remember(recommendedItems, item.id) {
                     val candidates = recommendedItems.filter { it.id != item.id }
-                    fun genres(media: FlixoraMediaItem) = media.genre
-                        .split(',', '/', '|', ';')
-                        .map { it.trim().lowercase() }
-                        .filter { it.isNotBlank() }
-                    fun row(
-                        title: String,
-                        predicate: (FlixoraMediaItem) -> Boolean
-                    ): Pair<String, List<FlixoraMediaItem>>? {
-                        val matches = candidates.filter(predicate).distinctBy { it.id }.take(12)
-                        return if (matches.size >= 3) title to matches else null
+                    fun isAnime(media: FlixoraMediaItem): Boolean =
+                        media.subjectType == 4 ||
+                            media.genre.contains("anime", ignoreCase = true) ||
+                            media.sourceSection.contains("anime", ignoreCase = true)
+
+                    fun isWebSeries(media: FlixoraMediaItem): Boolean {
+                        if (isAnime(media)) return false
+                        return media.subjectType == 2 || media.subjectType == 3 ||
+                            media.subjectType == 6 ||
+                            (media.subjectType == 0 && media.isSeries) ||
+                            (media.subjectType != 1 && media.isSeries) ||
+                            media.sourceSection.contains("series", ignoreCase = true) ||
+                            media.sourceSection.contains("drama", ignoreCase = true) ||
+                            media.sourceSection.contains("tv show", ignoreCase = true)
                     }
+
+                    fun isMovie(media: FlixoraMediaItem): Boolean {
+                        if (isAnime(media) || isWebSeries(media)) return false
+                        return media.subjectType == 1 ||
+                            (media.subjectType == 0 && !media.isSeries) ||
+                            (!media.isSeries && media.sourceSection.contains("movie", ignoreCase = true))
+                    }
+
                     listOfNotNull(
-                        row("Top Rated") { (it.rating.toDoubleOrNull() ?: 0.0) >= 8.0 },
-                        row("Action & Adventure") {
-                            genres(it).any { genre -> genre.contains("action") || genre.contains("adventure") }
-                        },
-                        row("Comedy Picks") { genres(it).any { genre -> genre.contains("comedy") } },
-                        row("Drama Collection") { genres(it).any { genre -> genre.contains("drama") } },
-                        row("Sci-Fi & Fantasy") {
-                            genres(it).any { genre ->
-                                genre.contains("sci-fi") || genre.contains("science fiction") || genre.contains("fantasy")
-                            }
-                        },
-                        row("Anime Picks") {
-                            it.subjectType == 4 || it.genre.contains("anime", true) ||
-                                it.sourceSection.contains("anime", true)
-                        },
-                        row("Horror & Thriller") {
-                            genres(it).any { genre ->
-                                genre.contains("horror") || genre.contains("thriller") || genre.contains("mystery")
-                            }
-                        },
-                        row("Recently Added") {
-                            it.releaseDate.isNotBlank() || it.year.isNotBlank()
-                        }?.let { section ->
-                            section.first to section.second.sortedByDescending {
-                                it.releaseDate.filter(Char::isDigit).take(8).toLongOrNull()
-                                    ?: (it.year.toIntOrNull()?.toLong() ?: 0L) * 10_000L
-                            }
-                        }
+                        candidates.filter(::isWebSeries).distinctBy { it.id }
+                            .take(12).takeIf { it.isNotEmpty() }
+                            ?.let { "Related Web Series" to it },
+                        candidates.filter(::isMovie).distinctBy { it.id }
+                            .take(12).takeIf { it.isNotEmpty() }
+                            ?.let { "Related Movies" to it },
+                        candidates.filter(::isAnime).distinctBy { it.id }
+                            .take(12).takeIf { it.isNotEmpty() }
+                            ?.let { "Related Anime" to it }
                     )
                 }
-                extraRecommendationRows.forEach { (sectionTitle, sectionItems) ->
+                relatedTypeRows.forEach { (sectionTitle, sectionItems) ->
                     Spacer(Modifier.height(20.dp))
                     Text(
                         sectionTitle,
