@@ -4,8 +4,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -19,6 +22,14 @@ internal object MovieBoxWebPlaybackResolver {
     private const val ORIGIN = "https://movieboxhd.net"
     private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val MEDIA_REFERER = "https://movieboxhd.net/"
+    // Match AnyFilm: one reusable OkHttp client keeps TLS connections warm across
+    // guest bootstrap, detail lookup, play and caption requests.
+    private val webClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
     private val tokenLock = Any()
     @Volatile private var guestToken: String? = null
     @Volatile private var tokenExpiresAt = 0L
@@ -190,7 +201,12 @@ internal object MovieBoxWebPlaybackResolver {
                 url = "$API/wefeed-h5api-bff/home",
                 method = "GET",
                 headers = baseHeaders("$ORIGIN/")
-                    .apply { put("X-Client-Token", tokenSeed) }
+                    .apply {
+                        put("X-Client-Info", "{\"timezone\":\"Asia/Dhaka\"}")
+                        put("X-Request-Lang", "en")
+                        put("x-site-domain", "")
+                        put("X-Client-Token", tokenSeed)
+                    }
             ) ?: return null
             val xUser = response.second
             val token = runCatching { JSONObject(xUser).optString("token") }.getOrNull()
@@ -252,23 +268,17 @@ internal object MovieBoxWebPlaybackResolver {
         body: String? = null
     ): Triple<Int, String, String>? {
         return try {
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = method
-                connectTimeout = 15_000
-                readTimeout = 25_000
-                instanceFollowRedirects = true
-                headers.forEach { (key, value) -> setRequestProperty(key, value) }
-                if (body != null) doOutput = true
-            }
+            val builder = Request.Builder().url(url)
+            headers.forEach { (key, value) -> builder.header(key, value) }
             if (body != null) {
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                builder.method(method, body.toRequestBody("application/json;charset=UTF-8".toMediaType()))
+            } else {
+                builder.method(method, if (method.equals("GET", true)) null else ByteArray(0).toRequestBody(null))
             }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val payload = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            val xUser = connection.getHeaderField("x-user").orEmpty()
-            connection.disconnect()
-            Triple(status, xUser, payload)
+            webClient.newCall(builder.build()).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                Triple(response.code, response.header("x-user").orEmpty(), payload)
+            }
         } catch (_: Exception) {
             null
         }
