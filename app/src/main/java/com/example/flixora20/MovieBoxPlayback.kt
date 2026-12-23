@@ -606,6 +606,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var playbackDuration by remember(item.id) { mutableStateOf(0L) }
     var playing by remember(item.id) { mutableStateOf(true) }
     var recommendedItems by remember(item.id) { mutableStateOf<List<FlixoraMediaItem>>(emptyList()) }
+    var genreRecommendationRows by remember(item.id) { mutableStateOf<List<Pair<String, List<FlixoraMediaItem>>>>(emptyList()) }
     var recommendationsLoading by remember(item.id) { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -819,11 +820,29 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 val titleRequest = async {
                     runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
                 }
-                // Put title/genre matches first; use Home as a fallback pool,
-                // not as the dominant source of every related rail.
-                recommendedItems = visible(
-                    titleRequest.await() + genreRequest.await() + homeRequest.await()
-                ).ifEmpty { visible(cachedHome) }
+                // Query each genre independently so each rail receives genuinely
+                // genre-targeted titles instead of repeatedly filtering one pool.
+                val genreNames = listOf("Adventure", "Thriller", "Comedy", "Action", "Drama", "Sci-Fi", "Horror", "Romance")
+                val genreRequests = genreNames.map { genre ->
+                    async {
+                        genre to runCatching {
+                            SparkBoxCoreRepository.searchItems(genre, 1, 24)
+                        }.getOrDefault(emptyList())
+                    }
+                }
+                val titleMatches = titleRequest.await()
+                val genreMatches = genreRequests.map { it.await() }
+                val mainRelated = visible(titleMatches + genreRequest.await() + homeRequest.await())
+                    .ifEmpty { visible(cachedHome) }
+                recommendedItems = mainRelated
+                val usedIds = mainRelated.take(12).map { it.id }.toMutableSet()
+                genreRecommendationRows = genreMatches.mapNotNull { (genre, matches) ->
+                    val uniqueGenreItems = visible(matches)
+                        .filter { it.id !in usedIds }
+                        .take(12)
+                    usedIds.addAll(uniqueGenreItems.map { it.id })
+                    uniqueGenreItems.takeIf { it.isNotEmpty() }?.let { "Related $genre" to it }
+                }
             }
         } finally {
             recommendationsLoading = false
@@ -2631,47 +2650,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                     }
                 }
-                // Split the related pool into mutually exclusive media types.
-                // Every rail gets its own filtered set, so movie posters cannot
-                // leak into anime/series rows (and vice versa).
-                val relatedTypeRows = remember(recommendedItems, item.id) {
-                    val candidates = recommendedItems.filter { it.id != item.id }
-                    fun isAnime(media: FlixoraMediaItem): Boolean =
-                        media.subjectType == 4 ||
-                            media.genre.contains("anime", ignoreCase = true) ||
-                            media.sourceSection.contains("anime", ignoreCase = true)
-
-                    fun isWebSeries(media: FlixoraMediaItem): Boolean {
-                        if (isAnime(media)) return false
-                        return media.subjectType == 2 || media.subjectType == 3 ||
-                            media.subjectType == 6 ||
-                            (media.subjectType == 0 && media.isSeries) ||
-                            (media.subjectType != 1 && media.isSeries) ||
-                            media.sourceSection.contains("series", ignoreCase = true) ||
-                            media.sourceSection.contains("drama", ignoreCase = true) ||
-                            media.sourceSection.contains("tv show", ignoreCase = true)
-                    }
-
-                    fun isMovie(media: FlixoraMediaItem): Boolean {
-                        if (isAnime(media) || isWebSeries(media)) return false
-                        return media.subjectType == 1 ||
-                            (media.subjectType == 0 && !media.isSeries) ||
-                            (!media.isSeries && media.sourceSection.contains("movie", ignoreCase = true))
-                    }
-
-                    listOfNotNull(
-                        candidates.filter(::isWebSeries).distinctBy { it.id }
-                            .take(12).takeIf { it.isNotEmpty() }
-                            ?.let { "Related Web Series" to it },
-                        candidates.filter(::isMovie).distinctBy { it.id }
-                            .take(12).takeIf { it.isNotEmpty() }
-                            ?.let { "Related Movies" to it },
-                        candidates.filter(::isAnime).distinctBy { it.id }
-                            .take(12).takeIf { it.isNotEmpty() }
-                            ?.let { "Related Anime" to it }
-                    )
-                }
-                relatedTypeRows.forEach { (sectionTitle, sectionItems) ->
+                // Genre rails are populated by independent genre searches.
+                // IDs are kept unique across rails to avoid repeating posters.
+                val relatedGenreRows = genreRecommendationRows
+                relatedGenreRows.forEach { (sectionTitle, sectionItems) ->
                     Spacer(Modifier.height(20.dp))
                     Text(
                         sectionTitle,
