@@ -300,14 +300,41 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
             val label = link.optString("label")
             val labelLanguage = label.split(" · ").firstOrNull().orEmpty().trim()
             val labelQuality = label.split(" · ").drop(1).joinToString(" · ").trim()
-            val metadataLanguage = listOf("language", "audioLanguage", "audio_language", "lang", "languageName", "language_code")
-                .firstNotNullOfOrNull { key ->
-                    when (val value = link.opt(key)) {
-                        is JSONObject -> listOf("name", "label", "code").firstNotNullOfOrNull { nested -> value.optString(nested).takeIf { it.isNotBlank() && it != "null" } }
-                        null -> null
-                        else -> value.toString().takeIf { it.isNotBlank() && it != "null" }
+            // MovieBox responses use several different shapes for audio metadata.
+            // Read explicit language/audio fields first, then inspect nested track
+            // objects and descriptive labels without mistaking quality/format for language.
+            val languageKeys = listOf(
+                "language", "audioLanguage", "audio_language", "audioLang", "audio_lang",
+                "lang", "langName", "lang_name", "languageName", "language_name",
+                "languageCode", "language_code", "langCode", "lang_code",
+                "dub", "dubLanguage", "dub_language", "audioTrack", "audio_track",
+                "trackLanguage", "track_language", "locale", "srclang"
+            )
+            fun readLanguageValue(value: Any?): List<String> = when (value) {
+                is JSONObject -> {
+                    val keys = listOf("name", "label", "language", "lang", "code", "iso639", "locale", "title")
+                    keys.flatMap { key ->
+                        if (value.has(key)) readLanguageValue(value.opt(key)) else emptyList()
                     }
-                }.orEmpty()
+                }
+                null -> emptyList()
+                else -> value.toString().trim().takeIf { it.isNotBlank() && it != "null" }?.let(::listOf).orEmpty()
+            }
+            val metadataCandidates = languageKeys
+                .filter { link.has(it) }
+                .flatMap { key -> readLanguageValue(link.opt(key)) }
+            val descriptiveCandidates = listOf("name", "title", "trackName", "track_name", "audio", "label", "source")
+                .filter { link.has(it) }
+                .flatMap { key -> readLanguageValue(link.opt(key)) }
+            val metadataLanguage = (metadataCandidates + descriptiveCandidates)
+                .firstOrNull { playerLanguageName(it) != "Unknown language" }.orEmpty()
+            val labelLanguage = label.split(Regex("[·•|]")).firstOrNull().orEmpty().trim()
+            val urlLanguage = runCatching {
+                val uri = Uri.parse(url)
+                listOf("language", "lang", "audio_language", "audioLang", "lang_code")
+                    .firstNotNullOfOrNull { key -> uri.getQueryParameter(key)?.takeIf { playerLanguageName(it) != "Unknown language" } }
+                    .orEmpty()
+            }.getOrDefault("")
             val metadataQuality = listOf("quality", "resolution", "definition", "videoQuality")
                 .firstNotNullOfOrNull { key ->
                     link.optString(key).takeIf { it.isNotBlank() && it != "null" }
@@ -319,8 +346,9 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
                     kind = link.optString("kind"),
                     headers = headers,
                     language = when {
-                        playerLanguageName(metadataLanguage) != "Unknown language" -> metadataLanguage
+                        metadataLanguage.isNotBlank() -> metadataLanguage
                         playerLanguageName(labelLanguage) != "Unknown language" -> labelLanguage
+                        urlLanguage.isNotBlank() -> urlLanguage
                         else -> ""
                     },
                     quality = metadataQuality.ifBlank { labelQuality }
@@ -2173,7 +2201,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 Text("Resources", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 // Keep every distinct playable stream. Do not hide streams just because
                 // their provider metadata has no recognizable language name.
-                val availableResources = streams.distinctBy { it.url }
+                // Keep separate quality/source URLs, but collapse exact duplicate URLs only.
+                val availableResources = streams.filter { it.url.isNotBlank() }.distinctBy { it.url }
                 if (availableResources.isNotEmpty()) {
                     val currentResource = availableResources.firstOrNull { it.url == selectedStream?.url }
                     Row(
@@ -2223,9 +2252,16 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                 availableResources.forEachIndexed { index, stream ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
+                                            // Selecting a resource changes the actual ExoPlayer source;
+                                            // preserve the current playback position while the new URL prepares.
+                                            val active = player
+                                            if (active != null && active.duration > 0L) {
+                                                playbackPosition = active.currentPosition.coerceAtLeast(0L)
+                                            }
                                             failedStreamUrls = emptySet()
                                             playbackRecoveryAttempts = 0
                                             selectedStream = stream
+                                            streamRevision += 1
                                             showResourcePanel = false
                                         }.padding(vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -3095,14 +3131,17 @@ private fun playerResourceLanguageName(stream: PlayerStream): String? {
 }
 
 private fun playerAudioLanguageName(stream: PlayerStream, fallback: String = ""): String {
-    val candidates = listOf(stream.language, stream.label).filter { it.isNotBlank() }
-    if (candidates.any { it.contains("original", ignoreCase = true) }) return "Original Audio"
-    candidates.forEach { candidate ->
+    // Prefer a resolved language over generic provider wording such as "Original Audio".
+    listOf(stream.language, stream.label, fallback).forEach { candidate ->
+        if (candidate.isBlank()) return@forEach
         val resolved = playerLanguageName(candidate)
         if (resolved != "Unknown language") return resolved
     }
-    val fallbackName = playerLanguageName(fallback)
-    return if (fallbackName != "Unknown language") fallbackName else "Audio Track"
+    return if (stream.language.contains("original", true) || stream.label.contains("original", true)) {
+        "Original (language unavailable)"
+    } else {
+        "Language unavailable"
+    }
 }
 
 private fun playerQualityLabel(stream: PlayerStream):String {
