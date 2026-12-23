@@ -56,6 +56,92 @@ private data class SportsChannel(
     val tvgId: String = ""
 )
 
+private data class SportsMatch(
+    val id: String,
+    val sport: String,
+    val league: String,
+    val homeName: String,
+    val awayName: String,
+    val homeLogo: String,
+    val awayLogo: String,
+    val homeScore: String,
+    val awayScore: String,
+    val state: String,
+    val status: String,
+    val startTime: String
+)
+
+private object SportsMatchRepository {
+    private val feeds = listOf(
+        "Football" to "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard",
+        "Basketball" to "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+        "Tennis" to "https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard",
+        "Motorsports" to "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard"
+    )
+
+    suspend fun load(): List<SportsMatch> = withContext(Dispatchers.IO) {
+        val matches = mutableListOf<SportsMatch>()
+        feeds.forEach { (sport, endpoint) ->
+            try {
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 9000
+                    readTimeout = 12000
+                    setRequestProperty("User-Agent", "Flixora/2.0 Android")
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val events = org.json.JSONObject(body).optJSONArray("events") ?: return@forEach
+                    for (i in 0 until events.length()) {
+                        val event = events.optJSONObject(i) ?: continue
+                        val competition = event.optJSONArray("competitions")?.optJSONObject(0)
+                        val competitors = competition?.optJSONArray("competitors") ?: continue
+                        if (competitors.length() < 2) continue
+                        val first = competitors.optJSONObject(0) ?: continue
+                        val second = competitors.optJSONObject(1) ?: continue
+                        val home = if (first.optString("homeAway") == "home") first else second
+                        val away = if (first.optString("homeAway") == "away") first else second
+                        val homeTeam = home.optJSONObject("team")
+                        val awayTeam = away.optJSONObject("team")
+                        val statusType = competition.optJSONObject("status")
+                            ?.optJSONObject("type")
+                            ?: event.optJSONObject("status")?.optJSONObject("type")
+                        val state = statusType?.optString("state").orEmpty()
+                        val status = competition.optJSONObject("status")?.optString("displayClock")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: statusType?.optString("shortDetail").orEmpty()
+                                .ifBlank { statusType?.optString("description").orEmpty() }
+                        matches += SportsMatch(
+                            id = event.optString("id"),
+                            sport = sport,
+                            league = event.optJSONObject("season")?.optString("slug")
+                                ?.replace("-", " ")?.replaceFirstChar { it.uppercase() }
+                                .orEmpty().ifBlank { sport },
+                            homeName = homeTeam?.optString("displayName").orEmpty().ifBlank { home.optString("displayName") },
+                            awayName = awayTeam?.optString("displayName").orEmpty().ifBlank { away.optString("displayName") },
+                            homeLogo = homeTeam?.optString("logo").orEmpty(),
+                            awayLogo = awayTeam?.optString("logo").orEmpty(),
+                            homeScore = home.optString("score").takeUnless { it == "null" }.orEmpty(),
+                            awayScore = away.optString("score").takeUnless { it == "null" }.orEmpty(),
+                            state = state,
+                            status = status,
+                            startTime = event.optString("date")
+                        )
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                // One unavailable sport feed must not hide matches from the other feeds.
+            }
+        }
+        matches.distinctBy { it.id }.sortedWith(
+            compareBy<SportsMatch> { if (it.state == "in") 0 else if (it.state == "pre") 1 else 2 }
+                .thenBy { it.startTime }
+        )
+    }
+}
+
 private object SportsPlaylistRepository {
     private val sources = listOf(
         "https://iptv-org.github.io/iptv/categories/sports.m3u",
@@ -136,6 +222,8 @@ internal fun SportsScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findSportsActivity() }
     var channels by remember { mutableStateOf<List<SportsChannel>>(emptyList()) }
+    var matches by remember { mutableStateOf<List<SportsMatch>>(emptyList()) }
+    var matchesLoading by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedGroup by remember { mutableStateOf("All") }
@@ -155,6 +243,16 @@ internal fun SportsScreen(
             error = "Live channels could not be loaded. Check your internet and retry."
         } finally {
             loading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            matchesLoading = matches.isEmpty()
+            val freshMatches = SportsMatchRepository.load()
+            matches = freshMatches
+            matchesLoading = false
+            kotlinx.coroutines.delay(60_000)
         }
     }
 
@@ -310,6 +408,92 @@ internal fun SportsScreen(
                             Text("Football • Cricket • More", color = Color.White,
                                 fontSize = 19.sp, fontWeight = FontWeight.Bold)
                             Text("Browse available live channels below", color = Color(0xFFBDBDBD), fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("LIVE MATCHES", color = Color.White, fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (matchesLoading) "UPDATING" else "${matches.size} MATCHES",
+                            color = Color(0xFFE6BC62), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    when {
+                        matchesLoading && matches.isEmpty() -> Box(
+                            Modifier.fillMaxWidth().height(116.dp), contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator(color = Color(0xFFE6BC62), modifier = Modifier.size(24.dp)) }
+                        matches.isEmpty() -> Text(
+                            "No fixtures available right now. Match data will refresh automatically.",
+                            color = Color(0xFF999999), fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        else -> LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(matches, key = { it.id }) { match ->
+                                Column(
+                                    Modifier.width(286.dp)
+                                        .background(
+                                            Brush.verticalGradient(listOf(Color(0xFF252019), Color(0xFF151515))),
+                                            RoundedCornerShape(15.dp)
+                                        ).padding(13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(match.sport.uppercase(), color = Color(0xFFE6BC62),
+                                            fontSize = 9.sp, fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.weight(1f))
+                                        Text(
+                                            when (match.state) {
+                                                "in" -> "● LIVE"
+                                                "pre" -> "UPCOMING"
+                                                "post" -> "FINISHED"
+                                                else -> "SCHEDULED"
+                                            },
+                                            color = if (match.state == "in") Color(0xFFFF6262) else Color(0xFFBBBBBB),
+                                            fontSize = 9.sp, fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            if (match.homeLogo.isNotBlank()) AsyncImage(
+                                                model = match.homeLogo, contentDescription = match.homeName,
+                                                modifier = Modifier.size(42.dp), contentScale = ContentScale.Fit
+                                            ) else Text("🏳️", fontSize = 28.sp)
+                                            Text(match.homeName, color = Color.White, fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                if (match.homeScore.isNotBlank() && match.awayScore.isNotBlank())
+                                                    "${match.homeScore}  -  ${match.awayScore}" else "VS",
+                                                color = Color(0xFFFFD879), fontSize = 18.sp, fontWeight = FontWeight.Black
+                                            )
+                                            Text(match.status.ifBlank { match.startTime.take(10) },
+                                                color = Color(0xFFAAAAAA), fontSize = 9.sp, maxLines = 1)
+                                        }
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            if (match.awayLogo.isNotBlank()) AsyncImage(
+                                                model = match.awayLogo, contentDescription = match.awayName,
+                                                modifier = Modifier.size(42.dp), contentScale = ContentScale.Fit
+                                            ) else Text("🏳️", fontSize = 28.sp)
+                                            Text(match.awayName, color = Color.White, fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                    }
+                                    Text(match.league, color = Color(0xFF888888), fontSize = 9.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
