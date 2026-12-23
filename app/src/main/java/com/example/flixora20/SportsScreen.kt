@@ -23,8 +23,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private data class SportsChannel(val name: String, val group: String, val url: String)
 
@@ -161,7 +159,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                 Text(if (loading) "LOADING…" else "IMPORT M3U / M3U8",
                     color = Color(0xFF080808), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFFD6AD45))
-                        .clickable(enabled = !loading) { playlistPicker.launch(arrayOf("audio/*", "application/*", "text/*")) }
+                        .clickable(enabled = !loading) { playlistPicker.launch(arrayOf("*/*")) }
                         .padding(horizontal = 18.dp, vertical = 11.dp))
             }
         }
