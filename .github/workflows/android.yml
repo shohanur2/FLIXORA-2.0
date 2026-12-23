@@ -8,6 +8,7 @@ on:
       - experiment/home-screen-ui
       - fix/build-619-search-logo
       - experiment/anyfilm-moviebox-playback
+      - experiment/platform-sections-pdf-ui
 
 permissions:
   contents: read
