@@ -1,5 +1,9 @@
 package com.example.flixora20
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -7,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -21,6 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -88,6 +95,15 @@ private object SportsPlaylistRepository {
     }
 }
 
+private fun Context.findSportsActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 internal fun SportsScreen(
@@ -95,16 +111,19 @@ internal fun SportsScreen(
     navigationBar: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findSportsActivity() }
     var channels by remember { mutableStateOf<List<SportsChannel>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedGroup by remember { mutableStateOf("All") }
     var selectedChannel by remember { mutableStateOf<SportsChannel?>(null) }
+    var isFullscreen by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     val exoPlayer = remember(context) { ExoPlayer.Builder(context).build() }
 
     LaunchedEffect(reloadKey) {
+        loading = true
         try {
             channels = SportsPlaylistRepository.load()
             error = null
@@ -119,6 +138,30 @@ internal fun SportsScreen(
         onDispose { exoPlayer.release() }
     }
 
+    LaunchedEffect(isFullscreen) {
+        val window = activity?.window ?: return@LaunchedEffect
+        if (isFullscreen) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            WindowInsetsControllerCompat(window, window.decorView)
+                .hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            WindowInsetsControllerCompat(window, window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    fun stopAndExitPlayer() {
+        exoPlayer.playWhenReady = false
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        selectedChannel = null
+        isFullscreen = false
+    }
+
+    BackHandler(enabled = isFullscreen) { stopAndExitPlayer() }
+    BackHandler(enabled = !isFullscreen) { onBack() }
+
     LaunchedEffect(selectedChannel?.url) {
         val channel = selectedChannel ?: return@LaunchedEffect
         exoPlayer.stop()
@@ -130,123 +173,154 @@ internal fun SportsScreen(
     val groups = remember(channels) {
         listOf("All") + channels.map { it.group }.distinct().sorted()
     }
-    BackHandler(enabled = selectedChannel != null) { selectedChannel = null }
-
     val visibleChannels = remember(channels, selectedGroup, query) {
         channels.filter {
             (selectedGroup == "All" || it.group == selectedGroup) &&
                 (query.isBlank() || it.name.contains(query, true) || it.group.contains(query, true))
         }
     }
+    val groupedChannels = remember(visibleChannels, selectedGroup) {
+        if (selectedGroup == "All") visibleChannels.groupBy { it.group }.toSortedMap()
+        else sortedMapOf(selectedGroup to visibleChannels)
+    }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF070707))
-            .statusBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("‹", color = Color.White, fontSize = 32.sp,
-                modifier = Modifier.clickable { if (selectedChannel != null) selectedChannel = null else onBack() }
-                    .padding(end = 14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("FLIXORA SPORTS", color = Color(0xFFE6BC62), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("Live sports channels", color = Color(0xFFAAAAAA), fontSize = 11.sp)
-            }
-            Text("LIVE", color = Color(0xFFFF5555), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-
-        if (selectedChannel != null) {
-            Text(selectedChannel!!.name, color = Color.White, fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    if (isFullscreen && selectedChannel != null) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
+                modifier = Modifier.fillMaxSize(),
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
-                        this.player = exoPlayer
+                        player = exoPlayer
                         useController = true
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
                     }
                 },
-                update = { it.player = exoPlayer }
+                update = {
+                    it.player = exoPlayer
+                    it.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
             )
-            Text("If a channel is offline or restricted in your region, try another channel.",
-                color = Color(0xFF999999), fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-        } else {
-            androidx.compose.material3.OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                singleLine = true,
-                placeholder = { Text("Search sports channels", color = Color.Gray) },
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = Color(0xFFE6BC62),
-                    unfocusedBorderColor = Color(0xFF444444),
-                    cursorColor = Color(0xFFE6BC62)
-                )
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                    .heightIn(min = 36.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                androidx.compose.foundation.lazy.LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(groups) { group ->
-                        val active = group == selectedGroup
-                        Text(group, color = if (active) Color.Black else Color.White,
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.background(
-                                if (active) Color(0xFFE6BC62) else Color(0xFF202020),
-                                RoundedCornerShape(18.dp)
-                            ).clickable { selectedGroup = group }
-                                .padding(horizontal = 14.dp, vertical = 9.dp))
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF080808)).statusBarsPadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("FLIXORA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("SPORTZ", color = Color(0xFFE6BC62), fontSize = 24.sp, fontWeight = FontWeight.Black)
+            }
+            Text("● LIVE", color = Color(0xFFFF5555), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+
+        androidx.compose.foundation.lazy.LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Box(
+                        Modifier.fillMaxWidth().height(112.dp)
+                            .background(Color(0xFF1C1710), RoundedCornerShape(18.dp))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Column {
+                            Text("YOUR LIVE SPORTS HUB", color = Color(0xFFE6BC62),
+                                fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Every match. One place.", color = Color.White,
+                                fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Choose a channel and watch live", color = Color(0xFFBDBDBD), fontSize = 11.sp)
+                        }
                     }
                 }
             }
-
-            when {
-                loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFFE6BC62))
-                }
-                error != null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error!!, color = Color.White, fontSize = 13.sp)
-                        Text("Retry", color = Color(0xFFE6BC62), modifier = Modifier
-                            .clickable {
-                                loading = true
-                                error = null
-                                reloadKey += 1
-                            }.padding(16.dp))
+            item {
+                Column {
+                    Text("SPORTS", color = Color.White, fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, bottom = 10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(groups) { group ->
+                            val active = group == selectedGroup
+                            Text(group, color = if (active) Color.Black else Color.White,
+                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.background(
+                                    if (active) Color(0xFFE6BC62) else Color(0xFF202020),
+                                    RoundedCornerShape(18.dp)
+                                ).clickable { selectedGroup = group }
+                                    .padding(horizontal = 15.dp, vertical = 10.dp))
+                        }
                     }
                 }
-                visibleChannels.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("No channels found in this category.", color = Color.Gray)
+            }
+            item {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    singleLine = true,
+                    placeholder = { Text("Search live sports channels", color = Color.Gray) },
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = Color(0xFFE6BC62),
+                        unfocusedBorderColor = Color(0xFF444444),
+                        cursorColor = Color(0xFFE6BC62)
+                    )
+                )
+            }
+            when {
+                loading -> item {
+                    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Color(0xFFE6BC62))
+                    }
                 }
-                else -> LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 100.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(visibleChannels, key = { it.url }) { channel ->
+                error != null -> item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(error!!, color = Color.White, fontSize = 13.sp)
+                        Text("RETRY", color = Color(0xFFE6BC62), modifier = Modifier.clickable {
+                            reloadKey += 1
+                        }.padding(16.dp))
+                    }
+                }
+                visibleChannels.isEmpty() -> item {
+                    Text("No channels found in this category.", color = Color.Gray,
+                        modifier = Modifier.padding(24.dp))
+                }
+                else -> groupedChannels.forEach { (group, groupItems) ->
+                    item(key = "heading_$group") {
                         Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .background(Color(0xFF171717), RoundedCornerShape(12.dp))
-                                .clickable { selectedChannel = channel }
-                                .padding(14.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(42.dp).background(Color(0xFF292929), RoundedCornerShape(9.dp)),
+                            Text(group.uppercase(), color = Color.White, fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text("${groupItems.size} CHANNELS", color = Color(0xFF888888), fontSize = 9.sp)
+                        }
+                    }
+                    items(groupItems, key = { it.url }) { channel ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                                .background(Color(0xFF171717), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    selectedChannel = channel
+                                    isFullscreen = true
+                                }.padding(13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(52.dp).background(Color(0xFF292929), RoundedCornerShape(11.dp)),
                                 contentAlignment = Alignment.Center) {
                                 if (channel.logo.isNotBlank()) {
                                     AsyncImage(
@@ -255,21 +329,26 @@ internal fun SportsScreen(
                                         modifier = Modifier.fillMaxSize().padding(5.dp),
                                         contentScale = ContentScale.Fit
                                     )
-                                } else {
-                                    Text("▶", color = Color(0xFFE6BC62), fontSize = 17.sp)
-                                }
+                                } else Text("▶", color = Color(0xFFE6BC62), fontSize = 18.sp)
                             }
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Column(Modifier.weight(1f).padding(start = 13.dp)) {
                                 Text(channel.name, color = Color.White, fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(channel.group, color = Color(0xFFAAAAAA), fontSize = 11.sp)
                             }
-                            Text("WATCH", color = Color(0xFFE6BC62), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("● LIVE", color = Color(0xFFFF5555), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text("WATCH  ›", color = Color(0xFFE6BC62), fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                            }
                         }
                     }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { navigationBar() }
+        Box(
+            Modifier.fillMaxWidth().background(Color(0xFF080808)),
+            contentAlignment = Alignment.Center
+        ) { navigationBar() }
     }
 }
