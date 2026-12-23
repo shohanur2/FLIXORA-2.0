@@ -9,6 +9,7 @@ on:
       - fix/build-619-search-logo
       - experiment/anyfilm-moviebox-playback
       - experiment/platform-sections-pdf-ui
+      - experiment/sports-owntv-navigation
 
 permissions:
   contents: read
