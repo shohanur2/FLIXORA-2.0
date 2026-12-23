@@ -2230,8 +2230,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                currentResource?.let { playerAudioLanguageName(it, item.language) + " · " + playerQualityLabel(it) }
-                                    ?: "Choose resource",
+                                currentResource?.let { playerQualityLabel(it) } ?: "Choose resource",
                                 color = PlayerText,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -2281,9 +2280,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(playerAudioLanguageName(stream, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                                            Text(playerQualityLabel(stream), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
                                             Text(
-                                                listOf(playerQualityLabel(stream), stream.kind.uppercase()).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                                                stream.kind.uppercase(),
                                                 color = PlayerMuted,
                                                 fontSize = 10.sp,
                                                 fontFamily = PlayerRoboto
