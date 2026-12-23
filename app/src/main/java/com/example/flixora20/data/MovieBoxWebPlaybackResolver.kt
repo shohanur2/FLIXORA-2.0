@@ -81,7 +81,7 @@ internal object MovieBoxWebPlaybackResolver {
                     .put("quality", quality)
                     .put("resolution", resolution ?: 0)
                     .put("language", "Original")
-                    .put("streamId", stream.opt("id")?.toString().orEmpty())
+                    .put("streamId", (stream.opt("id") ?: stream.opt("streamId"))?.toString().orEmpty())
                     .put("headers", headers))
             }
             accepted.sortByDescending { it.optInt("resolution") }
