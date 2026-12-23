@@ -10,6 +10,7 @@ on:
       - experiment/anyfilm-moviebox-playback
       - experiment/platform-sections-pdf-ui
       - experiment/sports-owntv-navigation
+      - experiment/native-sports-player-home-cleanup
 
 permissions:
   contents: read
