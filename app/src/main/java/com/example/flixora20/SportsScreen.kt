@@ -97,15 +97,11 @@ internal fun SportsScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var selectedGroup by remember { mutableStateOf("All") }
     var selectedChannel by remember { mutableStateOf<SportsChannel?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
-    val player = remember(context) { ExoPlayer.Builder(context).build() }
+    val exoPlayer = remember(context) { ExoPlayer.Builder(context).build() }
 
-    fun loadChannels() {
-        loading = true
-        error = null
-    }
-
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reloadKey) {
         try {
             channels = SportsPlaylistRepository.load()
             error = null
@@ -116,16 +112,16 @@ internal fun SportsScreen(
         }
     }
 
-    DisposableEffect(player) {
-        onDispose { player.release() }
+    DisposableEffect(exoPlayer) {
+        onDispose { exoPlayer.release() }
     }
 
     LaunchedEffect(selectedChannel?.url) {
         val channel = selectedChannel ?: return@LaunchedEffect
-        player.stop()
-        player.setMediaItem(MediaItem.fromUri(channel.url))
-        player.prepare()
-        player.playWhenReady = true
+        exoPlayer.stop()
+        exoPlayer.setMediaItem(MediaItem.fromUri(channel.url))
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
     }
 
     val groups = remember(channels) {
@@ -163,7 +159,7 @@ internal fun SportsScreen(
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black),
                 factory = { viewContext ->
                     PlayerView(viewContext).apply {
-                        player = this@SportsScreen.run { player }
+                        this.player = exoPlayer
                         useController = true
                         resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                         layoutParams = ViewGroup.LayoutParams(
@@ -172,7 +168,7 @@ internal fun SportsScreen(
                         )
                     }
                 },
-                update = { it.player = player }
+                update = { it.player = exoPlayer }
             )
             Text("If a channel is offline or restricted in your region, try another channel.",
                 color = Color(0xFF999999), fontSize = 11.sp,
@@ -225,6 +221,7 @@ internal fun SportsScreen(
                             .clickable {
                                 loading = true
                                 error = null
+                                reloadKey += 1
                             }.padding(16.dp))
                     }
                 }
