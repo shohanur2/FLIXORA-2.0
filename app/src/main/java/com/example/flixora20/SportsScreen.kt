@@ -442,7 +442,7 @@ private fun parseSportsM3u(source: String): List<SportsChannel> {
                 id = attr("tvg-id").orEmpty()
             }
             line.startsWith("#EXTGRP:", true) -> group = line.substringAfter(':').trim().ifBlank { "Live TV" }
-            line.startsWith("http://", true) || line.startsWith("https://", true) -> {
+            line.startsWith("http://", true) || line.startsWith("https://", true) || line.startsWith("rtsp://", true) -> {
                 result += SportsChannel(
                     id = id.ifBlank { "m3u-${result.size}-${line.hashCode()}" },
                     name = name.ifBlank { "Live Channel ${result.size + 1}" },
