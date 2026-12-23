@@ -3057,10 +3057,21 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
         val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
         when (label) {
             "Sports" -> {
-                drawCircle(iconColor, radius = 8.5f * sx, center = p(12f, 12f), style = stroke)
-                drawLine(iconColor, p(4.5f, 7f), p(19.5f, 17f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(4.5f, 17f), p(19.5f, 7f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(iconColor, p(12f, 3.5f), p(12f, 20.5f), strokeWidth = 1.2.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(iconColor, radius = 9.5f * sx, center = p(12f, 12f), style = stroke)
+                val panel = Path().apply {
+                    moveTo(p(12f, 7.2f).x, p(12f, 7.2f).y)
+                    lineTo(p(16.5f, 10.5f).x, p(16.5f, 10.5f).y)
+                    lineTo(p(14.8f, 15.8f).x, p(14.8f, 15.8f).y)
+                    lineTo(p(9.2f, 15.8f).x, p(9.2f, 15.8f).y)
+                    lineTo(p(7.5f, 10.5f).x, p(7.5f, 10.5f).y)
+                    close()
+                }
+                drawPath(panel, iconColor, style = Stroke(width = 1.45.dp.toPx()))
+                drawLine(iconColor, p(12f, 7.2f), p(12f, 3f), strokeWidth = 1.25.dp.toPx())
+                drawLine(iconColor, p(7.5f, 10.5f), p(3.4f, 8f), strokeWidth = 1.25.dp.toPx())
+                drawLine(iconColor, p(9.2f, 15.8f), p(7.2f, 20f), strokeWidth = 1.25.dp.toPx())
+                drawLine(iconColor, p(14.8f, 15.8f), p(16.8f, 20f), strokeWidth = 1.25.dp.toPx())
+                drawLine(iconColor, p(16.5f, 10.5f), p(20.6f, 8f), strokeWidth = 1.25.dp.toPx())
             }
             "Saved" -> {
                 drawRoundRect(
