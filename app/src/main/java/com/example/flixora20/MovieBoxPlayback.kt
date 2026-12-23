@@ -9,7 +9,6 @@ import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import android.content.Context
 import android.content.Intent
@@ -1228,8 +1227,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var downloadQuality by remember(item.id) { mutableStateOf("720P") }
     var downloadResource by remember(item.id) { mutableStateOf(selectedStream?.label.orEmpty()) }
     var downloadStarting by remember(item.id) { mutableStateOf(false) }
-    var downloadQueuedIds by remember(item.id) { mutableStateOf(setOf<String>()) }
-    var downloadProgressRecords by remember(item.id) { mutableStateOf<List<FlixoraDownload>>(emptyList()) }
     var downloadResourceExpanded by remember(item.id) { mutableStateOf(false) }
     var downloadSeasonExpanded by remember(item.id) { mutableStateOf(false) }
     var downloadMetadata by remember(item.id) { mutableStateOf<Map<Int, Pair<Long, Long>>>(emptyMap()) }
@@ -1267,13 +1264,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             }
             downloadMetadata = found
             downloadMetadataLoading = false
-        }
-    }
-    LaunchedEffect(showDownloadDialog, downloadQueuedIds) {
-        while (showDownloadDialog && downloadQueuedIds.isNotEmpty()) {
-            downloadProgressRecords = downloadQueuedIds.mapNotNull { FlixoraDownloadStore.get(context, it) }
-            if (downloadProgressRecords.isNotEmpty() && downloadProgressRecords.all { it.status == "Completed" || it.status == "Failed" || it.status == "Paused" }) break
-            delay(650)
         }
     }
     var returnedToPlayerSection by remember(item.id) { mutableStateOf(false) }
@@ -2380,10 +2370,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     .background(Color(0xFF101010))
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("FLIXORA", color = gold, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                        Text("DOWNLOAD MANAGER", color = PlayerMuted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
-                    }
+                    Text("Download", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
                     Text("×", color = PlayerMuted, fontSize = 28.sp,
                         modifier = Modifier.clickable(enabled = !downloadStarting) { showDownloadDialog = false }.padding(horizontal = 5.dp))
@@ -2392,7 +2379,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1C1D20)).padding(13.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Resources", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("  FLIXORA QUALITY", color = gold.copy(alpha = 0.9f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Text("  Uploaded by FLIXORA", color = PlayerMuted, fontSize = 12.sp)
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
@@ -2485,29 +2472,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             color = PlayerMuted, fontSize = 11.sp
                         )
                     }
-                    if (downloadProgressRecords.isNotEmpty()) {
-                        Spacer(Modifier.height(14.dp))
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF201B10)).border(1.dp, gold.copy(alpha = 0.55f), RoundedCornerShape(14.dp)).padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("DOWNLOAD PROGRESS", color = gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                                Spacer(Modifier.weight(1f))
-                                Text("${downloadProgressRecords.count { it.status == "Completed" }}/${downloadProgressRecords.size} complete", color = PlayerMuted, fontSize = 10.sp)
-                            }
-                            downloadProgressRecords.forEach { record ->
-                                val percent = record.percent
-                                Spacer(Modifier.height(9.dp))
-                                Text(record.subtitle.ifBlank { record.title }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF39342A))) {
-                                    Box(Modifier.fillMaxWidth(percent / 100f).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFFB8860B), Color(0xFFFFE6A0), gold))))
-                                }
-                                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("$percent%", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    Spacer(Modifier.weight(1f))
-                                    Text(if (record.status == "Completed") "Completed" else if (record.status == "Failed") "Failed" else "${String.format("%.2f", record.speed / 1024.0 / 1024.0)} MB/s", color = PlayerMuted, fontSize = 10.sp)
-                                }
-                            }
-                        }
-                    }
                 }
                 Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (item.isSeries) {
@@ -2535,7 +2499,6 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
                                     val targets = if (item.isSeries) downloadEpisodes.sorted() else listOf(0)
                                     var started = 0
-                                    val queuedIds = mutableSetOf<String>()
                                     fun isDirectDownload(stream: PlayerStream): Boolean {
                                         val path = stream.url.substringBefore("?").lowercase()
                                         return path.endsWith(".mp4") || path.endsWith(".m3u8") ||
@@ -2603,7 +2566,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             }
                                             val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
                                             val metadata = downloadMetadata[episode]
-                                            queuedIds += FlixoraDownloadStore.enqueue(
+                                            FlixoraDownloadStore.enqueue(
                                                 context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality,
                                                 metadata?.second ?: 0L, item.rating, if (item.isSeries) "Series" else "Movie",
                                                 subtitleDocument?.toSrtText(), subtitleDocument?.language ?: preferredSubtitleLanguage,
@@ -2613,10 +2576,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }
                                     }
                                     Toast.makeText(context, if (started > 0) "$started download(s) added" else "No direct MP4/HLS source is available for this selection.", Toast.LENGTH_LONG).show()
-                                    if (started > 0) {
-                                        downloadQueuedIds = downloadQueuedIds + queuedIds
-                                        downloadProgressRecords = queuedIds.mapNotNull { FlixoraDownloadStore.get(context, it) }
-                                    }
+                                    if (started > 0) showDownloadDialog = false
                                 } catch (failure: Exception) {
                                     Toast.makeText(context, failure.message ?: "Download could not start", Toast.LENGTH_LONG).show()
                                 } finally { downloadStarting = false }
