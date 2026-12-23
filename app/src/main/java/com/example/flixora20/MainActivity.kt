@@ -604,7 +604,7 @@ private fun HomeScreen(
         returnToMeFromSaved = false
         selectedNavigation = index.coerceIn(0, 4)
         showMeSettings = false
-        selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
+        selectedBrowseCategory = null
         selectedCategory = -1
         showSearch = false
         showSearchResultsPage = false
@@ -935,6 +935,14 @@ private fun HomeScreen(
             onExpand = expandMiniPlayer,
             onClose = closeMiniPlayer
         )
+        return
+    }
+
+    if (selectedNavigation == 1 && selectedItem == null) {
+        SportsScreen(
+            navigationBar = { BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector) }
+        )
+        MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
 
@@ -1587,7 +1595,7 @@ private fun HomeScreen(
                         }) { openHomeItem(it) }
                         if (section.title.equals("Trending Now", ignoreCase = true)) {
                             BrowseCategoryStrip(sections = homeSections) {
-                                selectedNavigation = 1
+                                selectedNavigation = 0
                                 selectedBrowseCategory = it
                             }
                         }
@@ -2307,7 +2315,7 @@ private fun BottomNavigationBar(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
-        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Sports", "Sports") { onNavigate(1) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
@@ -2402,6 +2410,12 @@ private fun OriginalNavigationGlyph(label: String, selected: Boolean) {
                 } else {
                     drawPath(house, iconColor, style = line)
                 }
+            }
+            "Sports" -> {
+                drawCircle(iconColor, 9f * sx, point(12f, 12f), style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else line)
+                drawCircle(if (selected) backgroundColor else iconColor, 2.2f * sx, point(12f, 12f), style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else line)
+                drawArc(if (selected) backgroundColor else iconColor, 45f, 90f, false, androidx.compose.ui.geometry.Offset(3f * sx, 3f * sy), androidx.compose.ui.geometry.Size(18f * sx, 18f * sy), style = line)
+                drawArc(if (selected) backgroundColor else iconColor, 225f, 90f, false, androidx.compose.ui.geometry.Offset(3f * sx, 3f * sy), androidx.compose.ui.geometry.Size(18f * sx, 18f * sy), style = line)
             }
             "OTT" -> {
                 val outerTv = Path().apply {
