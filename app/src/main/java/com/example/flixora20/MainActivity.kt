@@ -603,7 +603,7 @@ private fun HomeScreen(
         returnToMeFromSaved = false
         selectedNavigation = index.coerceIn(0, 4)
         showMeSettings = false
-        selectedBrowseCategory = null
+        selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
         selectedCategory = -1
         showSearch = false
         showSearchResultsPage = false
@@ -811,22 +811,6 @@ private fun HomeScreen(
             initialCategory = selectedBrowseCategory!!,
             onBack = { selectedBrowseCategory = null; selectedNavigation = 0 },
             onItemClick = { if (hasValidatedInternet) { selectedBrowseCategory = null; openHomeItem(it) } else showOfflineMessage() },
-            navigationBar = {
-                BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
-            }
-        )
-        MiniPlayerLayer(
-            session = miniPlayerSession,
-            isSystemPipMode = isSystemPipMode,
-            onExpand = expandMiniPlayer,
-            onClose = closeMiniPlayer
-        )
-        return
-    }
-
-    if (selectedNavigation == 1 && selectedItem == null) {
-        BrowserScreen(
-            onBack = { selectedNavigation = 0 },
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
             }
