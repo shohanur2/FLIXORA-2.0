@@ -76,7 +76,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
     var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
     var fullScreen by remember { mutableStateOf(false) }
 
-    val player = remember {
+    val exoPlayer = remember {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
@@ -101,10 +101,10 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                 playerError = "This live stream is unavailable. Check the source or try another channel."
             }
         }
-        player.addListener(listener)
+        exoPlayer.addListener(listener)
         onDispose {
-            player.removeListener(listener)
-            player.release()
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
         }
     }
 
@@ -154,9 +154,9 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
         val item = MediaItem.Builder().setUri(channel.url)
             .apply { if (mime != null) setMimeType(mime) }
             .build()
-        player.setMediaItem(item)
-        player.prepare()
-        player.playWhenReady = true
+        exoPlayer.setMediaItem(item)
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = true
     }
 
     suspend fun loadPlaylistFromUrl() {
@@ -278,11 +278,11 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                 AndroidView(
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
-                            this.player = player
+                            this.player = exoPlayer
                         }
                     },
                     update = { view ->
-                        view.player = player
+                        view.player = exoPlayer
                         view.useController = true
                         view.controllerAutoShow = true
                         view.controllerShowTimeoutMs = 4_000
