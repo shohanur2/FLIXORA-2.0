@@ -43,7 +43,10 @@ private data class SportsChannel(
     val name: String,
     val url: String,
     val group: String,
-    val logo: String
+    val logo: String,
+    val country: String = "",
+    val language: String = "",
+    val tvgId: String = ""
 )
 
 private object SportsPlaylistRepository {
@@ -68,19 +71,32 @@ private object SportsPlaylistRepository {
                     var name = ""
                     var group = "Sports"
                     var logo = ""
+                    var country = ""
+                    var language = ""
+                    var tvgId = ""
+                    fun attribute(line: String, key: String): String =
+                        Regex("""(?:^|\\s)${Regex.escape(key)}="([^"]*)"""", RegexOption.IGNORE_CASE)
+                            .find(line)?.groupValues?.getOrNull(1).orEmpty()
                     body.lineSequence().forEach { raw ->
-                        val line = raw.trim()
+                        val line = raw.trim().removePrefix("\uFEFF")
                         if (line.startsWith("#EXTINF", true)) {
                             name = line.substringAfterLast(',', "Sports Channel").trim()
-                            group = Regex("""group-title="([^"]*)"""", RegexOption.IGNORE_CASE)
-                                .find(line)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "Sports"
-                            logo = Regex("""tvg-logo="([^"]*)"""", RegexOption.IGNORE_CASE)
-                                .find(line)?.groupValues?.getOrNull(1).orEmpty()
+                            group = attribute(line, "group-title").ifBlank { "Sports" }
+                            logo = attribute(line, "tvg-logo")
+                            country = attribute(line, "tvg-country")
+                            language = attribute(line, "tvg-language")
+                            tvgId = attribute(line, "tvg-id")
                         } else if (line.isNotEmpty() && !line.startsWith("#") &&
-                            (line.startsWith("https://") || line.startsWith("http://"))) {
-                            result += SportsChannel(name.ifBlank { "Sports Channel" }, line, group, logo)
+                            (line.startsWith("https://", true) || line.startsWith("http://", true))) {
+                            result += SportsChannel(
+                                name.ifBlank { "Sports Channel" }, line, group, logo,
+                                country, language, tvgId
+                            )
                             name = ""
                             logo = ""
+                            country = ""
+                            language = ""
+                            tvgId = ""
                         }
                     }
                     if (result.isNotEmpty()) return@withContext result.distinctBy { it.url }
@@ -176,7 +192,8 @@ internal fun SportsScreen(
     val visibleChannels = remember(channels, selectedGroup, query) {
         channels.filter {
             (selectedGroup == "All" || it.group == selectedGroup) &&
-                (query.isBlank() || it.name.contains(query, true) || it.group.contains(query, true))
+                (query.isBlank() || it.name.contains(query, true) || it.group.contains(query, true) ||
+                    it.country.contains(query, true) || it.language.contains(query, true))
         }
     }
     val groupedChannels = remember(visibleChannels, selectedGroup) {
@@ -334,7 +351,12 @@ internal fun SportsScreen(
                             Column(Modifier.weight(1f).padding(start = 13.dp)) {
                                 Text(channel.name, color = Color.White, fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(channel.group, color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                                Text(
+                                    listOf(channel.group, channel.country, channel.language)
+                                        .filter { it.isNotBlank() }.distinct().joinToString(" • "),
+                                    color = Color(0xFFAAAAAA), fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("● LIVE", color = Color(0xFFFF5555), fontSize = 9.sp, fontWeight = FontWeight.Bold)
