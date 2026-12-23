@@ -103,11 +103,11 @@ private object SportsMatchRepository {
                         val away = if (first.optString("homeAway") == "away") first else second
                         val homeTeam = home.optJSONObject("team")
                         val awayTeam = away.optJSONObject("team")
-                        val statusType = competition.optJSONObject("status")
+                        val statusType = competition?.optJSONObject("status")
                             ?.optJSONObject("type")
                             ?: event.optJSONObject("status")?.optJSONObject("type")
                         val state = statusType?.optString("state").orEmpty()
-                        val status = competition.optJSONObject("status")?.optString("displayClock")
+                        val status = competition?.optJSONObject("status")?.optString("displayClock")
                             ?.takeIf { it.isNotBlank() }
                             ?: statusType?.optString("shortDetail").orEmpty()
                                 .ifBlank { statusType?.optString("description").orEmpty() }
