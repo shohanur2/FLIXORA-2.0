@@ -2441,12 +2441,6 @@ private fun OriginalNavigationGlyph(label: String, selected: Boolean) {
                     drawPath(house, iconColor, style = line)
                 }
             }
-            "Sports" -> {
-                drawCircle(iconColor, 9f * sx, point(12f, 12f), style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else line)
-                drawCircle(if (selected) backgroundColor else iconColor, 2.2f * sx, point(12f, 12f), style = if (selected) androidx.compose.ui.graphics.drawscope.Fill else line)
-                drawArc(if (selected) backgroundColor else iconColor, 45f, 90f, false, androidx.compose.ui.geometry.Offset(3f * sx, 3f * sy), androidx.compose.ui.geometry.Size(18f * sx, 18f * sy), style = line)
-                drawArc(if (selected) backgroundColor else iconColor, 225f, 90f, false, androidx.compose.ui.geometry.Offset(3f * sx, 3f * sy), androidx.compose.ui.geometry.Size(18f * sx, 18f * sy), style = line)
-            }
             "OTT" -> {
                 val outerTv = Path().apply {
                     moveTo(21f * sx, 6f * sy)
