@@ -189,7 +189,7 @@ internal object MovieBoxWebPlaybackResolver {
                 url = "$API/wefeed-h5api-bff/home",
                 method = "GET",
                 headers = baseHeaders("$ORIGIN/")
-                    .apply { setRequestProperty("X-Client-Token", tokenSeed) }
+                    .apply { put("X-Client-Token", tokenSeed) }
             ) ?: return null
             val xUser = response.second
             val token = runCatching { JSONObject(xUser).optString("token") }.getOrNull()
