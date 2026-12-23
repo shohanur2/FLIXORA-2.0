@@ -3057,21 +3057,24 @@ private fun NavigationGlyph(label: String, selected: Boolean) {
         val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
         when (label) {
             "Sports" -> {
+                // Classic football/soccer-ball navigation mark.
                 drawCircle(iconColor, radius = 9.5f * sx, center = p(12f, 12f), style = stroke)
-                val panel = Path().apply {
-                    moveTo(p(12f, 7.2f).x, p(12f, 7.2f).y)
-                    lineTo(p(16.5f, 10.5f).x, p(16.5f, 10.5f).y)
-                    lineTo(p(14.8f, 15.8f).x, p(14.8f, 15.8f).y)
-                    lineTo(p(9.2f, 15.8f).x, p(9.2f, 15.8f).y)
-                    lineTo(p(7.5f, 10.5f).x, p(7.5f, 10.5f).y)
+                val centerPatch = Path().apply {
+                    moveTo(p(12f, 8.1f).x, p(12f, 8.1f).y)
+                    lineTo(p(15.2f, 10.4f).x, p(15.2f, 10.4f).y)
+                    lineTo(p(14f, 14.2f).x, p(14f, 14.2f).y)
+                    lineTo(p(10f, 14.2f).x, p(10f, 14.2f).y)
+                    lineTo(p(8.8f, 10.4f).x, p(8.8f, 10.4f).y)
                     close()
                 }
-                drawPath(panel, iconColor, style = Stroke(width = 1.45.dp.toPx()))
-                drawLine(iconColor, p(12f, 7.2f), p(12f, 3f), strokeWidth = 1.25.dp.toPx())
-                drawLine(iconColor, p(7.5f, 10.5f), p(3.4f, 8f), strokeWidth = 1.25.dp.toPx())
-                drawLine(iconColor, p(9.2f, 15.8f), p(7.2f, 20f), strokeWidth = 1.25.dp.toPx())
-                drawLine(iconColor, p(14.8f, 15.8f), p(16.8f, 20f), strokeWidth = 1.25.dp.toPx())
-                drawLine(iconColor, p(16.5f, 10.5f), p(20.6f, 8f), strokeWidth = 1.25.dp.toPx())
+                drawPath(centerPatch, iconColor, style = Stroke(width = 1.55.dp.toPx()))
+                drawLine(iconColor, p(12f, 8.1f), p(12f, 3f), strokeWidth = 1.35.dp.toPx())
+                drawLine(iconColor, p(8.8f, 10.4f), p(3.1f, 8.2f), strokeWidth = 1.35.dp.toPx())
+                drawLine(iconColor, p(10f, 14.2f), p(7.1f, 19.6f), strokeWidth = 1.35.dp.toPx())
+                drawLine(iconColor, p(14f, 14.2f), p(16.9f, 19.6f), strokeWidth = 1.35.dp.toPx())
+                drawLine(iconColor, p(15.2f, 10.4f), p(20.9f, 8.2f), strokeWidth = 1.35.dp.toPx())
+                drawLine(iconColor, p(12f, 3f), p(8.5f, 4.1f), strokeWidth = 1.1.dp.toPx())
+                drawLine(iconColor, p(12f, 3f), p(15.5f, 4.1f), strokeWidth = 1.1.dp.toPx())
             }
             "Saved" -> {
                 drawRoundRect(
