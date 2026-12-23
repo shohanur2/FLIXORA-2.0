@@ -19,6 +19,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -132,6 +139,7 @@ internal fun SportsScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selectedGroup by remember { mutableStateOf("All") }
+    val sportCategories = listOf("All", "Football", "Cricket", "Tennis", "Basketball", "Motorsports", "Highlights")
     var selectedChannel by remember { mutableStateOf<SportsChannel?>(null) }
     var isFullscreen by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -186,14 +194,24 @@ internal fun SportsScreen(
         exoPlayer.playWhenReady = true
     }
 
-    val groups = remember(channels) {
-        listOf("All") + channels.map { it.group }.distinct().sorted()
-    }
     val visibleChannels = remember(channels, selectedGroup, query) {
-        channels.filter {
-            (selectedGroup == "All" || it.group == selectedGroup) &&
-                (query.isBlank() || it.name.contains(query, true) || it.group.contains(query, true) ||
-                    it.country.contains(query, true) || it.language.contains(query, true))
+        channels.filter { channel ->
+            val categoryMatch = when (selectedGroup) {
+                "All" -> true
+                "Highlights" -> (channel.group + " " + channel.name).contains("highlight", true)
+                else -> {
+                    val terms = when (selectedGroup) {
+                        "Football" -> listOf("football", "soccer", "premier", "laliga", "la liga", "uefa", "champions league")
+                        "Cricket" -> listOf("cricket", "ipl", "icc", "t20")
+                        "Motorsports" -> listOf("motorsport", "formula", "f1", "racing", "motogp")
+                        else -> listOf(selectedGroup.lowercase())
+                    }
+                    terms.any { term -> (channel.name + " " + channel.group).contains(term, true) }
+                }
+            }
+            categoryMatch && (query.isBlank() || channel.name.contains(query, true) ||
+                channel.group.contains(query, true) || channel.country.contains(query, true) ||
+                channel.language.contains(query, true))
         }
     }
     val groupedChannels = remember(visibleChannels, selectedGroup) {
@@ -227,15 +245,46 @@ internal fun SportsScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF080808)).statusBarsPadding()) {
+        val shine = rememberInfiniteTransition(label = "flixoraSportsShine")
+        val shineOffset by shine.animateFloat(
+            initialValue = -1f, targetValue = 2f,
+            animationSpec = infiniteRepeatable(tween(2600), RepeatMode.Restart),
+            label = "sportsShineOffset"
+        )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("FLIXORA", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("SPORTZ", color = Color(0xFFE6BC62), fontSize = 24.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.width(52.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Text(
+                    "FLIXORA SPORTS",
+                    style = TextStyle(
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color(0xFF9B7027), Color(0xFFFFE7A0), Color(0xFFD39A35), Color(0xFFFFF1BD)),
+                            start = androidx.compose.ui.geometry.Offset(shineOffset * 260f, 0f),
+                            end = androidx.compose.ui.geometry.Offset((shineOffset + 1f) * 260f, 70f)
+                        ),
+                        fontSize = 21.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp
+                    ),
+                    maxLines = 1
+                )
             }
-            Text("● LIVE", color = Color(0xFFFF5555), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            androidx.compose.material3.OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.width(116.dp).height(48.dp),
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 11.sp),
+                placeholder = { Text("Search", color = Color.Gray, fontSize = 11.sp) },
+                leadingIcon = { Text("⌕", color = Color(0xFFE6BC62), fontSize = 17.sp) },
+                shape = RoundedCornerShape(22.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color(0xFFE6BC62), unfocusedBorderColor = Color(0xFF444444),
+                    cursorColor = Color(0xFFE6BC62)
+                )
+            )
         }
 
         androidx.compose.foundation.lazy.LazyColumn(
@@ -245,58 +294,51 @@ internal fun SportsScreen(
         ) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp)) {
+                    Text("LIVE SPORTS", color = Color(0xFFE6BC62), fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 9.dp))
                     Box(
                         Modifier.fillMaxWidth().height(112.dp)
-                            .background(Color(0xFF1C1710), RoundedCornerShape(18.dp))
-                            .padding(16.dp),
+                            .background(
+                                Brush.horizontalGradient(listOf(Color(0xFF33230D), Color(0xFF17130D), Color(0xFF24201A))),
+                                RoundedCornerShape(16.dp)
+                            ).padding(15.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Column {
-                            Text("YOUR LIVE SPORTS HUB", color = Color(0xFFE6BC62),
-                                fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text("Every match. One place.", color = Color.White,
-                                fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Choose a channel and watch live", color = Color(0xFFBDBDBD), fontSize = 11.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("WATCH SPORTS LIVE", color = Color(0xFFFFD879),
+                                fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                            Text("Football • Cricket • More", color = Color.White,
+                                fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("Browse available live channels below", color = Color(0xFFBDBDBD), fontSize = 11.sp)
                         }
                     }
                 }
             }
             item {
-                Column {
-                    Text("SPORTS", color = Color.White, fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, bottom = 10.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(groups) { group ->
-                            val active = group == selectedGroup
-                            Text(group, color = if (active) Color.Black else Color.White,
-                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.background(
-                                    if (active) Color(0xFFE6BC62) else Color(0xFF202020),
-                                    RoundedCornerShape(18.dp)
-                                ).clickable { selectedGroup = group }
-                                    .padding(horizontal = 15.dp, vertical = 10.dp))
-                        }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    items(sportCategories) { category ->
+                        val active = category == selectedGroup
+                        Text(category, color = if (active) Color.Black else Color.White,
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.background(
+                                if (active) Color(0xFFE6BC62) else Color(0xFF202020),
+                                RoundedCornerShape(18.dp)
+                            ).clickable { selectedGroup = category }
+                                .padding(horizontal = 16.dp, vertical = 10.dp))
                     }
                 }
             }
             item {
-                androidx.compose.material3.OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    singleLine = true,
-                    placeholder = { Text("Search live sports channels", color = Color.Gray) },
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color(0xFFE6BC62),
-                        unfocusedBorderColor = Color(0xFF444444),
-                        cursorColor = Color(0xFFE6BC62)
-                    )
-                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("LIVE CHANNELS", color = Color.White, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("${visibleChannels.size} AVAILABLE", color = Color(0xFFE6BC62),
+                        fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
             }
             when {
                 loading -> item {
