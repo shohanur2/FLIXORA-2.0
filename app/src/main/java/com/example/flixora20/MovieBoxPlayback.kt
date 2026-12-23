@@ -2491,7 +2491,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("DOWNLOAD PROGRESS", color = gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                                 Spacer(Modifier.weight(1f))
-                                Text("${downloadProgressRecords.count { it.status == \"Completed\" }}/${downloadProgressRecords.size} complete", color = PlayerMuted, fontSize = 10.sp)
+                                Text("${downloadProgressRecords.count { it.status == "Completed" }}/${downloadProgressRecords.size} complete", color = PlayerMuted, fontSize = 10.sp)
                             }
                             downloadProgressRecords.forEach { record ->
                                 val percent = record.percent
