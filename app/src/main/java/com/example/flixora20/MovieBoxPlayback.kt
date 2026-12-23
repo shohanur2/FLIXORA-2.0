@@ -795,60 +795,52 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             fun visible(items: List<FlixoraMediaItem>) = items.asSequence()
                 .filter { it.id.isNotBlank() && it.id != item.id && (it.cover.isNotBlank() || it.backdrop.isNotBlank()) }
                 .distinctBy { it.id }
-                // Keep a broad candidate pool so each content-type rail can
-                // select its own titles instead of reusing the same first few posters.
-                .take(60)
+                .take(90)
                 .toList()
 
-            // Paint cached posters immediately; network recommendations enrich them later.
-            val cachedHome = runCatching {
-                SparkBoxCoreRepository.loadCachedHome(context).flatMap { it.items }
-            }.getOrDefault(emptyList())
-            if (cachedHome.isNotEmpty()) recommendedItems = visible(cachedHome)
+            // Use the currently playing title's genres as the recommendation signal.
+            val genres = item.genre.split(',', '/', '|', '&')
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val genreQuery = genres.joinToString(" ").ifBlank { item.genre.trim() }
+            val genreResults = if (genreQuery.isNotBlank()) {
+                runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 60) }
+                    .getOrDefault(emptyList())
+            } else emptyList()
+            val candidates = visible(genreResults)
+            val usedIds = mutableSetOf<String>()
 
-            val genreQuery = item.genre.split(',', '/', '|').firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            kotlinx.coroutines.coroutineScope {
-                val homeRequest = async {
-                    runCatching { SparkBoxCoreRepository.loadHome().flatMap { it.items } }
-                        .getOrDefault(emptyList())
-                }
-                val genreRequest = async {
-                    if (genreQuery.isNotBlank()) {
-                        runCatching { SparkBoxCoreRepository.searchItems(genreQuery, 1, 30) }.getOrDefault(emptyList())
-                    } else emptyList()
-                }
-                val titleRequest = async {
-                    runCatching { SparkBoxCoreRepository.searchItems(item.title, 1, 30) }.getOrDefault(emptyList())
-                }
-                // Query each genre independently so each rail receives genuinely
-                // genre-targeted titles instead of repeatedly filtering one pool.
-                val genreNames = listOf("Adventure", "Thriller", "Comedy", "Action", "Drama", "Sci-Fi", "Horror", "Romance")
-                val genreRequests = genreNames.map { genre ->
-                    async {
-                        genre to runCatching {
-                            SparkBoxCoreRepository.searchItems(genre, 1, 24)
-                        }.getOrDefault(emptyList())
-                    }
-                }
-                val titleMatches = titleRequest.await()
-                val genreMatches = genreRequests.map { it.await() }
-                val mainRelated = visible(titleMatches + genreRequest.await() + homeRequest.await())
-                    .ifEmpty { visible(cachedHome) }
-                recommendedItems = mainRelated
-                val usedIds = mainRelated.take(12).map { it.id }.toMutableSet()
-                genreRecommendationRows = genreMatches.mapNotNull { (genre, matches) ->
-                    val uniqueGenreItems = visible(matches)
-                        .filter { it.id !in usedIds }
-                        .take(12)
-                    usedIds.addAll(uniqueGenreItems.map { it.id })
-                    uniqueGenreItems.takeIf { it.isNotEmpty() }?.let { "Related $genre" to it }
-                }
-            }
+            fun unique(items: List<FlixoraMediaItem>): List<FlixoraMediaItem> =
+                items.asSequence()
+                    .filter { it.id !in usedIds }
+                    .distinctBy { it.id }
+                    .take(12)
+                    .toList()
+                    .also { selected -> usedIds.addAll(selected.map { it.id }) }
+
+            // Separate content types, while keeping the playing video's genre relevant.
+            val anime = unique(candidates.filter { candidate ->
+                candidate.subjectType == 4 ||
+                    candidate.genre.contains("anime", ignoreCase = true) ||
+                    candidate.title.contains("anime", ignoreCase = true)
+            })
+            val webSeries = unique(candidates.filter { candidate ->
+                candidate.subjectType in listOf(2, 3, 6) || candidate.isSeries
+            }.filterNot { it.subjectType == 4 || it.genre.contains("anime", ignoreCase = true) })
+            val movies = unique(candidates.filter { candidate ->
+                (candidate.subjectType == 1 || candidate.subjectType == 0) && !candidate.isSeries
+            }.filterNot { it.subjectType == 4 || it.genre.contains("anime", ignoreCase = true) })
+
+            genreRecommendationRows = listOf(
+                "Anime" to anime,
+                "Movies" to movies,
+                "Web Series" to webSeries
+            ).filter { it.second.isNotEmpty() }
         } finally {
             recommendationsLoading = false
         }
     }
-
     LaunchedEffect(item.id, offlineFilePath) {
         if (offlineFilePath == null) loadRecommendations()
     }
@@ -2560,105 +2552,12 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 }
 
                 Spacer(Modifier.height(22.dp))
-                Text("Related", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, fontFamily = PlayerRoboto)
-                if (recommendedItems.isEmpty()) {
-                    Text("More titles will appear here when available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-                } else {
-                    val recommendationListState = androidx.compose.foundation.lazy.rememberLazyListState()
-                    androidx.compose.foundation.lazy.LazyRow(
-                        state = recommendationListState,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 16.dp,
-                            vertical = 10.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(
-                            recommendedItems.take(12),
-                            key = { _, related -> "player-recommended-${related.id}" }
-                        ) { index, related ->
-                            Column(
-                                modifier = Modifier
-                                    .width(104.dp)
-                                    .clickable { onItemClick(related) }
-                                    .graphicsLayer {
-                                        val visibleItem = recommendationListState.layoutInfo.visibleItemsInfo
-                                            .firstOrNull { it.index == index }
-                                        if (visibleItem != null) {
-                                            val itemCenter = visibleItem.offset + visibleItem.size / 2f
-                                            val viewportCenter =
-                                                (recommendationListState.layoutInfo.viewportStartOffset +
-                                                    recommendationListState.layoutInfo.viewportEndOffset) / 2f
-                                            val halfViewport = (
-                                                recommendationListState.layoutInfo.viewportEndOffset -
-                                                    recommendationListState.layoutInfo.viewportStartOffset
-                                                ).coerceAtLeast(1) / 2f
-                                            val distance = ((itemCenter - viewportCenter) / halfViewport)
-                                                .coerceIn(-1f, 1f)
-                                            rotationY = -distance * 10f
-                                            val scale = 1f - abs(distance) * 0.055f
-                                            scaleX = scale
-                                            scaleY = scale
-                                            cameraDistance = 10f * density
-                                        }
-                                    }
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(2f / 3f)
-                                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                                        .background(Color(0xFF191919))
-                                        .border(
-                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
-                                            RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    coil.compose.AsyncImage(
-                                        model = coil.request.ImageRequest.Builder(context)
-                                            .data(related.cover.ifBlank { related.backdrop })
-                                            .size(360, 540)
-                                            .crossfade(false)
-                                            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                                            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                                            .build(),
-                                        contentDescription = related.title,
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
-                                        .background(Color(0xFF292929))
-                                        .padding(horizontal = 5.dp, vertical = 4.dp),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    Text(
-                                        related.title,
-                                        color = PlayerText,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                        fontWeight = FontWeight.Medium,
-                                        fontFamily = PlayerRoboto
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                // Genre rails are populated by independent genre searches.
-                // IDs are kept unique across rails to avoid repeating posters.
-                val relatedGenreRows = genreRecommendationRows
-                relatedGenreRows.forEach { (sectionTitle, sectionItems) ->
-                    Spacer(Modifier.height(20.dp))
+                genreRecommendationRows.forEach { (sectionTitle, sectionItems) ->
+                    Spacer(Modifier.height(18.dp))
                     Text(
                         sectionTitle,
                         color = PlayerText,
-                        fontSize = 17.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = PlayerRoboto
                     )
