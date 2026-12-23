@@ -388,10 +388,10 @@ object SparkBoxCoreRepository {
             cache = fastStreamsCache,
             inFlight = fastStreamsInFlight,
             key = key,
-            ttlMillis = 30_000L,
+            ttlMillis = 300_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            val result = MovieBoxWebPlaybackResolver.resolve(detail, season, episode, isSeries)
+            val result = MovieBoxWebPlaybackResolver.resolve(detail, season, episode, isSeries, includeSubtitles = false)
             if (result.optJSONArray("links")?.length() == 0) {
                 throw IllegalStateException("MovieBox returned no usable Original playback link")
             }
