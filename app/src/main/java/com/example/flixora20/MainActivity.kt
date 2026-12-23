@@ -603,7 +603,7 @@ private fun HomeScreen(
         returnToMeFromSaved = false
         selectedNavigation = index.coerceIn(0, 4)
         showMeSettings = false
-        selectedBrowseCategory = null
+        selectedBrowseCategory = if (selectedNavigation == 1) "All" else null
         selectedCategory = -1
         showSearch = false
         showSearchResultsPage = false
@@ -920,14 +920,6 @@ private fun HomeScreen(
             onExpand = expandMiniPlayer,
             onClose = closeMiniPlayer
         )
-        return
-    }
-
-    if (selectedNavigation == 1 && selectedItem == null) {
-        SportsScreen(
-            navigationBar = { BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector) }
-        )
-        MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
 
@@ -2353,7 +2345,7 @@ private fun BottomNavigationBar(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
-        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Sports", "Sports") { onNavigate(1) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
