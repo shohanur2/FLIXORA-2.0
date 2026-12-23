@@ -14,12 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -246,7 +248,16 @@ internal fun SportsScreen(
                         ) {
                             Box(Modifier.size(42.dp).background(Color(0xFF292929), RoundedCornerShape(9.dp)),
                                 contentAlignment = Alignment.Center) {
-                                Text("▶", color = Color(0xFFE6BC62), fontSize = 17.sp)
+                                if (channel.logo.isNotBlank()) {
+                                    AsyncImage(
+                                        model = channel.logo,
+                                        contentDescription = channel.name,
+                                        modifier = Modifier.fillMaxSize().padding(5.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                } else {
+                                    Text("▶", color = Color(0xFFE6BC62), fontSize = 17.sp)
+                                }
                             }
                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                 Text(channel.name, color = Color.White, fontSize = 14.sp,
