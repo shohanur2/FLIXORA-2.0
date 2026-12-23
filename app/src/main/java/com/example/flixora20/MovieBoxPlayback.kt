@@ -177,6 +177,86 @@ internal data class PlayerStream(
 )
 
 internal data class PlayerSubtitle(val label: String, val url: String, val language: String = "")
+/**
+ * Holds one already-prepared Original player while the user is on the details
+ * screen. The player screen consumes it only when the exact episode and URL match.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+private object FlixoraPreparedPlayback {
+    private data class Entry(
+        val itemId: String,
+        val season: Int,
+        val episode: Int,
+        val url: String,
+        val player: ExoPlayer
+    )
+
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var entry: Entry? = null
+    private var expiry: Runnable? = null
+
+    @Synchronized
+    fun prepare(context: Context, itemId: String, season: Int, episode: Int, stream: PlayerStream) {
+        val current = entry
+        if (current != null && current.itemId == itemId &&
+            current.season == season && current.episode == episode && current.url == stream.url
+        ) return
+
+        expiry?.let(handler::removeCallbacks)
+        entry?.player?.release()
+        entry = null
+
+        runCatching {
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true)
+                .setDefaultRequestProperties(stream.headers)
+            val dataSourceFactory = DefaultDataSource.Factory(context.applicationContext, httpFactory)
+            val nextPlayer = ExoPlayer.Builder(context.applicationContext)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+                .build()
+            val mediaBuilder = MediaItem.Builder().setUri(Uri.parse(stream.url))
+            when {
+                stream.kind.equals("hls", true) || stream.url.substringBefore("?").endsWith(".m3u8", true) ->
+                    mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                stream.kind.equals("dash", true) ->
+                    mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+                stream.kind.equals("mp4", true) ->
+                    mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
+            }
+            nextPlayer.setMediaItem(mediaBuilder.build())
+            nextPlayer.playWhenReady = false
+            nextPlayer.prepare()
+            val prepared = Entry(itemId, season, episode, stream.url, nextPlayer)
+            entry = prepared
+            val releaseTask = Runnable {
+                synchronized(this) {
+                    if (entry === prepared) {
+                        entry = null
+                        expiry = null
+                        prepared.player.release()
+                    }
+                }
+            }
+            expiry = releaseTask
+            handler.postDelayed(releaseTask, 90_000L)
+        }.onFailure {
+            android.util.Log.w("FLIXORA_PLAYER", "Background player preparation failed", it)
+        }
+    }
+
+    @Synchronized
+    fun take(itemId: String, season: Int, episode: Int, stream: PlayerStream): ExoPlayer? {
+        val current = entry ?: return null
+        if (current.itemId != itemId || current.season != season ||
+            current.episode != episode || current.url != stream.url
+        ) return null
+        expiry?.let(handler::removeCallbacks)
+        expiry = null
+        entry = null
+        return current.player
+    }
+}
+
 
 private fun playerSubtitleCacheFile(context: Context, itemId: String, season: Int, episode: Int): File {
     val folder = File(context.filesDir, "flixora_subtitle_cache").apply { mkdirs() }
@@ -322,6 +402,42 @@ fun MovieBoxDetailsScreen(
         SparkBoxCoreRepository.prewarmPlayback(item)
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
         loading = false
+
+        // Prepare the first/resume episode in the background while the details
+        // page is visible, so Watch Now can attach a ready ExoPlayer immediately.
+        runCatching {
+            val saved = FlixoraWatchHistory.find(context, item.id)
+            val playbackDetail = SparkBoxCoreRepository.playDetail(item)
+            val seasonRequest = if (item.isSeries) SparkBoxCoreRepository.seasons(item.id) else null
+            var season = if (item.isSeries) saved?.season?.takeIf { it > 0 } ?: 1 else 0
+            var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
+            if (seasonRequest != null) {
+                val available = seasonRequest.optJSONArray("unused")
+                val matching = (0 until seasonRequest.length()).mapNotNull { index ->
+                    seasonRequest.optJSONObject(index)
+                }
+                val target = matching.firstOrNull { it.optInt("se") == season }
+                    ?: matching.firstOrNull()
+                if (target != null) {
+                    season = target.optInt("se", season)
+                    val episodes = target.optJSONArray("episodes")
+                    val episodeNumbers = if (episodes == null) emptyList() else
+                        (0 until episodes.length()).map { episodes.optInt(it) }.filter { it > 0 }
+                    if (episodeNumbers.isNotEmpty() && episode !in episodeNumbers) episode = episodeNumbers.first()
+                }
+            }
+            val result = SparkBoxCoreRepository.streamsFast(
+                playbackDetail, season, episode, item.isSeries
+            )
+            val stream = parsePlayerStreams(result).firstOrNull {
+                it.language.equals("Original", ignoreCase = true)
+            } ?: parsePlayerStreams(result).firstOrNull()
+            if (stream != null) {
+                FlixoraPreparedPlayback.prepare(context, item.id, season, episode, stream)
+            }
+        }.onFailure {
+            android.util.Log.w("FLIXORA_PLAYER", "Details-page player prewarm unavailable", it)
+        }
     }
     val richItem = detail?.optJSONObject("item")
     val description = richItem?.optString("description")
@@ -784,28 +900,35 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (hasRestoredPlayer && streamRevision == (existingSession?.streamRevision ?: streamRevision)) return@LaunchedEffect
         val stream = selectedStream ?: return@LaunchedEffect
         runCatching {
-            val httpFactory = DefaultHttpDataSource.Factory()
-                .setAllowCrossProtocolRedirects(true)
-                .setDefaultRequestProperties(stream.headers)
-            val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-            val nextPlayer = ExoPlayer.Builder(context)
-                .setMediaSourceFactory(mediaSourceFactory)
-                .build()
-            val mediaUri = offlineFilePath?.let { Uri.fromFile(java.io.File(it)) } ?: Uri.parse(stream.url)
-            val mediaBuilder = MediaItem.Builder().setUri(mediaUri)
-            when {
-                offlineFilePath?.endsWith(".m3u8", ignoreCase = true) == true || stream.kind.equals("hls", true) ->
-                    mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-                stream.kind.equals("dash", true) ->
-                    mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
-                offlineFilePath != null || stream.kind.equals("mp4", true) ->
-                    mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
+            val preparedPlayer = if (offlineFilePath == null) {
+                FlixoraPreparedPlayback.take(
+                    item.id, activePlaybackSeason, activePlaybackEpisode, stream
+                )
+            } else null
+            val nextPlayer = preparedPlayer ?: run {
+                val httpFactory = DefaultHttpDataSource.Factory()
+                    .setAllowCrossProtocolRedirects(true)
+                    .setDefaultRequestProperties(stream.headers)
+                val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+                val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+                val created = ExoPlayer.Builder(context)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build()
+                val mediaUri = offlineFilePath?.let { Uri.fromFile(java.io.File(it)) } ?: Uri.parse(stream.url)
+                val mediaBuilder = MediaItem.Builder().setUri(mediaUri)
+                when {
+                    offlineFilePath?.endsWith(".m3u8", ignoreCase = true) == true || stream.kind.equals("hls", true) ->
+                        mediaBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
+                    stream.kind.equals("dash", true) ->
+                        mediaBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+                    offlineFilePath != null || stream.kind.equals("mp4", true) ->
+                        mediaBuilder.setMimeType(MimeTypes.VIDEO_MP4)
+                }
+                created.setMediaItem(mediaBuilder.build())
+                created.prepare()
+                created
             }
-            val mediaItem = mediaBuilder.build()
-            nextPlayer.setMediaItem(mediaItem)
             if (playbackPosition > 0L) nextPlayer.seekTo(playbackPosition)
-            nextPlayer.prepare()
             nextPlayer.playWhenReady = (activity as? MainActivity)?.shouldStartPlayback() ?: true
             player = nextPlayer
         }.onFailure { failure ->
