@@ -2241,7 +2241,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }
                                         if (selectedStream?.url == stream.url) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
                                     }
-                                    if (index != availableResources.lastIndex) Divider(color = Color.White.copy(alpha = 0.08f))
+                                    if (index != availableResources.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
                                 }
                             }
                         }
