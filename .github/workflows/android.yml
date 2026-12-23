@@ -137,3 +137,5 @@ jobs:
           name: flixora-2.0-universal-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+# Platform hub UI experiment build trigger.
