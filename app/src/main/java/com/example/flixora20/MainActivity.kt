@@ -441,6 +441,7 @@ private fun HomeScreen(
     val categories = listOf("Movies", "Anime", "Web Series", "Drama", "TV Shows")
     var selectedCategory by remember { mutableIntStateOf(-1) }
     var selectedBrowseCategory by remember { mutableStateOf<String?>(null) }
+    var selectedPlatform by remember { mutableStateOf<String?>(null) }
     val initialSelectedNavigation = if ((LocalContext.current as? MainActivity)?.intent?.getBooleanExtra("flixora_open_downloads", false) == true) 3 else 0
     var selectedNavigation by remember { mutableIntStateOf(initialSelectedNavigation) }
     var showMeSettings by remember { mutableStateOf(false) }
@@ -616,10 +617,11 @@ private fun HomeScreen(
 
     BackHandler(
         enabled = showOfflineSection || showPlayer || selectedItem != null || showSearch || searchText.isNotBlank() ||
-            selectedCategory >= 0 || selectedBrowseCategory != null || selectedNavigation != 0
+            selectedCategory >= 0 || selectedBrowseCategory != null || selectedPlatform != null || selectedNavigation != 0
     ) {
         when {
             showOfflineSection -> { showOfflineSection = false }
+            selectedPlatform != null -> { selectedPlatform = null }
             showPlayer -> {
                 if (offlinePlaybackFile != null) {
                     selectedItem = null
@@ -802,6 +804,17 @@ private fun HomeScreen(
             onExpand = expandMiniPlayer,
             onClose = closeMiniPlayer
         )
+        return
+    }
+
+    if (selectedPlatform != null) {
+        PlatformHubScreen(
+            platform = selectedPlatform!!,
+            sections = contentSections,
+            onBack = { selectedPlatform = null },
+            onItemClick = { openHomeItem(it) }
+        )
+        MiniPlayerLayer(session = miniPlayerSession, isSystemPipMode = isSystemPipMode, onExpand = expandMiniPlayer, onClose = closeMiniPlayer)
         return
     }
 
@@ -1528,7 +1541,8 @@ private fun HomeScreen(
                         }
                     }
                 }
-                    Spacer(Modifier.height(20.dp))
+                    PlatformLogoStrip(onPlatformClick = { selectedPlatform = it })
+                Spacer(Modifier.height(20.dp))
                 }
             }
             if (!hasValidatedInternet) {
