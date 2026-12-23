@@ -117,6 +117,10 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                         PlayerView(viewContext).apply {
                             this.player = player
                             useController = true
+                            controllerAutoShow = true
+                            controllerShowTimeoutMs = 4_000
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            keepScreenOn = true
                         }
                     },
                     update = { it.player = player },
@@ -131,6 +135,10 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                             .background(Color(0xFFD6AD45)).padding(horizontal = 7.dp, vertical = 4.dp))
                 }
                 Text(channel.group, color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                if (playbackState == Player.STATE_BUFFERING) {
+                    Text("BUFFERING…", color = Color(0xFFFFD76A), fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 5.dp))
+                }
                 playerError?.let { error ->
                     Text(error, color = Color(0xFFFF8A80), fontSize = 11.sp,
                         modifier = Modifier.padding(top = 8.dp))
@@ -179,7 +187,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                                     else -> null
                                 }
                                 val mediaItem = MediaItem.Builder().setUri(channel.url)
-                                    .apply { mimeType?.let(::setMimeType) }
+                                    .apply { if (mimeType != null) setMimeType(mimeType) }
                                     .build()
                                 player.setMediaItem(mediaItem)
                                 player.prepare()
