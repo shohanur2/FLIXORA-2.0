@@ -825,7 +825,7 @@ private fun HomeScreen(
     }
 
     if (selectedNavigation == 1 && selectedItem == null) {
-        SportsScreen(
+        BrowserScreen(
             onBack = { selectedNavigation = 0 },
             navigationBar = {
                 BottomNavigationBar(selectedNavigation = selectedNavigation, pulse = navPulse, onNavigate = navigateToSector)
@@ -2361,7 +2361,7 @@ private fun BottomNavigationBar(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 0, "Home", "Home") { onNavigate(0) }
-        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Sports", "Sports") { onNavigate(1) }
+        OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 1, "Browser", "OTT") { onNavigate(1) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 2, "Saved", "Library") { onNavigate(2) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 3, "Downloads", "Downloads") { onNavigate(3) }
         OriginalBottomNavItem(Modifier.weight(1f), selectedNavigation == 4, "Me", "Profile") { onNavigate(4) }
