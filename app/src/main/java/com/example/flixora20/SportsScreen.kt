@@ -43,7 +43,6 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
         if (uri != null) {
             loading = true
             message = "Loading playlist…"
-            LaunchedEffect(uri) { }
             runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     ?: error("Could not open playlist")
@@ -82,7 +81,7 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFFD6AD45))
-                    .clickable { playlistPicker.launch(arrayOf("audio/*", "application/*", "text/*")) }
+                    .clickable { playlistPicker.launch(arrayOf("*/*")) }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
