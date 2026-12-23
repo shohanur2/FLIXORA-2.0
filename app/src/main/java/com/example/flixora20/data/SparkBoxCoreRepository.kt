@@ -365,26 +365,11 @@ object SparkBoxCoreRepository {
             ttlMillis = 30_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            val data = withContext(Dispatchers.IO) {
-                retry(1) {
-                    requireSuccess(
-                        SparkBoxNative.streams(detail.toString(), season, episode, isSeries)
-                    )
-                }.optJSONObject("data")
-                    ?: throw IllegalStateException("MovieBox returned invalid stream data")
+            val result = MovieBoxWebPlaybackResolver.resolve(detail, season, episode, isSeries)
+            if (result.optJSONArray("links")?.length() == 0) {
+                throw IllegalStateException("MovieBox returned no usable web playback links")
             }
-            val links = data.optJSONArray("links") ?: JSONArray()
-            val hasPlayableLink = (0 until links.length()).any { index ->
-                val url = links.optJSONObject(index)?.optString("url").orEmpty()
-                val uri = runCatching { java.net.URI(url) }.getOrNull()
-                uri != null &&
-                    (uri.scheme == "http" || uri.scheme == "https") &&
-                    !uri.host.isNullOrBlank()
-            }
-            if (!hasPlayableLink) {
-                throw IllegalStateException("MovieBox returned no usable playback links")
-            }
-            data
+            result
         }
     }
 
@@ -406,26 +391,11 @@ object SparkBoxCoreRepository {
             ttlMillis = 30_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            val data = withContext(Dispatchers.IO) {
-                retry(1) {
-                    requireSuccess(
-                        SparkBoxNative.streamsFast(detail.toString(), season, episode, isSeries)
-                    )
-                }.optJSONObject("data")
-                    ?: throw IllegalStateException("MovieBox returned invalid fast stream data")
+            val result = MovieBoxWebPlaybackResolver.resolve(detail, season, episode, isSeries)
+            if (result.optJSONArray("links")?.length() == 0) {
+                throw IllegalStateException("MovieBox returned no usable Original playback link")
             }
-            val links = data.optJSONArray("links") ?: JSONArray()
-            val hasPlayableLink = (0 until links.length()).any { index ->
-                val url = links.optJSONObject(index)?.optString("url").orEmpty()
-                val uri = runCatching { java.net.URI(url) }.getOrNull()
-                uri != null &&
-                    (uri.scheme == "http" || uri.scheme == "https") &&
-                    !uri.host.isNullOrBlank()
-            }
-            if (!hasPlayableLink) {
-                throw IllegalStateException("MovieBox returned no Original-first playback link")
-            }
-            data
+            result
         }
     }
 
