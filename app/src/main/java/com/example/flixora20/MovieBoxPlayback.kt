@@ -2171,11 +2171,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
 
                 Spacer(Modifier.height(18.dp))
                 Text("Resources", color = PlayerText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                val namedResources = streams.mapNotNull { stream ->
-                    playerResourceLanguageName(stream)?.let { language -> stream to language }
-                }.distinctBy { it.second }
-                if (namedResources.isNotEmpty()) {
-                    val currentResource = namedResources.firstOrNull { it.first.url == selectedStream?.url }
+                // Keep every distinct playable stream. Do not hide streams just because
+                // their provider metadata has no recognizable language name.
+                val availableResources = streams.distinctBy { it.url }
+                if (availableResources.isNotEmpty()) {
+                    val currentResource = availableResources.firstOrNull { it.url == selectedStream?.url }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 9.dp)
                             .clip(RoundedCornerShape(12.dp))
@@ -2186,8 +2186,20 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(currentResource?.second ?: "Choose audio language", color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
-                            Text("Current audio resource", color = PlayerMuted, fontSize = 10.sp, fontFamily = PlayerRoboto)
+                            Text(
+                                currentResource?.let { playerAudioLanguageName(it, item.language) + " · " + playerQualityLabel(it) }
+                                    ?: "Choose resource",
+                                color = PlayerText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = PlayerRoboto
+                            )
+                            Text(
+                                "${availableResources.size} playable resource(s)",
+                                color = PlayerMuted,
+                                fontSize = 10.sp,
+                                fontFamily = PlayerRoboto
+                            )
                         }
                         Text(if (showResourcePanel) "Close  ×" else "Change  ⌄", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -2204,11 +2216,11 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     .padding(16.dp)
                             ) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("AUDIO RESOURCES", color = gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                    Text("AVAILABLE RESOURCES", color = gold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
                                     Text("‹ Back", color = PlayerMuted, fontSize = 12.sp, modifier = Modifier.clickable { showResourcePanel = false }.padding(4.dp), fontFamily = PlayerRoboto)
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                namedResources.forEach { (stream, language) ->
+                                availableResources.forEachIndexed { index, stream ->
                                     Row(
                                         Modifier.fillMaxWidth().clickable {
                                             failedStreamUrls = emptySet()
@@ -2218,15 +2230,24 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                         }.padding(vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(language, color = PlayerText, fontSize = 14.sp, modifier = Modifier.weight(1f), fontFamily = PlayerRoboto)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(playerAudioLanguageName(stream, item.language), color = PlayerText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = PlayerRoboto)
+                                            Text(
+                                                listOf(playerQualityLabel(stream), stream.kind.uppercase()).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                                                color = PlayerMuted,
+                                                fontSize = 10.sp,
+                                                fontFamily = PlayerRoboto
+                                            )
+                                        }
                                         if (selectedStream?.url == stream.url) Text("✓", color = gold, fontWeight = FontWeight.Bold, fontFamily = PlayerRoboto)
                                     }
+                                    if (index != availableResources.lastIndex) Divider(color = Color.White.copy(alpha = 0.08f))
                                 }
                             }
                         }
                     }
                 } else {
-                    Text("No named audio resources available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text("No playable resources available.", color = PlayerMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 }
 
                 if (item.isSeries && seasons.isNotEmpty()) {
