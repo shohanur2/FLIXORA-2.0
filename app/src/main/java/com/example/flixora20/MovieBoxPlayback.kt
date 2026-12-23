@@ -34,6 +34,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -2388,7 +2389,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         ),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        androidx.compose.foundation.lazy.itemsIndexed(
+                        itemsIndexed(
                             recommendedItems,
                             key = { _, related -> "player-recommended-${related.id}" }
                         ) { index, related ->
