@@ -621,7 +621,8 @@ private fun HomeScreen(
     ) {
         when {
             showOfflineSection -> { showOfflineSection = false }
-            selectedPlatform != null -> { selectedPlatform = null }
+            // Keep the platform hub composed underneath poster details and playback.
+            // Back unwinds Player -> Details -> Platform Hub -> Home in that order.
             showPlayer -> {
                 if (offlinePlaybackFile != null) {
                     selectedItem = null
@@ -632,6 +633,7 @@ private fun HomeScreen(
                 }
             }
             selectedItem != null -> { selectedItem = null; selectedComingSoon = false }
+            selectedPlatform != null -> { selectedPlatform = null }
             showSearch -> {
                 showSearch = false
                 showSearchResultsPage = false
