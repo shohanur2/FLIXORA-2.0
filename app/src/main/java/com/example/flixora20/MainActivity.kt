@@ -1896,7 +1896,16 @@ private fun buildHomeDisplaySections(source: List<FlixoraHomeSection>): List<Fli
         .sortedWith(compareByDescending<FlixoraMediaItem> {
             releaseDateSortKey(it.releaseDate, it.year)
         }.thenByDescending { it.rating.toDoubleOrNull() ?: 0.0 })
-    val result = originalSections.filterNot { it in releaseSections }.toMutableList()
+    // Keep provider-supplied recommendation rows at the end of the Home feed.
+    // Some providers return these rows first, which made the movie recommendations
+    // jump above the regular content sections.
+    val recommendationSections = originalSections.filter { section ->
+        section.title.contains("recommended", ignoreCase = true) ||
+            section.title.contains("for you", ignoreCase = true)
+    }
+    val result = originalSections
+        .filterNot { it in releaseSections || it in recommendationSections }
+        .toMutableList()
     if (releaseItems.isNotEmpty()) {
         result.add(0, FlixoraHomeSection("New Releases", releaseItems, false, false))
     }
@@ -1933,7 +1942,7 @@ private fun buildHomeDisplaySections(source: List<FlixoraHomeSection>): List<Fli
             }
         }.thenBy { it.index }
     ).map { it.value }
-    return ordered
+    return ordered + recommendationSections
 }
 
 private fun buildAdditionalRecommendationSections(
@@ -1948,7 +1957,9 @@ private fun buildAdditionalRecommendationSections(
     fun genres(item: FlixoraMediaItem): List<String> =
         item.genre.split(",", "/", "|", ";").map { it.trim().lowercase() }.filter { it.isNotBlank() }
 
+    val existingTitles = sourceSections.map { it.title.trim().lowercase() }.toSet()
     fun row(title: String, predicate: (FlixoraMediaItem) -> Boolean): FlixoraHomeSection? {
+        if (title.lowercase() in existingTitles) return null
         val matches = allItems.filter(predicate).distinctBy { it.id }.take(24)
         return if (matches.size >= 4) FlixoraHomeSection(title, matches, false, false) else null
     }
