@@ -52,7 +52,11 @@ private val platformBrands = listOf(
     PlatformBrand("Bilibili", "bilibili.com", listOf(Color(0xFF062C4C), Color(0xFF00A1D6)), listOf("Anime", "Top Anime", "Action Anime", "Comedy", "Adventure", "Drama", "New Anime")),
     PlatformBrand("Viu", "viu.com", listOf(Color(0xFF271018), Color(0xFFE7B51D)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Comedy", "Thriller", "Popular Series")),
     PlatformBrand("iQIYI", "iq.com", listOf(Color(0xFF063A2C), Color(0xFF00B88A)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Action", "Fantasy", "Anime", "Popular Series")),
-    PlatformBrand("WeTV", "wetv.vip", listOf(Color(0xFF062E4A), Color(0xFF00A9E0)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Comedy", "Action", "Anime", "Popular Series"))
+    PlatformBrand("WeTV", "wetv.vip", listOf(Color(0xFF062E4A), Color(0xFF00A9E0)), listOf("Top Movies", "New Movies", "Drama", "Romance", "Comedy", "Action", "Anime", "Popular Series")),
+    PlatformBrand("Discovery+", "discoveryplus.com", listOf(Color(0xFF2A1306), Color(0xFFFF7A22)), listOf("Top Movies", "Documentary", "Nature", "Science", "Crime", "Adventure", "Popular Series")),
+    PlatformBrand("MX Player", "mxplayer.in", listOf(Color(0xFF071B37), Color(0xFF0878D1)), listOf("Top Movies", "New Movies", "Action", "Drama", "Comedy", "Thriller", "Romance", "Popular Series")),
+    PlatformBrand("Rakuten Viki", "viki.com", listOf(Color(0xFF2B0A21), Color(0xFFB52A78)), listOf("Top Movies", "Drama", "Romance", "Comedy", "Thriller", "New Series")),
+    PlatformBrand("HIDIVE", "hidive.com", listOf(Color(0xFF081C38), Color(0xFF087CC1)), listOf("Anime", "Top Anime", "Action Anime", "Adventure Anime", "Fantasy Anime", "Romance Anime", "New Anime"))
 )
 
 @Composable
@@ -189,17 +193,17 @@ internal fun PlatformHubScreen(
                     "top movies" -> movies.sortedByDescending { it.rating.toFloatOrNull() ?: 0f }.take(12)
                     "new movies" -> newMovies
                     "popular series" -> topShows
-                    "anime", "top anime", "new anime" -> allItems.filter {
+                    "anime", "top anime", "new anime" -> categoryPool.filter {
                         it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)
                     }.let { if (key == "new anime") it.sortedByDescending { m -> m.releaseDate.ifBlank { m.year } } else it }
                     "anime series" -> shows.filter { it.genre.contains("anime", true) || it.sourceSection.contains("anime", true) }
-                    "action anime" -> allItems.filter { it.isSeries && it.genre.contains("action", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
-                    "adventure anime" -> allItems.filter { it.isSeries && it.genre.contains("adventure", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
-                    "fantasy anime" -> allItems.filter { it.genre.contains("fantasy", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
-                    "romance anime" -> allItems.filter { it.genre.contains("romance", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
+                    "action anime" -> categoryPool.filter { it.isSeries && it.genre.contains("action", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
+                    "adventure anime" -> categoryPool.filter { it.isSeries && it.genre.contains("adventure", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
+                    "fantasy anime" -> categoryPool.filter { it.genre.contains("fantasy", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
+                    "romance anime" -> categoryPool.filter { it.genre.contains("romance", true) && (it.genre.contains("anime", true) || it.sourceSection.contains("anime", true)) }
                     else -> {
                         val tokens = key.split(" ", "&", "/", "-").filter { it.length > 2 && it !in setOf("and", "new", "top", "popular") }
-                        allItems.filter { item ->
+                        categoryPool.filter { item ->
                             val metadata = "${item.genre} ${item.sourceSection} ${item.title}".lowercase()
                             tokens.any { metadata.contains(it) }
                         }
