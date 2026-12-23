@@ -2626,12 +2626,134 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         }
                     }
                 }
+                // Keep the main Recommended for You rail first, then show
+                // useful genre/rating collections beneath it.
+                val extraRecommendationRows = remember(recommendedItems, item.id) {
+                    val candidates = recommendedItems.filter { it.id != item.id }
+                    fun genres(media: FlixoraMediaItem) = media.genre
+                        .split(',', '/', '|', ';')
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                    fun row(
+                        title: String,
+                        predicate: (FlixoraMediaItem) -> Boolean
+                    ): Pair<String, List<FlixoraMediaItem>>? {
+                        val matches = candidates.filter(predicate).distinctBy { it.id }.take(12)
+                        return if (matches.size >= 3) title to matches else null
+                    }
+                    listOfNotNull(
+                        row("Top Rated") { (it.rating.toDoubleOrNull() ?: 0.0) >= 8.0 },
+                        row("Action & Adventure") {
+                            genres(it).any { genre -> genre.contains("action") || genre.contains("adventure") }
+                        },
+                        row("Comedy Picks") { genres(it).any { genre -> genre.contains("comedy") } },
+                        row("Drama Collection") { genres(it).any { genre -> genre.contains("drama") } },
+                        row("Sci-Fi & Fantasy") {
+                            genres(it).any { genre ->
+                                genre.contains("sci-fi") || genre.contains("science fiction") || genre.contains("fantasy")
+                            }
+                        },
+                        row("Anime Picks") {
+                            it.subjectType == 4 || it.genre.contains("anime", true) ||
+                                it.sourceSection.contains("anime", true)
+                        },
+                        row("Horror & Thriller") {
+                            genres(it).any { genre ->
+                                genre.contains("horror") || genre.contains("thriller") || genre.contains("mystery")
+                            }
+                        },
+                        row("Recently Added") {
+                            it.releaseDate.isNotBlank() || it.year.isNotBlank()
+                        }?.let { section ->
+                            section.first to section.second.sortedByDescending {
+                                it.releaseDate.filter(Char::isDigit).take(8).toLongOrNull()
+                                    ?: (it.year.toIntOrNull()?.toLong() ?: 0L) * 10_000L
+                            }
+                        }
+                    )
+                }
+                extraRecommendationRows.forEach { (sectionTitle, sectionItems) ->
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        sectionTitle,
+                        color = PlayerText,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = PlayerRoboto
+                    )
+                    PlayerRecommendationRail(
+                        items = sectionItems,
+                        onItemClick = onItemClick
+                    )
+                }
             }
         }
     }
     }
 }
 
+
+@Composable
+private fun PlayerRecommendationRail(
+    items: List<FlixoraMediaItem>,
+    onItemClick: (FlixoraMediaItem) -> Unit
+) {
+    val context = LocalContext.current
+    val railState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.foundation.lazy.LazyRow(
+        state = railState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        itemsIndexed(items, key = { _, related -> "player-extra-recommended-${related.id}" }) { index, related ->
+            Column(
+                modifier = Modifier.width(104.dp).clickable { onItemClick(related) }
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                        .background(Color(0xFF191919))
+                        .border(
+                            BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+                            RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    coil.compose.AsyncImage(
+                        model = coil.request.ImageRequest.Builder(context)
+                            .data(related.cover.ifBlank { related.backdrop })
+                            .size(360, 540)
+                            .crossfade(false)
+                            .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                            .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                            .build(),
+                        contentDescription = related.title,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+                        .background(Color(0xFF292929))
+                        .padding(horizontal = 5.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        related.title,
+                        color = PlayerText,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = PlayerRoboto
+                    )
+                }
+            }
+        }
+    }
+}
 
 private class PlayerSystemVolumeController(context: Context) {
     private val audioManager = context.applicationContext
