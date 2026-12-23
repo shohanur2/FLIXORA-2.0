@@ -208,10 +208,10 @@ internal object MovieBoxWebPlaybackResolver {
         repeat(2) { attempt ->
             val referer = detailPath?.let { "$ORIGIN/detail/$it" } ?: "$ORIGIN/"
             val headers = baseHeaders(referer).apply {
-                setRequestProperty("Authorization", "Bearer $token")
-                setRequestProperty("X-Client-Info", "{\"timezone\":\"Asia/Dhaka\"}")
-                setRequestProperty("X-Request-Lang", "en")
-                setRequestProperty("x-site-domain", "")
+                put("Authorization", "Bearer $token")
+                put("X-Client-Info", "{\"timezone\":\"Asia/Dhaka\"}")
+                put("X-Request-Lang", "en")
+                put("x-site-domain", "")
             }
             val response = request(
                 url = API + path,
