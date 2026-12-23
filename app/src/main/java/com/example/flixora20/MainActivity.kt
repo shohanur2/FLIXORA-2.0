@@ -1160,6 +1160,9 @@ private fun HomeScreen(
     }
 
     val contentSections = remember(homeSections) { buildHomeDisplaySections(homeSections) }
+    val homeDisplaySections = remember(homeSections, contentSections) {
+        contentSections + buildAdditionalRecommendationSections(homeSections)
+    }
     val heroItems = remember(homeSections) {
         val featuredSections = contentSections.filter { section ->
             section.ranked || listOf("trending", "popular", "featured", "hot", "top")
@@ -1191,7 +1194,7 @@ private fun HomeScreen(
         }
     }
     val heroItem = heroItems.getOrNull(heroIndex)
-    val visibleSections = contentSections.filter { section ->
+    val visibleSections = homeDisplaySections.filter { section ->
         val title = section.title.lowercase()
         if (selectedCategory < 0) true else when (selectedCategory) {
             0 -> title.contains("movie") || section.items.any { !it.isSeries }
@@ -1551,8 +1554,6 @@ private fun HomeScreen(
                         }
                     }
                 }
-                    PlatformLogoStrip(onPlatformClick = { selectedPlatform = it })
-                Spacer(Modifier.height(20.dp))
                 }
             }
             if (!hasValidatedInternet) {
@@ -1956,6 +1957,58 @@ private fun buildHomeDisplaySections(source: List<FlixoraHomeSection>): List<Fli
         }.thenBy { it.index }
     ).map { it.value }
     return ordered
+}
+
+private fun buildAdditionalRecommendationSections(
+    sourceSections: List<FlixoraHomeSection>
+): List<FlixoraHomeSection> {
+    val allItems = sourceSections.filter { !it.isBanner }.flatMap { section ->
+        section.items.map { item ->
+            if (item.sourceSection.isBlank()) item.copy(sourceSection = section.title) else item
+        }
+    }.distinctBy { it.id }.filter { !isComingSoonItem(it) }
+
+    fun genres(item: FlixoraMediaItem): List<String> =
+        item.genre.split(",", "/", "|", ";").map { it.trim().lowercase() }.filter { it.isNotBlank() }
+
+    fun row(title: String, predicate: (FlixoraMediaItem) -> Boolean): FlixoraHomeSection? {
+        val matches = allItems.filter(predicate).distinctBy { it.id }.take(24)
+        return if (matches.size >= 4) FlixoraHomeSection(title, matches, false, false) else null
+    }
+
+    val rows = listOfNotNull(
+        row("Recommended for You") { item ->
+            (item.rating.toDoubleOrNull() ?: 0.0) >= 7.0
+        },
+        row("Top Rated") { item ->
+            (item.rating.toDoubleOrNull() ?: 0.0) >= 8.0
+        },
+        row("Action & Adventure") { item ->
+            genres(item).any { it.contains("action") || it.contains("adventure") }
+        },
+        row("Comedy Picks") { item ->
+            genres(item).any { it.contains("comedy") }
+        },
+        row("Drama Collection") { item ->
+            genres(item).any { it.contains("drama") }
+        },
+        row("Sci-Fi & Fantasy") { item ->
+            genres(item).any { it.contains("sci-fi") || it.contains("science fiction") || it.contains("fantasy") }
+        },
+        row("Anime Picks") { item ->
+            item.subjectType == 4 || item.genre.contains("anime", ignoreCase = true) ||
+                item.sourceSection.contains("anime", ignoreCase = true)
+        },
+        row("Horror & Thriller") { item ->
+            genres(item).any { it.contains("horror") || it.contains("thriller") || it.contains("mystery") }
+        },
+        row("Recently Added") { item ->
+            item.releaseDate.isNotBlank() || item.year.isNotBlank()
+        }?.let { section ->
+            section.copy(items = section.items.sortedByDescending { releaseDateSortKey(it.releaseDate, it.year) })
+        }
+    )
+    return rows
 }
 
 private fun releaseDateSortKey(releaseDate: String, year: String): Long {
