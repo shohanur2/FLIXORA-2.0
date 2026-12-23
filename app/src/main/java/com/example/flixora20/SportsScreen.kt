@@ -21,7 +21,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 
 private data class SportsChannel(val name: String, val group: String, val url: String)
@@ -34,8 +38,30 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
     var selectedChannel by remember { mutableStateOf<SportsChannel?>(null) }
     var message by remember { mutableStateOf("Import an authorized M3U/M3U8 playlist to load your live channels.") }
     var loading by remember { mutableStateOf(false) }
-    val player = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) { onDispose { player.release() } }
+    var playerError by remember { mutableStateOf<String?>(null) }
+    var playbackState by remember { mutableIntStateOf(Player.STATE_IDLE) }
+    val player = remember {
+        ExoPlayer.Builder(context)
+            .setTrackSelector(DefaultTrackSelector(context))
+            .build()
+            .apply { setHandleAudioBecomingNoisy(true) }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                playbackState = state
+                if (state == Player.STATE_READY) playerError = null
+            }
+            override fun onPlayerError(error: PlaybackException) {
+                playerError = "This stream could not be played. Try another channel or check the playlist."
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
 
     val playlistPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -96,9 +122,27 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                     update = { it.player = player },
                     modifier = Modifier.fillMaxWidth().height(218.dp).clip(RoundedCornerShape(14.dp))
                 )
-                Text(channel.name, color = Color.White, fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 9.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(channel.name, color = Color.White, fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("LIVE", color = Color(0xFF080808), fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFFD6AD45)).padding(horizontal = 7.dp, vertical = 4.dp))
+                }
                 Text(channel.group, color = Color(0xFFAAAAAA), fontSize = 11.sp)
+                playerError?.let { error ->
+                    Text(error, color = Color(0xFFFF8A80), fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 8.dp))
+                    Text("RETRY", color = Color(0xFFFFD76A), fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            playerError = null
+                            player.seekTo(0)
+                            player.prepare()
+                            player.play()
+                        }.padding(vertical = 8.dp))
+                }
             }
         }
 
@@ -127,7 +171,17 @@ internal fun SportsScreen(navigationBar: @Composable () -> Unit) {
                             .background(if (selectedChannel == channel) Color(0xFF292315) else Color(0xFF171717))
                             .clickable {
                                 selectedChannel = channel
-                                player.setMediaItem(MediaItem.fromUri(channel.url))
+                                playerError = null
+                                val mimeType = when {
+                                    channel.url.substringBefore('?').endsWith(".m3u8", true) -> MimeTypes.APPLICATION_M3U8
+                                    channel.url.substringBefore('?').endsWith(".mpd", true) -> MimeTypes.APPLICATION_MPD
+                                    channel.url.substringBefore('?').endsWith(".ts", true) -> MimeTypes.VIDEO_MP2T
+                                    else -> null
+                                }
+                                val mediaItem = MediaItem.Builder().setUri(channel.url)
+                                    .apply { mimeType?.let(::setMimeType) }
+                                    .build()
+                                player.setMediaItem(mediaItem)
                                 player.prepare()
                                 player.playWhenReady = true
                             }.padding(13.dp),
