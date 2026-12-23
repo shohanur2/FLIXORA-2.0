@@ -408,31 +408,53 @@ fun MovieBoxDetailsScreen(
         runCatching {
             val saved = FlixoraWatchHistory.find(context, item.id)
             val playbackDetail = SparkBoxCoreRepository.playDetail(item)
-            val seasonRequest = if (item.isSeries) SparkBoxCoreRepository.seasons(item.id) else null
+            // Fetch season metadata concurrently; never make the first stream wait
+            // for the season list before preparing the player.
+            val seasonsRequest = if (item.isSeries) async {
+                SparkBoxCoreRepository.seasons(item.id)
+            } else null
             var season = if (item.isSeries) saved?.season?.takeIf { it > 0 } ?: 1 else 0
             var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
-            if (seasonRequest != null) {
+
+            suspend fun prepareEpisode(targetSeason: Int, targetEpisode: Int) {
+                val result = SparkBoxCoreRepository.streamsFast(
+                    playbackDetail, targetSeason, targetEpisode, item.isSeries
+                )
+                val available = parsePlayerStreams(result)
+                val stream = available.firstOrNull {
+                    it.language.equals("Original", ignoreCase = true)
+                } ?: available.firstOrNull()
+                if (stream != null) {
+                    FlixoraPreparedPlayback.prepare(
+                        context, item.id, targetSeason, targetEpisode, stream
+                    )
+                }
+            }
+
+            // Prime the saved/default episode immediately, while seasons resolve
+            // in parallel. If metadata corrects the episode, replace the prewarm.
+            prepareEpisode(season, episode)
+            if (seasonsRequest != null) {
+                val seasonRequest = seasonsRequest.await()
                 val matching = (0 until seasonRequest.length()).mapNotNull { index ->
                     seasonRequest.optJSONObject(index)
                 }
                 val target = matching.firstOrNull { it.optInt("se") == season }
                     ?: matching.firstOrNull()
                 if (target != null) {
-                    season = target.optInt("se", season)
+                    val correctedSeason = target.optInt("se", season)
                     val episodes = target.optJSONArray("episodes")
                     val episodeNumbers = if (episodes == null) emptyList() else
                         (0 until episodes.length()).map { episodes.optInt(it) }.filter { it > 0 }
-                    if (episodeNumbers.isNotEmpty() && episode !in episodeNumbers) episode = episodeNumbers.first()
+                    val correctedEpisode = if (episodeNumbers.isNotEmpty() && episode !in episodeNumbers) {
+                        episodeNumbers.first()
+                    } else episode
+                    if (correctedSeason != season || correctedEpisode != episode) {
+                        season = correctedSeason
+                        episode = correctedEpisode
+                        prepareEpisode(season, episode)
+                    }
                 }
-            }
-            val result = SparkBoxCoreRepository.streamsFast(
-                playbackDetail, season, episode, item.isSeries
-            )
-            val stream = parsePlayerStreams(result).firstOrNull {
-                it.language.equals("Original", ignoreCase = true)
-            } ?: parsePlayerStreams(result).firstOrNull()
-            if (stream != null) {
-                FlixoraPreparedPlayback.prepare(context, item.id, season, episode, stream)
             }
         }.onFailure {
             android.util.Log.w("FLIXORA_PLAYER", "Details-page player prewarm unavailable", it)
