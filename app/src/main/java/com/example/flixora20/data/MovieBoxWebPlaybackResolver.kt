@@ -33,7 +33,13 @@ internal object MovieBoxWebPlaybackResolver {
     private val tokenLock = Any()
     @Volatile private var guestToken: String? = null
     @Volatile private var tokenExpiresAt = 0L
+    @Volatile private var homeBootstrapJson: JSONObject? = null
     private val detailPaths = ConcurrentHashMap<String, String>()
+
+    suspend fun homeBootstrap(): JSONObject? = withContext(Dispatchers.IO) {
+        getGuestToken()
+        homeBootstrapJson?.let { JSONObject(it.toString()) }
+    }
 
     suspend fun searchSubjects(query: String, page: Int = 1, perPage: Int = 30): JSONArray =
         withContext(Dispatchers.IO) {
@@ -224,6 +230,7 @@ internal object MovieBoxWebPlaybackResolver {
                     }
             ) ?: return null
             val xUser = response.second
+            homeBootstrapJson = runCatching { JSONObject(response.third) }.getOrNull()
             val token = runCatching { JSONObject(xUser).optString("token") }.getOrNull()
                 ?.takeIf { it.isNotBlank() } ?: return null
             guestToken = token
