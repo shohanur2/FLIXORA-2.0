@@ -58,7 +58,9 @@ internal object MovieBoxWebPlaybackResolver {
 
             // Some catalog responses ignore subjectType=0 or return the list under a
             // different envelope. Retry once without that filter before treating it as empty.
-            val fallbackBody = JSONObject(body.toString()).remove("subjectType").toString()
+            val fallbackBodyObject = JSONObject(body.toString())
+            fallbackBodyObject.remove("subjectType")
+            val fallbackBody = fallbackBodyObject.toString()
             val fallback = postJson("/wefeed-h5api-bff/subject/search", fallbackBody, null)
                 ?: throw IllegalStateException("Search service is temporarily unavailable")
             val fallbackData = fallback.optJSONObject("data") ?: fallback
