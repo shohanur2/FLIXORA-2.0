@@ -2,7 +2,6 @@ package com.example.flixora20.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -98,29 +97,6 @@ object FlixoraCatalogRepository {
         }
     }
 
-    private suspend fun <T> retry(attempts: Int, request: suspend () -> T): T {
-        var lastError: Exception? = null
-        for (attempt in 0 until attempts) {
-            try {
-                return request()
-            } catch (error: Exception) {
-                lastError = error
-            }
-            if (attempt + 1 < attempts) delay(350)
-        }
-        throw lastError ?: IllegalStateException("MovieBox request failed")
-    }
-
-    private fun requireSuccess(raw: String): JSONObject {
-        val envelope = JSONObject(raw)
-        if (!envelope.optBoolean("ok")) {
-            throw IllegalStateException(
-                envelope.optString("error", "MovieBox request failed")
-            )
-        }
-        return envelope
-    }
-
     suspend fun version(): JSONObject = withContext(Dispatchers.IO) {
         JSONObject().put("catalog", "guest-web")
     }
@@ -172,56 +148,6 @@ object FlixoraCatalogRepository {
             is JSONObject -> raw.optString("name", raw.optString("label"))
             null -> ""
             else -> raw.toString().trim().takeUnless { it == "null" }.orEmpty()
-        }
-    }
-
-    private fun parseHome(raw: String): List<FlixoraHomeSection> {
-        val data = requireSuccess(raw).optJSONArray("data")
-            ?: throw IllegalStateException("MovieBox returned an invalid home feed")
-        return buildList {
-            for (sectionIndex in 0 until data.length()) {
-                val section = data.optJSONObject(sectionIndex) ?: continue
-                val rawItems = section.optJSONArray("items")
-                val items = buildList {
-                    if (rawItems != null) {
-                        for (itemIndex in 0 until rawItems.length()) {
-                            val item = rawItems.optJSONObject(itemIndex) ?: continue
-                            val id = item.optString("id")
-                            val title = item.optString("title")
-                            if (id.isBlank() || title.isBlank()) continue
-                            add(
-                                FlixoraMediaItem(
-                                    id = id,
-                                    title = title,
-                                    isSeries = item.optBoolean("isSeries"),
-                                    detailPath = item.optString("detailPath"),
-                                    cover = item.optString("cover"),
-                                    backdrop = item.optString("backdrop"),
-                                    rating = item.optString("rating"),
-                                    year = item.optString("year"),
-                                    genre = item.optString("genre"),
-                                    country = item.optString("country"),
-                                    description = item.optString("description"),
-                                    durationMin = item.optInt("durationMin"),
-                                    subjectType = item.optInt("subjectType"),
-                                    language = readLanguage(item),
-                                    sourceSection = section.optString("title"),
-                                    releaseDate = listOf("releaseDate", "release_date", "premiereDate", "premiere_date", "releaseDateText")
-                                        .firstNotNullOfOrNull { key -> item.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
-                                )
-                            )
-                        }
-                    }
-                }
-                add(
-                    FlixoraHomeSection(
-                        title = section.optString("title"),
-                        items = items,
-                        ranked = section.optBoolean("ranked"),
-                        isBanner = section.optBoolean("isBanner")
-                    )
-                )
-            }
         }
     }
 
