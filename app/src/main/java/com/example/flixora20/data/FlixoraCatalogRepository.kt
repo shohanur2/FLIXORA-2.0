@@ -10,8 +10,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import java.util.concurrent.ConcurrentHashMap
 
@@ -63,16 +61,12 @@ object FlixoraCatalogRepository {
 
     private val playDetailCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val playDetailInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
-    private val seasonsCache = ConcurrentHashMap<String, CacheEntry<JSONArray>>()
-    private val seasonsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONArray>>()
     private val streamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val streamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val fastStreamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val fastStreamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val seasonMetadataCache = ConcurrentHashMap<String, JSONArray>()
     private val playbackPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    // The MovieBox JNI search entry point is serialized to prevent overlapping native calls.
-    private val nativeSearchMutex = Mutex()
 
     private suspend fun <T> cachedRequest(
         cache: ConcurrentHashMap<String, CacheEntry<T>>,
