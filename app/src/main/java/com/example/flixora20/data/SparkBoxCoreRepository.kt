@@ -69,6 +69,7 @@ object SparkBoxCoreRepository {
     private val streamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val fastStreamsCache = ConcurrentHashMap<String, CacheEntry<JSONObject>>()
     private val fastStreamsInFlight = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
+    private val seasonMetadataCache = ConcurrentHashMap<String, JSONArray>()
     private val playbackPrewarmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // The MovieBox JNI search entry point is serialized to prevent overlapping native calls.
     private val nativeSearchMutex = Mutex()
@@ -127,8 +128,7 @@ object SparkBoxCoreRepository {
     }
 
     suspend fun version(): JSONObject = withContext(Dispatchers.IO) {
-        retry(2) { requireSuccess(SparkBoxNative.version()) }.optJSONObject("data")
-            ?: throw IllegalStateException("MovieBox returned invalid version data")
+        JSONObject().put("catalog", "guest-web")
     }
 
     suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
@@ -145,14 +145,18 @@ object SparkBoxCoreRepository {
     }
 
     suspend fun typeLabel(subjectType: Int): String = withContext(Dispatchers.IO) {
-        retry(2) { requireSuccess(SparkBoxNative.typeLabel(subjectType)) }.optJSONObject("data")
-            ?.optString("label").orEmpty()
+        when (subjectType) {
+            1 -> "Movie"
+            2 -> "Web Series"
+            3 -> "Drama"
+            4 -> "Anime"
+            6 -> "TV Show"
+            else -> "Series"
+        }
     }
 
     suspend fun streamKinds(): List<String> = withContext(Dispatchers.IO) {
-        val data = retry(2) { requireSuccess(SparkBoxNative.streamKinds()) }.optJSONArray("data")
-            ?: throw IllegalStateException("MovieBox returned invalid stream kinds")
-        buildList<String> { for (i in 0 until data.length()) { val value = data.optString(i); if (value.isNotBlank()) add(value) } }
+        listOf("hls", "dash", "mp4")
     }
 
     suspend fun setSafeContentFilter() = withContext(Dispatchers.IO) {
@@ -361,6 +365,28 @@ object SparkBoxCoreRepository {
         val poster = jsonImage(item, "cover", "poster", "image", "img", "horizontalPoster")
         val backdrop = jsonImage(item, "backdrop", "horizontalPoster", "horizontalCover", "banner").ifBlank { poster }
         val type = item.optInt("subjectType", item.optInt("type", 1))
+        val rawSeasons = item.optJSONArray("seasons") ?: item.optJSONArray("seasonList")
+        if (rawSeasons != null) {
+            val normalized = JSONArray()
+            for (i in 0 until rawSeasons.length()) {
+                val season = rawSeasons.optJSONObject(i) ?: continue
+                val seasonNumber = season.optInt("se", season.optInt("seasonNumber", i + 1))
+                val rawEpisodes = season.optJSONArray("episodes") ?: season.optJSONArray("epList")
+                    ?: season.optJSONArray("episodeList")
+                val episodes = JSONArray()
+                if (rawEpisodes != null) for (j in 0 until rawEpisodes.length()) {
+                    val rawEpisode = rawEpisodes.opt(j)
+                    val episodeNumber = if (rawEpisode is JSONObject) {
+                        rawEpisode.optInt("ep", rawEpisode.optInt("episodeNumber", j + 1))
+                    } else rawEpisode.toString().toIntOrNull() ?: j + 1
+                    if (episodeNumber > 0) episodes.put(episodeNumber)
+                }
+                if (seasonNumber > 0 && episodes.length() > 0) {
+                    normalized.put(JSONObject().put("se", seasonNumber).put("episodes", episodes))
+                }
+            }
+            if (normalized.length() > 0) seasonMetadataCache[id] = normalized
+        }
         val release = item.optString("releaseDate").ifBlank {
             item.optString("releaseTime").ifBlank { item.optString("year") }
         }
@@ -431,18 +457,10 @@ object SparkBoxCoreRepository {
             item.toJson().put("subjectId", item.id)
         }
 
-    suspend fun seasons(subjectId: String): JSONArray =
-        cachedRequest(
-            cache = seasonsCache,
-            inFlight = seasonsInFlight,
-            key = subjectId,
-            ttlMillis = 300_000L,
-            copyValue = { JSONArray(it.toString()) }
-        ) {
-            retry(2) { requireSuccess(SparkBoxNative.seasons(subjectId)) }
-                .optJSONArray("data")
-                ?: throw IllegalStateException("MovieBox returned invalid seasons")
-        }
+    suspend fun seasons(subjectId: String): JSONArray = withContext(Dispatchers.IO) {
+        val cached = seasonMetadataCache[subjectId] ?: return@withContext JSONArray()
+        JSONArray(cached.toString())
+    }
 
     suspend fun streams(
         detail: JSONObject,
