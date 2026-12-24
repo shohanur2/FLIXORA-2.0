@@ -316,9 +316,9 @@ object SparkBoxCoreRepository {
 
     suspend fun detailRich(item: FlixoraMediaItem): JSONObject =
         withContext(Dispatchers.IO) {
-            retry(3) { requireSuccess(SparkBoxNative.detailRich(item.toJson().toString())) }
-                .optJSONObject("data")
-                ?: throw IllegalStateException("MovieBox returned invalid details")
+            // The feed already carries the public detail fields needed by the
+            // details screen. Keep the screen available without a native-core call.
+            JSONObject().put("item", item.toJson()).put("dubs", JSONArray())
         }
 
     suspend fun playDetail(item: FlixoraMediaItem): JSONObject =
@@ -329,9 +329,10 @@ object SparkBoxCoreRepository {
             ttlMillis = 120_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            retry(2) { requireSuccess(SparkBoxNative.playDetail(item.toJson().toString())) }
-                .optJSONObject("data")
-                ?: throw IllegalStateException("MovieBox returned invalid playback details")
+            // Playback detail is now resolved by the guest H5 resolver, not
+            // SparkBox JNI. Its title/subject ID/detail path are enough for
+            // the resolver to recover a missing detail path via public search.
+            item.toJson().put("subjectId", item.id)
         }
 
     suspend fun seasons(subjectId: String): JSONArray =
