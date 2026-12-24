@@ -309,13 +309,11 @@ object FlixoraCatalogRepository {
 
     suspend fun categoryPage(page: Int = 1, perPage: Int = 30): Pair<List<FlixoraMediaItem>, Boolean> =
         withContext(Dispatchers.IO) {
-            val rows = MovieBoxWebPlaybackResolver.searchSubjects("", page, perPage)
-            val items = buildList {
-                for (i in 0 until rows.length()) {
-                    mapH5Subject(rows.optJSONObject(i) ?: continue)?.let(::add)
-                }
-            }.distinctBy { it.id }
-            items to (rows.length() >= perPage)
+            val all = loadHome().flatMap { it.items }.distinctBy { it.id }
+            val start = ((page.coerceAtLeast(1) - 1) * perPage.coerceAtLeast(1))
+                .coerceAtMost(all.size)
+            val end = (start + perPage.coerceAtLeast(1)).coerceAtMost(all.size)
+            all.subList(start, end) to (end < all.size)
         }
 
     private fun jsonImage(item: JSONObject, vararg keys: String): String {
