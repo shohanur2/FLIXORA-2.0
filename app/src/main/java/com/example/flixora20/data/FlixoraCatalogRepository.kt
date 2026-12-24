@@ -412,9 +412,22 @@ object FlixoraCatalogRepository {
 
     suspend fun detailRich(item: FlixoraMediaItem): JSONObject =
         withContext(Dispatchers.IO) {
-            // The feed already carries the public detail fields needed by the
-            // details screen. Keep the screen available without a native-core call.
-            JSONObject().put("item", item.toJson()).put("dubs", JSONArray())
+            val rows = runCatching {
+                MovieBoxWebPlaybackResolver.searchSubjects(item.title, 1, 24)
+            }.getOrNull() ?: JSONArray()
+            var matched: JSONObject? = null
+            for (i in 0 until rows.length()) {
+                val candidate = rows.optJSONObject(i) ?: continue
+                val mapped = mapH5Subject(candidate) ?: continue
+                if (mapped.id == item.id) {
+                    matched = candidate.optJSONObject("subject") ?: candidate.optJSONObject("info") ?: candidate
+                    break
+                }
+            }
+            val detailItem = matched?.let { mapH5Subject(it)?.toJson() } ?: item.toJson()
+            JSONObject()
+                .put("item", detailItem)
+                .put("dubs", matched?.optJSONArray("dubs") ?: JSONArray())
         }
 
     suspend fun playDetail(item: FlixoraMediaItem): JSONObject =
