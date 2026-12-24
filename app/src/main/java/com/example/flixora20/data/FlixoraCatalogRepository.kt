@@ -452,7 +452,7 @@ object FlixoraCatalogRepository {
             copyValue = { JSONObject(it.toString()) }
         ) {
             // Playback detail is now resolved by the guest H5 resolver, not
-            // SparkBox JNI. Its title/subject ID/detail path are enough for
+            // the removed native core. Its title/subject ID/detail path are enough for
             // the resolver to recover a missing detail path via public search.
             item.toJson().put("subjectId", item.id)
         }
