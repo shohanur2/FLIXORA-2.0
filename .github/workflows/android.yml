@@ -13,6 +13,10 @@ on:
       - experiment/native-sports-player-home-cleanup
       - feature/build-836-mobile-bff-fallback
 
+  pull_request:
+    branches:
+      - main
+
 permissions:
   contents: read
 
