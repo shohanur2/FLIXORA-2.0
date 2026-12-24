@@ -245,7 +245,11 @@ object FlixoraCatalogRepository {
     private fun jsonImage(item: JSONObject, vararg keys: String): String {
         for (key in keys) {
             when (val value = item.opt(key)) {
-                is JSONObject -> value.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
+                is JSONObject -> {
+                    val rawUrl = value.optString("url")
+                    val url = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
+                    url.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
+                }
                 is String -> {
                     val url = if (value.startsWith("//")) "https:$value" else value
                     url.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
