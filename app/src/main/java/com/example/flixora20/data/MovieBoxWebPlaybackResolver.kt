@@ -35,6 +35,21 @@ internal object MovieBoxWebPlaybackResolver {
     @Volatile private var tokenExpiresAt = 0L
     private val detailPaths = ConcurrentHashMap<String, String>()
 
+    suspend fun searchSubjects(query: String, page: Int = 1, perPage: Int = 30): JSONArray =
+        withContext(Dispatchers.IO) {
+            val clean = query.trim()
+            if (clean.length < 2) return@withContext JSONArray()
+            val body = JSONObject()
+                .put("keyword", clean)
+                .put("page", page.coerceAtLeast(1))
+                .put("perPage", perPage.coerceIn(1, 50))
+                .put("subjectType", 0)
+            val response = postJson("/wefeed-h5api-bff/subject/search", body.toString(), null)
+                ?: throw IllegalStateException("Search service is temporarily unavailable")
+            val data = response.optJSONObject("data") ?: response
+            data.optJSONArray("items") ?: data.optJSONArray("list") ?: JSONArray()
+        }
+
     suspend fun resolve(detail: JSONObject, season: Int, episode: Int, isSeries: Boolean, includeSubtitles: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
             val subjectId = detail.optString("subjectId")
