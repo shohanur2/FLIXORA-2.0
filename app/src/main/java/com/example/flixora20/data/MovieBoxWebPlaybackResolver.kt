@@ -238,13 +238,24 @@ internal object MovieBoxWebPlaybackResolver {
                 method = if (body == null) "GET" else "POST",
                 headers = headers,
                 body = body
-            ) ?: return null
+            )
+            if (response == null) {
+                // One short retry covers transient socket resets/timeouts without
+                // delaying the first-frame path with a long retry chain.
+                if (attempt == 0) {
+                    Thread.sleep(250L)
+                    return@repeat
+                }
+                return null
+            }
             val status = response.first
             val payload = response.third
             val unauthorized = status == 401 || payload.contains("\"code\":401") ||
                 payload.contains("\"code\": 401") || payload.contains("JWT token has expired")
             if (unauthorized && attempt == 0) {
                 token = getGuestToken(forceRefresh = true) ?: return null
+            } else if ((status == 429 || status in 500..599) && attempt == 0) {
+                Thread.sleep(350L)
             } else {
                 if (status !in 200..299) return null
                 return runCatching { JSONObject(payload) }.getOrNull()
