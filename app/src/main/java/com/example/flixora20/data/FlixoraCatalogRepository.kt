@@ -257,6 +257,18 @@ object FlixoraCatalogRepository {
 
     private fun mapH5Subject(raw: JSONObject): FlixoraMediaItem? {
         val item = raw.optJSONObject("subject") ?: raw.optJSONObject("info") ?: raw
+        val adultFlag = listOf("isAdult", "adult", "isPorn", "is18Plus").any { key ->
+            val value = item.opt(key)
+            value == true || value?.toString()?.equals("true", true) == true || value?.toString() == "1"
+        }
+        val maturity = listOf("ageRating", "contentRating", "maturityRating", "ratingLevel")
+            .map { item.optString(it).lowercase() }
+        val genreText = (item.opt("genre")?.toString().orEmpty() + " " +
+            item.opt("genres")?.toString().orEmpty() + " " +
+            item.opt("category")?.toString().orEmpty()).lowercase()
+        if (adultFlag || maturity.any { it.contains("18+") || it.contains("nc-17") || it.contains("r18") || it == "adult" } ||
+            listOf("porn", "xxx", "adult content").any { genreText.contains(it) }
+        ) return null
         val id = item.opt("subjectId")?.toString()?.takeIf { it.isNotBlank() }
             ?: item.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
         val title = item.optString("title").ifBlank {
