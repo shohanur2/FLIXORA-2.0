@@ -15,7 +15,7 @@ on:
 
   pull_request:
     branches:
-      - main
+      - promotion/build-836-main-candidate
 
 permissions:
   contents: read
