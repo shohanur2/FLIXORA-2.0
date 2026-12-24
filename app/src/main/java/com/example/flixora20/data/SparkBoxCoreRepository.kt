@@ -132,9 +132,16 @@ object SparkBoxCoreRepository {
     }
 
     suspend fun suggest(query: String): List<String> = withContext(Dispatchers.IO) {
-        val data = retry(2) { requireSuccess(SparkBoxNative.suggest(query.trim())) }.optJSONArray("data")
-            ?: throw IllegalStateException("MovieBox returned invalid suggestions")
-        buildList<String> { for (i in 0 until data.length()) { val value = data.optString(i); if (value.isNotBlank()) add(value) } }
+        MovieBoxWebPlaybackResolver.searchSubjects(query, 1, 12).let { rows ->
+            buildList {
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val subject = row.optJSONObject("subject") ?: row
+                    val title = subject.optString("title").ifBlank { subject.optString("name") }
+                    if (title.isNotBlank() && title != "null") add(title)
+                }
+            }.distinct().take(3)
+        }
     }
 
     suspend fun typeLabel(subjectType: Int): String = withContext(Dispatchers.IO) {
@@ -242,11 +249,8 @@ object SparkBoxCoreRepository {
 
     suspend fun search(query: String, page: Int = 1, perPage: Int = 20): JSONObject =
         withContext(Dispatchers.IO) {
-            nativeSearchMutex.withLock {
-                retry(3) { requireSuccess(SparkBoxNative.search(query.trim(), page, perPage)) }
-                    .optJSONObject("data")
-                    ?: throw IllegalStateException("MovieBox returned invalid search data")
-            }
+            val rows = MovieBoxWebPlaybackResolver.searchSubjects(query, page, perPage)
+            JSONObject().put("items", rows).put("hasMore", rows.length() >= perPage)
         }
 
     suspend fun categoryPage(page: Int = 1, perPage: Int = 30): Pair<List<FlixoraMediaItem>, Boolean> =
@@ -283,35 +287,73 @@ object SparkBoxCoreRepository {
             items to data.optBoolean("hasMore")
         }
 
-    suspend fun searchItems(query: String, page: Int = 1, perPage: Int = 20): List<FlixoraMediaItem> {
-        val data = search(query, page, perPage)
-        val rawItems = data.optJSONArray("items") ?: JSONArray()
-        return buildList {
-            for (i in 0 until rawItems.length()) {
-                val item = rawItems.optJSONObject(i) ?: continue
-                add(
-                    FlixoraMediaItem(
-                        id = item.optString("id"),
-                        title = item.optString("title"),
-                        isSeries = item.optBoolean("isSeries"),
-                        detailPath = item.optString("detailPath"),
-                        cover = item.optString("cover"),
-                        backdrop = item.optString("backdrop"),
-                        rating = item.optString("rating"),
-                        year = item.optString("year"),
-                        genre = item.optString("genre"),
-                        country = item.optString("country"),
-                        description = item.optString("description"),
-                        durationMin = item.optInt("durationMin"),
-                        subjectType = item.optInt("subjectType"),
-                        language = readLanguage(item),
-                        sourceSection = item.optString("sourceSection"),
-                        releaseDate = listOf("releaseDate", "release_date", "premiereDate", "premiere_date", "releaseDateText")
-                            .firstNotNullOfOrNull { key -> item.optString(key).takeIf { it.isNotBlank() && it != "null" } }.orEmpty()
-                    )
-                )
+    private fun jsonImage(item: JSONObject, vararg keys: String): String {
+        for (key in keys) {
+            when (val value = item.opt(key)) {
+                is JSONObject -> value.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
+                is String -> value.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
             }
         }
+        return ""
+    }
+
+    private fun mapH5Subject(raw: JSONObject): FlixoraMediaItem? {
+        val item = raw.optJSONObject("subject") ?: raw.optJSONObject("info") ?: raw
+        val id = item.opt("subjectId")?.toString()?.takeIf { it.isNotBlank() }
+            ?: item.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
+        val title = item.optString("title").ifBlank {
+            item.optString("name").ifBlank { item.optString("subjectName") }
+        }.takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val poster = jsonImage(item, "cover", "poster", "image", "img", "horizontalPoster")
+        val backdrop = jsonImage(item, "backdrop", "horizontalPoster", "horizontalCover", "banner").ifBlank { poster }
+        val type = item.optInt("subjectType", item.optInt("type", 1))
+        val release = item.optString("releaseDate").ifBlank {
+            item.optString("releaseTime").ifBlank { item.optString("year") }
+        }
+        val genres = item.optJSONArray("genres") ?: item.optJSONArray("genreList")
+        val genre = when (val rawGenre = item.opt("genre") ?: item.opt("genres")) {
+            is String -> rawGenre
+            is JSONArray -> buildList {
+                for (i in 0 until rawGenre.length()) {
+                    val g = rawGenre.opt(i)
+                    val name = if (g is JSONObject) g.optString("name") else g?.toString().orEmpty()
+                    if (name.isNotBlank()) add(name)
+                }
+            }.joinToString(", ")
+            else -> if (genres != null) buildList {
+                for (i in 0 until genres.length()) add(genres.optJSONObject(i)?.optString("name") ?: genres.optString(i))
+            }.filter { it.isNotBlank() }.joinToString(", ") else ""
+        }
+        return FlixoraMediaItem(
+            id = id,
+            title = title,
+            isSeries = type in listOf(2, 3, 6) || item.optBoolean("isSeries"),
+            detailPath = item.optString("detailPath").ifBlank { item.optString("detailUrl") },
+            cover = poster,
+            backdrop = backdrop,
+            rating = item.optString("imdbRatingValue").ifBlank {
+                item.optString("imdbRate").ifBlank { item.optString("score", item.optString("rating")) }
+            },
+            year = release.take(4),
+            genre = genre,
+            country = item.optString("country"),
+            description = item.optString("description"),
+            durationMin = item.optInt("duration").takeIf { it > 0 } ?: item.optInt("runtime"),
+            subjectType = type,
+            language = readLanguage(item),
+            sourceSection = item.optString("sourceSection"),
+            releaseDate = release
+        )
+    }
+
+    suspend fun searchItems(query: String, page: Int = 1, perPage: Int = 20): List<FlixoraMediaItem> {
+        val rows = MovieBoxWebPlaybackResolver.searchSubjects(query, page, perPage)
+        return buildList {
+            for (i in 0 until rows.length()) {
+                val mapped = mapH5Subject(rows.optJSONObject(i) ?: continue) ?: continue
+                if (mapped.cover.isNotBlank() || mapped.backdrop.isNotBlank()) add(mapped)
+            }
+        }.distinctBy { it.id }
     }
 
     suspend fun detailRich(item: FlixoraMediaItem): JSONObject =
