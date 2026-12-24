@@ -27,13 +27,6 @@ jobs:
       - name: Checkout FLIXORA
         uses: actions/checkout@v4
 
-      - name: Checkout SparkBoxCore
-        uses: actions/checkout@v4
-        with:
-          repository: devfahim00/SparkBoxCore
-          ref: main
-          path: sparkbox-core-src
-
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -44,37 +37,6 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-
-      - name: Install Android NDK and CMake
-        run: |
-          sdkmanager "ndk;27.0.12077973" "cmake;3.22.1"
-          echo "ANDROID_NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)" >> "$GITHUB_ENV"
-
-      - name: Set up Rust Android targets
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
-
-      - name: Install cargo-ndk
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-ndk
-
-      - name: Preserve detailed MovieBox home API errors
-        working-directory: sparkbox-core-src
-        run: python3 ../scripts/patch_sparkbox_home_diagnostics.py
-
-      - name: Add FLIXORA Build 1685 Original-first playback endpoint
-        working-directory: sparkbox-core-src
-        run: python3 ../scripts/patch_sparkbox_fast_stream.py
-
-      - name: Build SparkBoxCore Android libraries
-        working-directory: sparkbox-core-src
-        run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release -p sparkbox-ffi
-          test -s ../app/src/main/jniLibs/arm64-v8a/libsparkbox_ffi.so
-          test -s ../app/src/main/jniLibs/armeabi-v7a/libsparkbox_ffi.so
-          echo "SparkBoxCore libraries for both ARM ABIs verified"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -100,39 +62,6 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle :app:assembleRelease
-
-      - name: Verify universal APK native libraries and ELF dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          APKS=(app/build/outputs/apk/release/*.apk)
-          if (( ${#APKS[@]} != 1 )); then
-            echo "Expected exactly one universal APK, found ${#APKS[@]}"
-            printf '%s\\n' "${APKS[@]}"
-            exit 1
-          fi
-          APK="${APKS[0]}"
-          echo "Checking universal APK: $APK"
-          for ABI in arm64-v8a armeabi-v7a; do
-            for LIB in libsparkbox_ffi.so libflixora_jni.so; do
-              ENTRY="lib/$ABI/$LIB"
-              if ! unzip -Z1 "$APK" | grep -Fxq "$ENTRY"; then
-                echo "Missing APK native entry: $ENTRY"
-                exit 1
-              fi
-            done
-          done
-          du -h "$APK"
-          echo "JNI ELF dynamic sections:"
-          while IFS= read -r JNI_LIB; do
-            readelf -d "$JNI_LIB"
-            if readelf -d "$JNI_LIB" | grep -E 'NEEDED.*(/home/runner/|/app/src/main/)'; then
-              echo "JNI library contains a build-machine absolute dependency path"
-              exit 1
-            fi
-          done < <(find app -name libflixora_jni.so -type f)
-          echo "Universal APK contains both ABI libraries and has no build-machine dependency paths"
 
       - name: Upload universal release APK
         uses: actions/upload-artifact@v4
