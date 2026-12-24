@@ -277,7 +277,7 @@ object FlixoraCatalogRepository {
         withContext(Dispatchers.IO) {
             val raw = context.getSharedPreferences("flixora_home_cache", Context.MODE_PRIVATE)
                 .getString("home_response", null) ?: return@withContext emptyList()
-            runCatching { parseHome(raw) }.getOrDefault(emptyList())
+            runCatching { parseBootstrapHome(JSONObject(raw)) }.getOrDefault(emptyList())
         }
 
     suspend fun refreshHome(context: Context): List<FlixoraHomeSection> =
