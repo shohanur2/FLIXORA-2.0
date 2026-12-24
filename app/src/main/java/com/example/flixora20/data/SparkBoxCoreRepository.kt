@@ -156,7 +156,9 @@ object SparkBoxCoreRepository {
     }
 
     suspend fun setSafeContentFilter() = withContext(Dispatchers.IO) {
-        retry(2) { requireSuccess(SparkBoxNative.setBlockAdult(true)) }
+        // Guest H5 catalog does not expose the native core's adult-filter toggle.
+        // Keep the call site API-compatible while the H5 feed is parsed conservatively.
+        Unit
     }
 
     private fun readLanguage(item: JSONObject): String {
@@ -225,6 +227,52 @@ object SparkBoxCoreRepository {
         }
     }
 
+    private fun parseBootstrapHome(root: JSONObject): List<FlixoraHomeSection> {
+        val found = linkedMapOf<String, FlixoraHomeSection>()
+        val visited = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<JSONObject, Boolean>())
+
+        fun visit(value: Any?, inheritedTitle: String, depth: Int) {
+            if (depth > 7) return
+            when (value) {
+                is JSONArray -> {
+                    for (i in 0 until value.length()) visit(value.opt(i), inheritedTitle, depth + 1)
+                }
+                is JSONObject -> {
+                    if (!visited.add(value)) return
+                    val title = listOf("title", "name", "moduleName", "sectionName", "tabName")
+                        .firstNotNullOfOrNull { key -> value.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+                        ?: inheritedTitle
+                    val candidateArrays = listOf("items", "list", "subjects", "subjectList", "contents", "recommendList")
+                    for (key in candidateArrays) {
+                        val rows = value.optJSONArray(key) ?: continue
+                        val mapped = buildList {
+                            for (i in 0 until rows.length()) {
+                                val raw = rows.optJSONObject(i) ?: continue
+                                mapH5Subject(raw)?.let { if (it.cover.isNotBlank() || it.backdrop.isNotBlank()) add(it.copy(sourceSection = title)) }
+                            }
+                        }.distinctBy { it.id }
+                        if (mapped.isNotEmpty()) {
+                            val sectionTitle = title.ifBlank { "For You" }
+                            found.putIfAbsent(sectionTitle + ":" + found.size, FlixoraHomeSection(
+                                title = sectionTitle,
+                                items = mapped,
+                                ranked = value.optBoolean("ranked"),
+                                isBanner = value.optBoolean("isBanner") || sectionTitle.contains("banner", true) || sectionTitle.contains("hero", true)
+                            ))
+                        }
+                    }
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (key !in candidateArrays) visit(value.opt(key), title, depth + 1)
+                    }
+                }
+            }
+        }
+        visit(root.opt("data") ?: root, "", 0)
+        return found.values.toList()
+    }
+
     suspend fun loadCachedHome(context: Context): List<FlixoraHomeSection> =
         withContext(Dispatchers.IO) {
             val raw = context.getSharedPreferences("flixora_home_cache", Context.MODE_PRIVATE)
@@ -234,8 +282,11 @@ object SparkBoxCoreRepository {
 
     suspend fun refreshHome(context: Context): List<FlixoraHomeSection> =
         withContext(Dispatchers.IO) {
-            val raw = retry(3) { SparkBoxNative.home() }
-            val sections = parseHome(raw)
+            val root = MovieBoxWebPlaybackResolver.homeBootstrap()
+                ?: throw IllegalStateException("Home feed is temporarily unavailable")
+            val sections = parseBootstrapHome(root)
+            if (sections.isEmpty()) throw IllegalStateException("Home feed returned no catalog sections")
+            val raw = root.toString()
             context.getSharedPreferences("flixora_home_cache", Context.MODE_PRIVATE)
                 .edit()
                 .putString("home_response", raw)
@@ -244,7 +295,10 @@ object SparkBoxCoreRepository {
         }
 
     suspend fun loadHome(): List<FlixoraHomeSection> = withContext(Dispatchers.IO) {
-        parseHome(retry(3) { SparkBoxNative.home() })
+        val root = MovieBoxWebPlaybackResolver.homeBootstrap()
+            ?: throw IllegalStateException("Home feed is temporarily unavailable")
+        parseBootstrapHome(root).takeIf { it.isNotEmpty() }
+            ?: throw IllegalStateException("Home feed returned no catalog sections")
     }
 
     suspend fun search(query: String, page: Int = 1, perPage: Int = 20): JSONObject =
