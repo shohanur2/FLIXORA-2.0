@@ -51,9 +51,19 @@ internal object MovieBoxWebPlaybackResolver {
                 .put("perPage", perPage.coerceIn(1, 50))
                 .put("subjectType", 0)
             val response = postJson("/wefeed-h5api-bff/subject/search", body.toString(), null)
+            val primaryData = response?.optJSONObject("data") ?: response
+            val primaryItems = primaryData?.optJSONArray("items") ?: primaryData?.optJSONArray("list")
+                ?: primaryData?.optJSONArray("subjects")
+            if (primaryItems != null && primaryItems.length() > 0) return@withContext primaryItems
+
+            // Some catalog responses ignore subjectType=0 or return the list under a
+            // different envelope. Retry once without that filter before treating it as empty.
+            val fallbackBody = JSONObject(body.toString()).remove("subjectType").toString()
+            val fallback = postJson("/wefeed-h5api-bff/subject/search", fallbackBody, null)
                 ?: throw IllegalStateException("Search service is temporarily unavailable")
-            val data = response.optJSONObject("data") ?: response
-            data.optJSONArray("items") ?: data.optJSONArray("list") ?: JSONArray()
+            val fallbackData = fallback.optJSONObject("data") ?: fallback
+            fallbackData.optJSONArray("items") ?: fallbackData.optJSONArray("list")
+                ?: fallbackData.optJSONArray("subjects") ?: JSONArray()
         }
 
     suspend fun resolve(detail: JSONObject, season: Int, episode: Int, isSeries: Boolean, includeSubtitles: Boolean = true): JSONObject =
@@ -69,15 +79,32 @@ internal object MovieBoxWebPlaybackResolver {
             val se = if (isSeries) season.coerceAtLeast(1) else 0
             val ep = if (isSeries) episode.coerceAtLeast(1) else 0
             val playPath = "/wefeed-h5api-bff/subject/play?subjectId=${encode(subjectId)}&se=$se&ep=$ep&detailPath=${encode(detailPath)}&streamSignType=1"
-            val playJson = getJson(playPath, detailPath)
+            var activeDetailPath = detailPath
+            var playJson = getJson(playPath, activeDetailPath)
+            var playData = playJson?.optJSONObject("data") ?: playJson
+            var rawStreams = playData?.optJSONArray("streams")
+
+            // If a cached/stale detail path returns no play data, refresh the public
+            // guest search match by exact subject ID and retry once with its fresh path.
+            if (playJson == null || rawStreams == null || rawStreams.length() == 0) {
+                val refreshedPath = refreshDetailPath(detail, subjectId)
+                if (!refreshedPath.isNullOrBlank() && refreshedPath != activeDetailPath) {
+                    activeDetailPath = refreshedPath
+                    val retryPath = "/wefeed-h5api-bff/subject/play?subjectId=${encode(subjectId)}&se=$se&ep=$ep&detailPath=${encode(activeDetailPath)}&streamSignType=1"
+                    playJson = getJson(retryPath, activeDetailPath)
+                    playData = playJson?.optJSONObject("data") ?: playJson
+                    rawStreams = playData?.optJSONArray("streams")
+                }
+            }
+            val resolvedPlayJson = playJson
                 ?: throw IllegalStateException("MovieBox web playback request failed")
-            val data = playJson.optJSONObject("data") ?: playJson
+            val data = playData ?: resolvedPlayJson
             if (flag(data, "limited") || flag(data, "vipLocked") ||
                 (data.has("hasResource") && !data.optBoolean("hasResource", true))) {
                 throw IllegalStateException("This title is not available for guest playback")
             }
 
-            val rawStreams = data.optJSONArray("streams")
+            val rawStreams = rawStreams ?: data.optJSONArray("streams")
                 ?: throw IllegalStateException("MovieBox returned no playable streams")
             val accepted = mutableListOf<JSONObject>()
             for (i in 0 until rawStreams.length()) {
@@ -195,6 +222,37 @@ internal object MovieBoxWebPlaybackResolver {
         }
         if (path != null) detailPaths[subjectId] = path
         return path
+    }
+
+    private fun refreshDetailPath(detail: JSONObject, subjectId: String): String? {
+        val title = listOf("title", "name")
+            .firstNotNullOfOrNull { key -> detail.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+            ?: detail.optJSONObject("item")?.optString("title").orEmpty()
+        if (title.isBlank()) return null
+        val search = JSONObject()
+            .put("keyword", title)
+            .put("page", 1)
+            .put("perPage", 30)
+            .put("subjectType", 0)
+        val response = postJson("/wefeed-h5api-bff/subject/search", search.toString(), null)
+            ?: return null
+        val data = response.optJSONObject("data") ?: response
+        val items = data.optJSONArray("items") ?: data.optJSONArray("list")
+            ?: data.optJSONArray("subjects") ?: return null
+        for (i in 0 until items.length()) {
+            val raw = items.optJSONObject(i) ?: continue
+            val candidate = raw.optJSONObject("subject") ?: raw.optJSONObject("info") ?: raw
+            val id = candidate.opt("subjectId")?.toString()
+                ?: candidate.opt("id")?.toString().orEmpty()
+            if (id != subjectId) continue
+            val path = extractDetailPath(candidate.optString("detailPath"))
+                ?: extractDetailPath(candidate.optString("detailUrl"))
+            if (path != null) {
+                detailPaths[subjectId] = path
+                return path
+            }
+        }
+        return null
     }
 
     private fun extractDetailPath(raw: String?): String? {
