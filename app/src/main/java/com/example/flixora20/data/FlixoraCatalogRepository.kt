@@ -257,6 +257,8 @@ object FlixoraCatalogRepository {
                                 ranked = value.optBoolean("ranked"),
                                 isBanner = value.optBoolean("isBanner") || sectionTitle.contains("banner", true) || sectionTitle.contains("hero", true)
                             ))
+                        } else {
+                            visit(rows, title, depth + 1)
                         }
                     }
                     val keys = value.keys()
@@ -343,7 +345,10 @@ object FlixoraCatalogRepository {
         for (key in keys) {
             when (val value = item.opt(key)) {
                 is JSONObject -> value.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
-                is String -> value.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
+                is String -> {
+                    val url = if (value.startsWith("//")) "https:$value" else value
+                    url.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { return it }
+                }
             }
         }
         return ""
