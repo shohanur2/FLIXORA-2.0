@@ -454,7 +454,7 @@ fun MovieBoxDetailsScreen(
             // Fetch season metadata concurrently; never make the first stream wait
             // for the season list before preparing the player.
             val seasonsRequest = if (item.isSeries) async {
-                FlixoraCatalogRepository.seasons(item.id)
+                FlixoraCatalogRepository.seasons(item.id, item.title)
             } else null
             var season = if (item.isSeries) saved?.season?.takeIf { it > 0 } ?: 1 else 0
             var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
@@ -928,7 +928,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 playbackDetail ?: FlixoraCatalogRepository.playDetail(item)
             }
             val seasonsRequest = if (item.isSeries) {
-                async { FlixoraCatalogRepository.seasons(item.id) }
+                async { FlixoraCatalogRepository.seasons(item.id, item.title) }
             } else null
 
             val detail = detailRequest.await()
