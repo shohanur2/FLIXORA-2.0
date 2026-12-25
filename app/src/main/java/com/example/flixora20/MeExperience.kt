@@ -96,7 +96,8 @@ internal object FlixoraWatchHistory {
                         subjectType = o.optInt("subjectType"),
                         language = o.optString("language"),
                         sourceSection = o.optString("sourceSection"),
-                        releaseDate = o.optString("releaseDate")
+                        releaseDate = o.optString("releaseDate"),
+                        source = o.optString("source")
                     )
                     add(FlixoraWatchRecord(
                         item, o.optLong("position"), o.optLong("duration"), o.optLong("updated"),
@@ -131,7 +132,7 @@ internal object FlixoraWatchHistory {
                 .put("country", media.country).put("description", media.description)
                 .put("durationMin", media.durationMin).put("subjectType", media.subjectType)
                 .put("language", media.language).put("sourceSection", media.sourceSection)
-                .put("releaseDate", media.releaseDate).put("position", record.positionMs)
+                .put("releaseDate", media.releaseDate).put("source", media.source).put("position", record.positionMs)
                 .put("duration", record.durationMs).put("updated", record.updatedAt)
                 .put("season", record.season).put("episode", record.episode))
         }
@@ -151,7 +152,7 @@ internal object FlixoraWatchHistory {
                 .put("rating", m.rating).put("year", m.year).put("genre", m.genre)
                 .put("country", m.country).put("description", m.description).put("durationMin", m.durationMin)
                 .put("subjectType", m.subjectType).put("language", m.language).put("sourceSection", m.sourceSection)
-                .put("releaseDate", m.releaseDate).put("position", record.positionMs)
+                .put("releaseDate", m.releaseDate).put("source", m.source).put("position", record.positionMs)
                 .put("duration", record.durationMs).put("updated", record.updatedAt)
                 .put("season", record.season).put("episode", record.episode))
         }

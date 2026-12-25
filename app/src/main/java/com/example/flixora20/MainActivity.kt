@@ -2,7 +2,7 @@ package com.example.flixora20
 
 import com.example.flixora20.data.FlixoraHomeSection
 import com.example.flixora20.data.FlixoraMediaItem
-import com.example.flixora20.data.SparkBoxCoreRepository
+import com.example.flixora20.data.FlixoraSourceRepository
 import com.example.flixora20.data.ComingSoonRequestRepository
 import android.os.Bundle
 import android.Manifest
@@ -664,7 +664,7 @@ private fun HomeScreen(
 
 
     LaunchedEffect(Unit) {
-        val cached = SparkBoxCoreRepository.loadCachedHome(appContext)
+        val cached = FlixoraSourceRepository.loadCachedHome(appContext)
         if (cached.isNotEmpty()) {
             homeSections = cached
             feedError = null
@@ -680,8 +680,8 @@ private fun HomeScreen(
             return@LaunchedEffect
         }
         runCatching {
-            SparkBoxCoreRepository.setSafeContentFilter()
-            SparkBoxCoreRepository.refreshHome(appContext)
+            FlixoraSourceRepository.setSafeContentFilter()
+            FlixoraSourceRepository.refreshHome(appContext)
         }.onSuccess {
             homeSections = it
             feedError = null
@@ -782,7 +782,7 @@ private fun HomeScreen(
                     } else {
                         // Match FLIXORA's original flow: warm the play-detail,
                         // season and stream requests before entering the Player.
-                        SparkBoxCoreRepository.prewarmPlayback(currentItem)
+                        FlixoraSourceRepository.prewarmPlayback(currentItem)
                         activeMini?.let { session ->
                             session.player.pause()
                             session.player.release()
@@ -857,7 +857,7 @@ private fun HomeScreen(
                             // Resolve common misspellings through the native title suggestion
                             // endpoint, then merge exact and suggested-title results.
                             val suggestedTitles = runCatching {
-                                SparkBoxCoreRepository.suggest(normalizedQuery)
+                                FlixoraSourceRepository.suggest(normalizedQuery)
                             }.getOrDefault(emptyList())
                             val candidateQueries = (suggestedTitles.take(3) + normalizedQuery)
                                 .map { it.trim() }
@@ -866,7 +866,7 @@ private fun HomeScreen(
                             val collected = linkedMapOf<String, FlixoraMediaItem>()
                             for (candidate in candidateQueries) {
                                 val batch = runCatching {
-                                    SparkBoxCoreRepository.searchItems(candidate, 1, 30)
+                                    FlixoraSourceRepository.searchItems(candidate, 1, 30)
                                 }.getOrDefault(emptyList())
                                 batch.forEach { collected.putIfAbsent(it.id, it) }
                                 if (collected.size >= 60) break
@@ -1010,7 +1010,7 @@ private fun HomeScreen(
                         if (selectedComingSoon) {
                             showPlayer = false
                         } else {
-                            SparkBoxCoreRepository.prewarmPlayback(item)
+                            FlixoraSourceRepository.prewarmPlayback(item)
                             showPlayer = true
                         }
                     }
@@ -2150,7 +2150,7 @@ private fun BrowseSectorScreen(
             remoteResults = emptyList()
         } else {
             delay(450)
-            runCatching { SparkBoxCoreRepository.searchItems(query.trim(), 1, 60) }
+            runCatching { FlixoraSourceRepository.searchItems(query.trim(), 1, 60) }
                 .onSuccess { remoteResults = it }
                 .onFailure { remoteResults = emptyList() }
         }

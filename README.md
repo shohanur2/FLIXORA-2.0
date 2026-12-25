@@ -7,7 +7,7 @@ A completely new Native Android streaming app. This repository is independent of
 - Build from scratch; do not copy the old FLIXORA app's code, UI, assets, or design.
 - Native Android using Kotlin and Jetpack Compose; no Flutter.
 - Initial APK target: 7–9 MB (ARM64 release APK). This is a target to measure, not a size guarantee.
-- SparkBox + MovieBox remain the default streaming system.
+- MovieBox, MovieLinkBD and HDHub4u direct sources power the streaming system.
 - Additional compatible providers may be listed and selected by the user.
 - Providers return stream information only; playback must happen in the app's own player.
 - The app's own player is the only playback UI/engine surface exposed to users.

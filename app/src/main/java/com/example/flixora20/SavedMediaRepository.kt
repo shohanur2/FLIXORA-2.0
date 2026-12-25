@@ -44,7 +44,8 @@ internal object SavedMediaRepository {
                             subjectType = json.optInt("subjectType"),
                             language = json.optString("language"),
                             sourceSection = json.optString("sourceSection"),
-                            releaseDate = json.optString("releaseDate")
+                            releaseDate = json.optString("releaseDate"),
+                            source = json.optString("source")
                         )
                     )
                 }
@@ -87,6 +88,7 @@ internal object SavedMediaRepository {
             array.put(item.toJson().apply {
                 put("language", item.language)
                 put("sourceSection", item.sourceSection)
+                put("source", item.source)
             })
         }
         preferences(context).edit()
