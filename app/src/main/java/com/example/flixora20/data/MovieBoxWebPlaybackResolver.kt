@@ -106,11 +106,11 @@ internal object MovieBoxWebPlaybackResolver {
                 throw IllegalStateException("This title is not available for guest playback")
             }
 
-            val rawStreams = rawStreams ?: data.optJSONArray("streams")
+            val finalStreams = rawStreams ?: data.optJSONArray("streams")
                 ?: throw IllegalStateException("MovieBox returned no playable streams")
             val accepted = mutableListOf<JSONObject>()
-            for (i in 0 until rawStreams.length()) {
-                val stream = rawStreams.optJSONObject(i) ?: continue
+            for (i in 0 until finalStreams.length()) {
+                val stream = finalStreams.optJSONObject(i) ?: continue
                 if (flag(stream, "vipLocked") || hasDrm(stream.opt("drm"))) continue
                 val codec = stream.optString("codecName").trim().lowercase()
                 if (codec.isNotEmpty() && codec !in setOf("h264", "avc", "h265", "hevc")) continue
@@ -231,30 +231,41 @@ internal object MovieBoxWebPlaybackResolver {
             .firstNotNullOfOrNull { key -> detail.optString(key).takeIf { it.isNotBlank() && it != "null" } }
             ?: detail.optJSONObject("item")?.optString("title").orEmpty()
         if (title.isBlank()) return null
+        fun findExactPath(response: JSONObject?): String? {
+            val data = response?.optJSONObject("data") ?: response ?: return null
+            val items = data.optJSONArray("items") ?: data.optJSONArray("list")
+                ?: data.optJSONArray("subjects") ?: return null
+            for (i in 0 until items.length()) {
+                val raw = items.optJSONObject(i) ?: continue
+                val candidate = raw.optJSONObject("subject") ?: raw.optJSONObject("info") ?: raw
+                val id = candidate.opt("subjectId")?.toString()
+                    ?: candidate.opt("id")?.toString().orEmpty()
+                if (id != subjectId) continue
+                val path = extractDetailPath(candidate.optString("detailPath"))
+                    ?: extractDetailPath(candidate.optString("detailUrl"))
+                if (path != null) return path
+            }
+            return null
+        }
+
         val search = JSONObject()
             .put("keyword", title)
             .put("page", 1)
             .put("perPage", 30)
             .put("subjectType", 0)
-        val response = postJson("/wefeed-h5api-bff/subject/search", search.toString(), null)
-            ?: return null
-        val data = response.optJSONObject("data") ?: response
-        val items = data.optJSONArray("items") ?: data.optJSONArray("list")
-            ?: data.optJSONArray("subjects") ?: return null
-        for (i in 0 until items.length()) {
-            val raw = items.optJSONObject(i) ?: continue
-            val candidate = raw.optJSONObject("subject") ?: raw.optJSONObject("info") ?: raw
-            val id = candidate.opt("subjectId")?.toString()
-                ?: candidate.opt("id")?.toString().orEmpty()
-            if (id != subjectId) continue
-            val path = extractDetailPath(candidate.optString("detailPath"))
-                ?: extractDetailPath(candidate.optString("detailUrl"))
-            if (path != null) {
-                detailPaths[subjectId] = path
-                return path
-            }
+        var path = findExactPath(
+            postJson("/wefeed-h5api-bff/subject/search", search.toString(), null)
+        )
+        // Retry exact-ID lookup without the subject-type filter when the catalog
+        // omits a series/movie from its filtered response.
+        if (path == null) {
+            search.remove("subjectType")
+            path = findExactPath(
+                postJson("/wefeed-h5api-bff/subject/search", search.toString(), null)
+            )
         }
-        return null
+        if (path != null) detailPaths[subjectId] = path
+        return path
     }
 
     private fun extractDetailPath(raw: String?): String? {
