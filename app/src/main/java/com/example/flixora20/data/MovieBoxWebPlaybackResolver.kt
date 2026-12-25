@@ -88,7 +88,7 @@ internal object MovieBoxWebPlaybackResolver {
 
             // If a cached/stale detail path returns no play data, refresh the public
             // guest search match by exact subject ID and retry once with its fresh path.
-            if (playJson == null || rawStreams == null || rawStreams.length() == 0) {
+            if (playJson == null || !hasPotentialPlayableStream(rawStreams, se, ep)) {
                 val refreshedPath = refreshDetailPath(detail, subjectId)
                 if (!refreshedPath.isNullOrBlank() && refreshedPath != activeDetailPath) {
                     activeDetailPath = refreshedPath
@@ -343,8 +343,10 @@ internal object MovieBoxWebPlaybackResolver {
             }
             val status = response.first
             val payload = response.third
-            val unauthorized = status == 401 || payload.contains("\"code\":401") ||
-                payload.contains("\"code\": 401") || payload.contains("JWT token has expired")
+            val unauthorized = status == 401 || status == 441 ||
+                payload.contains("\\\"code\\\":401") || payload.contains("\\\"code\\\": 401") ||
+                payload.contains("\\\"code\\\":441") || payload.contains("\\\"code\\\": 441") ||
+                payload.contains("JWT token has expired")
             if (unauthorized && attempt == 0) {
                 token = getGuestToken(forceRefresh = true) ?: return null
             } else if ((status == 429 || status in 500..599) && attempt == 0) {
@@ -408,6 +410,20 @@ internal object MovieBoxWebPlaybackResolver {
         is Boolean -> value
         is String -> value.isNotBlank()
         else -> true
+    }
+
+    private fun hasPotentialPlayableStream(streams: JSONArray?, season: Int, episode: Int): Boolean {
+        if (streams == null) return false
+        for (i in 0 until streams.length()) {
+            val stream = streams.optJSONObject(i) ?: continue
+            if (flag(stream, "vipLocked") || hasDrm(stream.opt("drm"))) continue
+            if (episodeMismatch(stream, season, episode)) continue
+            val url = listOf("url", "playUrl", "src")
+                .firstNotNullOfOrNull { key -> stream.optString(key).takeIf { it.startsWith("https://") } }
+                ?: continue
+            if (!isPlaceholder(url)) return true
+        }
+        return false
     }
 
     private fun isPlaceholder(url: String): Boolean {
