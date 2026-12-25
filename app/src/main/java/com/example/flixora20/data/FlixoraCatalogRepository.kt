@@ -386,9 +386,24 @@ object FlixoraCatalogRepository {
             item.toJson().put("subjectId", item.id)
         }
 
-    suspend fun seasons(subjectId: String): JSONArray = withContext(Dispatchers.IO) {
-        val cached = seasonMetadataCache[subjectId] ?: return@withContext JSONArray()
-        JSONArray(cached.toString())
+    suspend fun seasons(subjectId: String, title: String = ""): JSONArray = withContext(Dispatchers.IO) {
+        seasonMetadataCache[subjectId]?.let { return@withContext JSONArray(it.toString()) }
+        if (title.isBlank()) return@withContext JSONArray()
+
+        // H5 search can carry public season/episode metadata even when the initial
+        // home card omitted it. Match by exact subject ID; never infer episode counts.
+        val rows = runCatching { MovieBoxWebPlaybackResolver.searchSubjects(title, 1, 50) }
+            .getOrDefault(JSONArray())
+        for (i in 0 until rows.length()) {
+            val raw = rows.optJSONObject(i) ?: continue
+            val candidate = raw.optJSONObject("subject") ?: raw.optJSONObject("info") ?: raw
+            val id = candidate.opt("subjectId")?.toString()
+                ?: candidate.opt("id")?.toString().orEmpty()
+            if (id != subjectId) continue
+            mapH5Subject(candidate)
+            break
+        }
+        seasonMetadataCache[subjectId]?.let { JSONArray(it.toString()) } ?: JSONArray()
     }
 
     suspend fun streams(
