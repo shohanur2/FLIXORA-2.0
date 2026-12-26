@@ -10,7 +10,7 @@ pub fn extract_browse_metrics(value: &serde_json::Value) -> BrowseMetrics {
 }
 pub fn subtitle_extension_from_url(url: &str) -> String {
     let path = url.split('?').next().unwrap_or(url);
-    std::path::Path::new(path).extension().and_then(|x| x.to_str()).map(|x| format!(".{x}")).unwrap_or_else(|| ".srt".into())
+    std::path::Path::new(path).extension().and_then(|x| x.to_str()).map(|x| x.to_string()).unwrap_or_else(|| "srt".into())
 }
 pub fn resolve_download_dir() -> std::path::PathBuf {
     std::env::temp_dir().join("flixora-downloads")
