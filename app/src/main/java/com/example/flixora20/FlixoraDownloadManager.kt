@@ -343,34 +343,6 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
         }
     }
 
-    private fun downloadFileLegacy(r:FlixoraDownload,file:File) {
-        file.parentFile?.mkdirs()
-        val offset=if(file.exists())file.length() else 0L
-        val c=connection(r.sourceUrl,r.headers)
-        try {
-            if(offset>0)c.setRequestProperty("Range","bytes=$offset-")
-            c.connect()
-            val code=c.responseCode
-            if(code !in 200..299) error("Download server returned HTTP $code")
-            val append=offset>0&&code==206
-            if(!append&&file.exists())file.delete()
-            val base=if(append)offset else 0L
-            val len=c.getHeaderFieldLong("Content-Length",-1L)
-            val total=if(len>0)base+len else c.getHeaderField("Content-Range")?.substringAfter("/")?.toLongOrNull()?:-1L
-            var downloaded=base;var last=base;var lastAt=System.currentTimeMillis()
-            c.inputStream.use{input->FileOutputStream(file,append).buffered().use{out->
-                val b=ByteArray(128*1024)
-                while(true){
-                    if(isStopped||FlixoraDownloadStore.isPaused(applicationContext,r.id)||FlixoraDownloadStore.isDeleted(applicationContext,r.id))throw InterruptedException("Paused")
-                    val n=input.read(b);if(n<0)break;out.write(b,0,n);downloaded+=n
-                    val now=System.currentTimeMillis()
-                    if(now-lastAt>=800){val speed=(downloaded-last)*1000L/(now-lastAt).coerceAtLeast(1L);update(r,downloaded,total,speed,"Downloading");last=downloaded;lastAt=now}
-                }
-            }}
-            if(FlixoraDownloadStore.isDeleted(applicationContext,r.id)) throw InterruptedException("Deleted")
-            update(r,file.length(),if(total>0)total else file.length(),0,"Completed")
-        }finally{c.disconnect()}
-    }
     private fun downloadHls(r:FlixoraDownload,root:File,initial:String) {
         var playlistUrl=r.sourceUrl
         var text=initial
