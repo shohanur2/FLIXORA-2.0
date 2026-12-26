@@ -445,7 +445,6 @@ fun MovieBoxDetailsScreen(
     }
     LaunchedEffect(item.id) {
         loading = true
-        MovieBoxTuiPlaybackRepository.prewarmPlayback(item)
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
         loading = false
 
@@ -463,18 +462,12 @@ fun MovieBoxDetailsScreen(
             var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
 
             suspend fun prepareEpisode(targetSeason: Int, targetEpisode: Int) {
-                val result = MovieBoxTuiPlaybackRepository.streamsFast(
+                // Warm only the resolver/cache here. Construct ExoPlayer after the
+                // user enters the player screen; preparing a hidden player on the
+                // details screen caused instability on some Android devices.
+                MovieBoxTuiPlaybackRepository.streamsFast(
                     playbackDetail, targetSeason, targetEpisode, item.isSeries
                 )
-                val available = parsePlayerStreams(result)
-                val stream = available.firstOrNull {
-                    it.language.equals("Original", ignoreCase = true)
-                } ?: available.firstOrNull()
-                if (stream != null) {
-                    FlixoraPreparedPlayback.prepare(
-                        context, item.id, targetSeason, targetEpisode, stream
-                    )
-                }
             }
 
             // Prime the saved/default episode immediately, while seasons resolve

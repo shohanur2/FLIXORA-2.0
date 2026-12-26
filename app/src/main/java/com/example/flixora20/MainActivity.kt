@@ -782,7 +782,6 @@ private fun HomeScreen(
                     } else {
                         // Match FLIXORA's original flow: warm the play-detail,
                         // season and stream requests before entering the Player.
-                        SparkBoxCoreRepository.prewarmPlayback(currentItem)
                         activeMini?.let { session ->
                             session.player.pause()
                             session.player.release()
@@ -1010,7 +1009,6 @@ private fun HomeScreen(
                         if (selectedComingSoon) {
                             showPlayer = false
                         } else {
-                            SparkBoxCoreRepository.prewarmPlayback(item)
                             showPlayer = true
                         }
                     }
