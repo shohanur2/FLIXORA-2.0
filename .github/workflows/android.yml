@@ -68,6 +68,14 @@ jobs:
           test -s ../app/src/main/jniLibs/armeabi-v7a/libsparkbox_ffi.so
           echo "SparkBoxCore libraries for both ARM ABIs verified"
 
+      - name: Build MovieBox-Tui Android playback core
+        working-directory: app/src/main/rust/moviebox_android
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../../jniLibs build --release
+          test -s ../../jniLibs/arm64-v8a/libflixora_moviebox.so
+          test -s ../../jniLibs/armeabi-v7a/libflixora_moviebox.so
+          echo "MovieBox-Tui Android playback core built for both ARM ABIs"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -107,7 +115,7 @@ jobs:
           APK="${APKS[0]}"
           echo "Checking universal APK: $APK"
           for ABI in arm64-v8a armeabi-v7a; do
-            for LIB in libsparkbox_ffi.so libflixora_jni.so; do
+            for LIB in libsparkbox_ffi.so libflixora_jni.so libflixora_moviebox.so; do
               ENTRY="lib/$ABI/$LIB"
               if ! unzip -Z1 "$APK" | grep -Fxq "$ENTRY"; then
                 echo "Missing APK native entry: $ENTRY"
