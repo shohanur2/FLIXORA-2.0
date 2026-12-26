@@ -1,5 +1,7 @@
 package com.example.flixora20
 
+import com.example.flixora20.data.MovieBoxTuiNative
+import kotlinx.coroutines.delay
 import android.content.Context
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -305,7 +307,43 @@ internal class FlixoraDownloadWorker(context:Context,params:WorkerParameters):Co
             }
         }
     }
-    private fun downloadFile(r:FlixoraDownload,file:File) {
+    private suspend fun downloadFile(r:FlixoraDownload,file:File) {
+        file.parentFile?.mkdirs()
+        val headers = JSONObject().apply { r.headers.forEach { (k,v) -> put(k,v) } }
+        val started = JSONObject(MovieBoxTuiNative.startDownload(r.sourceUrl, headers.toString(), file.absolutePath))
+        if (!started.optBoolean("ok")) error(started.optString("error", "Could not start download"))
+        val taskId = started.optString("id")
+        if (taskId.isBlank()) error("Download task did not return an id")
+        try {
+            while (true) {
+                if (isStopped || FlixoraDownloadStore.isPaused(applicationContext,r.id) ||
+                    FlixoraDownloadStore.isDeleted(applicationContext,r.id)) {
+                    MovieBoxTuiNative.cancelDownload(taskId)
+                    throw InterruptedException("Paused")
+                }
+                val state = JSONObject(MovieBoxTuiNative.downloadStatus(taskId))
+                if (!state.optBoolean("ok")) error(state.optString("error", "Download status unavailable"))
+                val downloaded = state.optLong("downloaded")
+                val total = state.optLong("total")
+                val speed = state.optLong("speed")
+                val status = state.optString("status", "Downloading")
+                update(r, downloaded, total, speed, if (status == "Completed") "Completed" else "Downloading")
+                when (status) {
+                    "Completed" -> return
+                    "Paused" -> throw InterruptedException("Paused")
+                    "Failed" -> error(state.optString("error", "Download failed"))
+                }
+                delay(650)
+            }
+        } finally {
+            if (isStopped || FlixoraDownloadStore.isPaused(applicationContext,r.id) ||
+                FlixoraDownloadStore.isDeleted(applicationContext,r.id)) {
+                MovieBoxTuiNative.cancelDownload(taskId)
+            }
+        }
+    }
+
+    private fun downloadFileLegacy(r:FlixoraDownload,file:File) {
         file.parentFile?.mkdirs()
         val offset=if(file.exists())file.length() else 0L
         val c=connection(r.sourceUrl,r.headers)
