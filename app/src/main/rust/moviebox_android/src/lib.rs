@@ -64,7 +64,7 @@ pub extern "system" fn Java_com_example_flixora20_data_MovieBoxTuiNative_resolve
                 let header_object: serde_json::Map<String, serde_json::Value> =
                     headers.into_iter().map(|(k,v)| (k, serde_json::Value::String(v))).collect();
                 links.push(json!({
-                    "url": local_url, "label": mirror.label, "quality": quality,
+                    "url": local_url, "downloadUrl": mirror.resolver_url, "label": mirror.label, "quality": quality,
                     "kind": kind, "filename": filename, "language": language,
                     "size": size, "headers": header_object, "source": "moviebox"
                 }));

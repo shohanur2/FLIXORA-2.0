@@ -118,6 +118,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.flixora20.data.FlixoraMediaItem
 import com.example.flixora20.data.SparkBoxCoreRepository
+import com.example.flixora20.data.MovieBoxTuiPlaybackRepository
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -174,7 +175,8 @@ internal data class PlayerStream(
     val kind: String,
     val headers: Map<String, String>,
     val language: String = "",
-    val quality: String = ""
+    val quality: String = "",
+    val downloadUrl: String = ""
 )
 
 internal data class PlayerSubtitle(val label: String, val url: String, val language: String = "")
@@ -366,7 +368,8 @@ private fun parsePlayerStreams(result: JSONObject): List<PlayerStream> {
                         urlLanguage.isNotBlank() -> urlLanguage
                         else -> ""
                     },
-                    quality = metadataQuality.ifBlank { labelQuality }
+                    quality = metadataQuality.ifBlank { labelQuality },
+                    downloadUrl = link.optString("downloadUrl").ifBlank { url }
                 )
             )
         }
@@ -442,7 +445,7 @@ fun MovieBoxDetailsScreen(
     }
     LaunchedEffect(item.id) {
         loading = true
-        SparkBoxCoreRepository.prewarmPlayback(item)
+        MovieBoxTuiPlaybackRepository.prewarmPlayback(item)
         detail = runCatching { SparkBoxCoreRepository.detailRich(item) }.getOrNull()
         loading = false
 
@@ -450,17 +453,17 @@ fun MovieBoxDetailsScreen(
         // page is visible, so Watch Now can attach a ready ExoPlayer immediately.
         runCatching {
             val saved = FlixoraWatchHistory.find(context, item.id)
-            val playbackDetail = SparkBoxCoreRepository.playDetail(item)
+            val playbackDetail = MovieBoxTuiPlaybackRepository.playDetail(item)
             // Fetch season metadata concurrently; never make the first stream wait
             // for the season list before preparing the player.
             val seasonsRequest = if (item.isSeries) async {
-                SparkBoxCoreRepository.seasons(item.id)
+                MovieBoxTuiPlaybackRepository.seasons(item.id)
             } else null
             var season = if (item.isSeries) saved?.season?.takeIf { it > 0 } ?: 1 else 0
             var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
 
             suspend fun prepareEpisode(targetSeason: Int, targetEpisode: Int) {
-                val result = SparkBoxCoreRepository.streamsFast(
+                val result = MovieBoxTuiPlaybackRepository.streamsFast(
                     playbackDetail, targetSeason, targetEpisode, item.isSeries
                 )
                 val available = parsePlayerStreams(result)
@@ -755,16 +758,16 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }
         try {
             val detail = playbackDetail
-                ?: SparkBoxCoreRepository.playDetail(item).also { playbackDetail = it }
+                ?: MovieBoxTuiPlaybackRepository.playDetail(item).also { playbackDetail = it }
             val fastResult = try {
-                SparkBoxCoreRepository.streamsFast(detail, season, episode, item.isSeries)
+                MovieBoxTuiPlaybackRepository.streamsFast(detail, season, episode, item.isSeries)
             } catch (firstFailure: Exception) {
                 android.util.Log.w(
                     "FLIXORA_PLAYER",
                     "Fast Original stream request failed; refreshing once",
                     firstFailure
                 )
-                SparkBoxCoreRepository.streamsFast(
+                MovieBoxTuiPlaybackRepository.streamsFast(
                     detail, season, episode, item.isSeries, forceRefresh = true
                 )
             }
@@ -790,7 +793,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             val subtitleRequestRevision = streamRevision
             scope.launch {
                 val fullResult = runCatching {
-                    SparkBoxCoreRepository.streams(detail, season, episode, item.isSeries)
+                    MovieBoxTuiPlaybackRepository.streams(detail, season, episode, item.isSeries)
                 }.getOrNull() ?: return@launch
                 if (requestToken != resolveRequestToken) return@launch
 
@@ -925,10 +928,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             // Match Build 1685: detail + season metadata start together, but
             // the selected Original stream starts as soon as detail is ready.
             val detailRequest = async {
-                playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                playbackDetail ?: MovieBoxTuiPlaybackRepository.playDetail(item)
             }
             val seasonsRequest = if (item.isSeries) {
-                async { SparkBoxCoreRepository.seasons(item.id) }
+                async { MovieBoxTuiPlaybackRepository.seasons(item.id) }
             } else null
 
             val detail = detailRequest.await()
@@ -1054,9 +1057,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     // fetch the complete source list before deciding that playback is unavailable.
                     if (fallback == null && playbackRecoveryAttempts == 0) {
                         val refreshedStreams = runCatching {
-                            val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                            val detail = playbackDetail ?: MovieBoxTuiPlaybackRepository.playDetail(item)
                             parsePlayerStreams(
-                                SparkBoxCoreRepository.streams(
+                                MovieBoxTuiPlaybackRepository.streams(
                                     detail, activePlaybackSeason, activePlaybackEpisode, item.isSeries
                                 )
                             )
@@ -1237,7 +1240,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             downloadMetadata = emptyMap()
             val found = mutableMapOf<Int, Pair<Long, Long>>()
             try {
-                val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                val detail = playbackDetail ?: MovieBoxTuiPlaybackRepository.playDetail(item)
                 val targets = if (item.isSeries) seasons.firstOrNull { it.first == downloadSeason }?.second.orEmpty() else listOf(0)
                 fun isDirectDownload(stream: PlayerStream): Boolean {
                     val path = stream.url.substringBefore("?").lowercase()
@@ -1246,16 +1249,16 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                 }
                 for (episode in targets) {
                     val options = if (item.isSeries) {
-                        parsePlayerStreams(SparkBoxCoreRepository.streamsFast(detail, downloadSeason, episode, true))
+                        parsePlayerStreams(MovieBoxTuiPlaybackRepository.streamsFast(detail, downloadSeason, episode, true))
                     } else {
-                        val fresh = runCatching { SparkBoxCoreRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
+                        val fresh = runCatching { MovieBoxTuiPlaybackRepository.streamsFast(detail, 0, 0, false) }.getOrNull()
                         (fresh?.let { parsePlayerStreams(it) }.orEmpty() + streams + listOfNotNull(selectedStream)).distinctBy { it.url }
                     }
                     val qualityMatchedOptions = options.filter { isDirectDownload(it) && playerDownloadQualityMatches(it, downloadQuality) }
                     val candidate = qualityMatchedOptions.firstOrNull { it.label == downloadResource }
                         ?: qualityMatchedOptions.firstOrNull()
                     if (candidate != null) {
-                        val estimate = runCatching { inspectFlixoraDownloadSource(candidate.url, candidate.headers, downloadQuality, candidate.quality.ifBlank { candidate.label }) }.getOrNull()
+                        val estimate = runCatching { inspectFlixoraDownloadSource(candidate.downloadUrl.ifBlank { candidate.url }, candidate.headers, downloadQuality, candidate.quality.ifBlank { candidate.label }) }.getOrNull()
                         if (estimate != null) found[episode] = estimate
                     }
                 }
@@ -2496,7 +2499,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             downloadStarting = true
                             scope.launch {
                                 try {
-                                    val detail = playbackDetail ?: SparkBoxCoreRepository.playDetail(item)
+                                    val detail = playbackDetail ?: MovieBoxTuiPlaybackRepository.playDetail(item)
                                     val targets = if (item.isSeries) downloadEpisodes.sorted() else listOf(0)
                                     var started = 0
                                     fun isDirectDownload(stream: PlayerStream): Boolean {
@@ -2511,7 +2514,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                     }
                                     for (episode in targets) {
                                         val episodePayload = runCatching {
-                                            SparkBoxCoreRepository.streamsFast(detail, if (item.isSeries) downloadSeason else 0, if (item.isSeries) episode else 0, item.isSeries)
+                                            MovieBoxTuiPlaybackRepository.streamsFast(detail, if (item.isSeries) downloadSeason else 0, if (item.isSeries) episode else 0, item.isSeries)
                                         }.getOrNull()
                                         val options = (episodePayload?.let { parsePlayerStreams(it) }.orEmpty() +
                                             if (item.isSeries) emptyList() else streams + listOfNotNull(selectedStream)).distinctBy { it.url }
@@ -2567,7 +2570,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                                             val label = if (item.isSeries) "S${downloadSeason.toString().padStart(2, '0')} E${episode.toString().padStart(2, '0')}" else item.title
                                             val metadata = downloadMetadata[episode]
                                             FlixoraDownloadStore.enqueue(
-                                                context, item.title, label, item.cover, stream.url, stream.headers, downloadQuality,
+                                                context, item.title, label, item.cover, stream.downloadUrl.ifBlank { stream.url }, stream.headers, downloadQuality,
                                                 metadata?.second ?: 0L, item.rating, if (item.isSeries) "Series" else "Movie",
                                                 subtitleDocument?.toSrtText(), subtitleDocument?.language ?: preferredSubtitleLanguage,
                                                 stream.quality.ifBlank { stream.label }

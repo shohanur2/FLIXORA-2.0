@@ -305,11 +305,11 @@ pub fn encode_path_segment(segment: &str) -> String {
     out
 }
 
-pub fn open_external_url(url: &str) -> std::io::Result<()> {
-    if crate::config::is_test_environment() {
-        return Ok(());
-    }
-    open::that(url)
+pub fn open_external_url(_url: &str) -> std::io::Result<()> {
+    Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "external URL launching is not part of the Android playback core",
+    ))
 }
 #[cfg(test)]
 mod tests {

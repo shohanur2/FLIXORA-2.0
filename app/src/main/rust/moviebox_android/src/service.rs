@@ -8,9 +8,11 @@ pub fn extract_browse_metrics(value: &serde_json::Value) -> BrowseMetrics {
         popularity: number(&["popularity","viewCount","views"])
     }
 }
-pub fn subtitle_extension_from_url(url: &str) -> String {
+pub fn subtitle_extension_from_url(url: &str) -> &'static str {
     let path = url.split('?').next().unwrap_or(url);
-    std::path::Path::new(path).extension().and_then(|x| x.to_str()).map(|x| x.to_string()).unwrap_or_else(|| "srt".into())
+    match std::path::Path::new(path).extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "vtt" => "vtt", "ass" => "ass", "ssa" => "ssa", _ => "srt"
+    }
 }
 pub fn resolve_download_dir() -> std::path::PathBuf {
     std::env::temp_dir().join("flixora-downloads")
