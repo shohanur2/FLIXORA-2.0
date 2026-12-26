@@ -16,35 +16,7 @@ internal object MovieBoxTuiNative {
     external fun resolveStreams(subjectId: String, season: Int, episode: Int, isSeries: Boolean): String
     external fun details(subjectId: String): String
     external fun captions(subjectId: String, resourceId: String): String
-}
-
-internal object MovieBoxTuiPlaybackRepository {
-    suspend fun resolveStreams(
-        subjectId: String,
-        season: Int,
-        episode: Int,
-        isSeries: Boolean
-    ): JSONObject = withContext(Dispatchers.IO) {
-        val result = JSONObject(MovieBoxTuiNative.resolveStreams(subjectId, season, episode, isSeries))
-        if (!result.optBoolean("ok")) {
-            throw IllegalStateException(result.optString("error", "Playback source unavailable"))
-        }
-        result
-    }
-
-    suspend fun details(subjectId: String): JSONObject = withContext(Dispatchers.IO) {
-        val result = JSONObject(MovieBoxTuiNative.details(subjectId))
-        if (!result.optBoolean("ok")) {
-            throw IllegalStateException(result.optString("error", "Media details unavailable"))
-        }
-        result
-    }
-
-    suspend fun captions(subjectId: String, resourceId: String): JSONObject = withContext(Dispatchers.IO) {
-        val result = JSONObject(MovieBoxTuiNative.captions(subjectId, resourceId))
-        if (!result.optBoolean("ok")) {
-            throw IllegalStateException(result.optString("error", "Subtitle sources unavailable"))
-        }
-        result
-    }
+    external fun startDownload(url: String, headersJson: String, destination: String): String
+    external fun downloadStatus(id: String): String
+    external fun cancelDownload(id: String): String
 }
