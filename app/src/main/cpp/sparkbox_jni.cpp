@@ -13,8 +13,6 @@ using HomeFn = CStringResult (*)();
 using SuggestFn = CStringResult (*)(const char *);
 using SearchFn = CStringResult (*)(const char *, int, int);
 using ItemFn = CStringResult (*)(const char *);
-using SeasonsFn = CStringResult (*)(const char *);
-using StreamsFn = CStringResult (*)(const char *, int, int, int);
 using LabelFn = CStringResult (*)(int);
 using FreeFn = void (*)(char *);
 
@@ -140,26 +138,6 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_example_flixora20_data_SparkBoxNative_detailRich(JNIEnv *env, jobject, jstring itemJson) {
     const std::string json = toUtf8(env, itemJson);
     return call<ItemFn>(env, "sparkbox_detail_rich", json.c_str());
-}
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_flixora20_data_SparkBoxNative_playDetail(JNIEnv *env, jobject, jstring itemJson) {
-    const std::string json = toUtf8(env, itemJson);
-    return call<ItemFn>(env, "sparkbox_play_detail", json.c_str());
-}
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_flixora20_data_SparkBoxNative_seasons(JNIEnv *env, jobject, jstring subjectId) {
-    const std::string id = toUtf8(env, subjectId);
-    return call<SeasonsFn>(env, "sparkbox_seasons", id.c_str());
-}
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_flixora20_data_SparkBoxNative_streams(JNIEnv *env, jobject, jstring detailJson, jint season, jint episode, jboolean isSeries) {
-    const std::string json = toUtf8(env, detailJson);
-    return call<StreamsFn>(env, "sparkbox_streams", json.c_str(), static_cast<int>(season), static_cast<int>(episode), isSeries == JNI_TRUE ? 1 : 0);
-}
-extern "C" JNIEXPORT jstring JNICALL
-Java_com_example_flixora20_data_SparkBoxNative_streamsFast(JNIEnv *env, jobject, jstring detailJson, jint season, jint episode, jboolean isSeries) {
-    const std::string json = toUtf8(env, detailJson);
-    return call<StreamsFn>(env, "sparkbox_streams_fast", json.c_str(), static_cast<int>(season), static_cast<int>(episode), isSeries == JNI_TRUE ? 1 : 0);
 }
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_example_flixora20_data_SparkBoxNative_typeLabel(JNIEnv *env, jobject, jint subjectType) {
