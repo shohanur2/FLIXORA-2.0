@@ -11,6 +11,7 @@ on:
       - experiment/platform-sections-pdf-ui
       - experiment/sports-owntv-navigation
       - experiment/native-sports-player-home-cleanup
+      - experiment/moviebox-tui-full-playback
 
 permissions:
   contents: read
