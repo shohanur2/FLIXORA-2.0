@@ -1,0 +1,63 @@
+name: Publish FLIXORA 2.0 Build 602
+
+on:
+  push:
+    paths:
+      - .github/workflows/publish-build-602.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Build 602 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flixora-2.0-universal-release
+          path: release-apk
+          repository: shohanur2/FLIXORA-2.0
+          run-id: 48222824851
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify APK and calculate checksum
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find release-apk -type f -name '*.apk')
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one APK from Build 602, found ${#APKS[@]}"
+            exit 1
+          fi
+          mv "${APKS[0]}" release-apk/FLIXORA-2.0.1.apk
+          echo "apk=release-apk/FLIXORA-2.0.1.apk" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum release-apk/FLIXORA-2.0.1.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish verified APK to FLIXORA-DOWNLOADS
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          APK_PATH: ${{ steps.verify.outputs.apk }}
+          APK_SHA256: ${{ steps.verify.outputs.sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing release publishing permission}"
+          REPO="shohanur2/FLIXORA-DOWNLOADS"
+          TAG="android-v2.0.1"
+          NOTES="$(cat <<'EOF'
+          FLIXORA 2.0.1 — Bug fixes and improvements.
+
+          This update keeps the FLIXORA experience more reliable while you browse and watch.
+          Thank you for choosing FLIXORA.
+          EOF
+          )"
+          gh release view "$TAG" --repo "$REPO" >/dev/null
+          gh release edit "$TAG" --repo "$REPO" --title "FLIXORA 2.0.1" --notes "$NOTES"
+          gh release upload "$TAG" "$APK_PATH" --repo "$REPO" --clobber
+          printf '%s  %s\n' "$APK_SHA256" "FLIXORA-2.0.1.apk" > release-apk/SHA256SUMS.txt
+          gh release upload "$TAG" release-apk/SHA256SUMS.txt --repo "$REPO" --clobber
+          echo "Build 602 published. APK SHA-256: $APK_SHA256"

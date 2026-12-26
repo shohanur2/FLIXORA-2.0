@@ -1,0 +1,62 @@
+name: Publish FLIXORA 2.0.2
+
+on:
+  push:
+    paths:
+      - .github/workflows/publish-build-605.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Build 605 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flixora-2.0-universal-release
+          path: release-apk
+          repository: shohanur2/FLIXORA-2.0
+          run-id: 48229010707
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify APK
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find release-apk -type f -name '*.apk')
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one APK from Build 605, found ${#APKS[@]}"
+            exit 1
+          fi
+          mv "${APKS[0]}" release-apk/FLIXORA-2.0.2.apk
+          echo "apk=release-apk/FLIXORA-2.0.2.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK to FLIXORA-DOWNLOADS
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          APK_PATH: ${{ steps.verify.outputs.apk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing release publishing permission}"
+          REPO="shohanur2/FLIXORA-DOWNLOADS"
+          TAG="android-v2.0.2"
+          NOTES="$(cat <<'EOF'
+          FLIXORA 2.0.2 — Bug fixes and improvements.
+
+          This update keeps the FLIXORA experience more reliable while you browse and watch.
+          Thank you for choosing FLIXORA.
+          EOF
+          )"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$REPO" --title "FLIXORA 2.0.2" --notes "$NOTES"
+          else
+            gh release create "$TAG" --repo "$REPO" --title "FLIXORA 2.0.2" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" "$APK_PATH" --repo "$REPO" --clobber
+          echo "FLIXORA 2.0.2 APK published without checksum files."

@@ -1,0 +1,124 @@
+name: Publish FLIXORA 2.0.5
+
+on:
+  push:
+    paths:
+      - .github/workflows/publish-v2.0.5.yml
+    branches:
+      - experiment/native-sports-player-home-cleanup
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Build 815 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flixora-2.0-universal-release
+          path: release-apk
+          repository: shohanur2/FLIXORA-2.0
+          run-id: 51317191775
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and name APK
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find release-apk -type f -name '*.apk')
+          if [ "${#APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one APK from Build 812, found ${#APKS[@]}"
+            exit 1
+          fi
+          mv "${APKS[0]}" release-apk/FLIXORA-2.0.5.apk
+          echo "apk=release-apk/FLIXORA-2.0.5.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK to FLIXORA-DOWNLOADS
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          APK_PATH: ${{ steps.verify.outputs.apk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing release publishing permission}"
+          REPO="shohanur2/FLIXORA-DOWNLOADS"
+          TAG="v2.0.5"
+          NOTES="$(cat <<'EOF'
+          FLIXORA 2.0.5 — AnyFilm playback integration and Build 629-style fast startup improvements.
+
+          Thank you for choosing FLIXORA.
+          EOF
+          )"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$REPO" --title "FLIXORA 2.0.5" --notes "$NOTES"
+          else
+            gh release create "$TAG" --repo "$REPO" --title "FLIXORA 2.0.5" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" "$APK_PATH" --repo "$REPO" --clobber
+          echo "FLIXORA 2.0.5 APK published without checksum files."
+
+      - name: Update website Android release metadata
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+          APK_PATH: ${{ steps.verify.outputs.apk }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, subprocess, base64
+          repo = "shohanur2/FLIXORA-WEB-Site"
+          version = "2.0.5"
+          code = 815
+          size = os.path.getsize(os.environ["APK_PATH"])
+          url = "https://github.com/shohanur2/FLIXORA-DOWNLOADS/releases/download/v2.0.5/FLIXORA-2.0.5.apk"
+          notes = "AnyFilm playback integration • Faster playback startup • Improved playback reliability"
+          updates = {}
+          updates["public/app-update.json"] = json.dumps({
+              "available": True, "versionName": version, "versionCode": code,
+              "apkUrl": url, "apkSizeBytes": size, "releaseNotes": notes
+          }, indent=2) + "\\n"
+
+          def get_file(path):
+              obj = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/contents/{path}"], text=True))
+              return obj, base64.b64decode(obj["content"]).decode()
+
+          obj, route = get_file("app/api/update/android/route.ts")
+          start = route.index("const currentAndroidRelease = {")
+          end = route.index("\\n};", start) + 3
+          replacement = f"""const currentAndroidRelease = {{
+            versionName: '2.0.5',
+            versionCode: 815,
+            releaseNotes: '{notes}',
+            apkUrl: '{url}',
+          }};"""
+          route = route[:start] + replacement + route[end:]
+          route = route.replace("FLIXORA-2.0.4.apk", "FLIXORA-2.0.5.apk")
+          updates["app/api/update/android/route.ts"] = route
+
+          obj, download = get_file("app/api/download/[platform]/route.ts")
+          import re
+          pattern = r"  android: \\{[\\s\\S]*?\\n  \\},"
+          block = f"""  android: {{
+            url: '{url}',
+            name: 'FLIXORA-2.0.5.apk',
+            size: {size:,},
+          }},"""
+          download, count = re.subn(pattern, lambda m: block, download, count=1)
+          if count != 1: raise SystemExit("Could not safely update Android download route")
+          updates["app/api/download/[platform]/route.ts"] = download
+
+          obj, button = get_file("components/download-button.tsx")
+          button = button.replace("FLIXORA-2.0.4.apk", "FLIXORA-2.0.5.apk")
+          updates["components/download-button.tsx"] = button
+
+          for path, text in updates.items():
+              obj = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/contents/{path}"], text=True))
+              payload = {"message": "Publish FLIXORA Android Build 815", "content": base64.b64encode(text.encode()).decode(), "sha": obj["sha"], "branch": "main"}
+              subprocess.run(["gh", "api", "--method", "PUT", f"repos/{repo}/contents/{path}", "--input", "-"], input=json.dumps(payload), text=True, check=True)
+          print(f"Website Android metadata updated: {version}, code {code}, {size} bytes")
+          PY

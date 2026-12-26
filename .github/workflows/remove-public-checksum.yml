@@ -1,0 +1,22 @@
+name: Remove public checksum file from FLIXORA release
+
+on:
+  push:
+    paths:
+      - .github/workflows/remove-public-checksum.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  remove-checksum:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove checksum asset from public release
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release delete-asset android-v2.0.1 SHA256SUMS.txt --repo shohanur2/FLIXORA-DOWNLOADS --yes
+          echo "Public checksum file removed."
