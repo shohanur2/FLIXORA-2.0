@@ -39,6 +39,19 @@ internal class AnyFilmMovieBoxClient(context: Context) {
     @Volatile private var activeHostIndex = 0
 
     companion object {
+        @Volatile private var instance: AnyFilmMovieBoxClient? = null
+
+        fun initialize(context: Context) {
+            if (instance == null) {
+                synchronized(this) {
+                    if (instance == null) instance = AnyFilmMovieBoxClient(context.applicationContext)
+                }
+            }
+        }
+
+        fun shared(): AnyFilmMovieBoxClient =
+            instance ?: throw IllegalStateException("AnyFilm MovieBox client has not been initialized")
+
         private const val CLIENT_VERSION = "4.0.03.0930.03"
         private const val CLIENT_VERSION_CODE = 50020132
         private const val APP_ID = "4U01pxRu278GqCZKY9"
