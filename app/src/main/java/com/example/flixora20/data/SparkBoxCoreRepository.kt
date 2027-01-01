@@ -342,14 +342,50 @@ object SparkBoxCoreRepository {
         ) {
             val response = AnyFilmMovieBoxClient.shared().seasons(subjectId)
             val data = response.opt("data")
-            when (data) {
+            val rawSeasons = when (data) {
                 is JSONArray -> data
                 is JSONObject -> data.optJSONArray("seasons")
-                    ?: data.optJSONArray("items")
-                    ?: data.optJSONArray("list")
                     ?: data.optJSONArray("seasonList")
+                    ?: data.optJSONArray("list")
+                    ?: data.optJSONArray("items")
                     ?: throw IllegalStateException("MovieBox returned invalid seasons")
                 else -> throw IllegalStateException("MovieBox returned invalid seasons")
+            }
+            JSONArray().apply {
+                for (index in 0 until rawSeasons.length()) {
+                    val rawSeason = rawSeasons.optJSONObject(index) ?: continue
+                    val seasonNumber = rawSeason.optInt("se",
+                        rawSeason.optInt("seasonNumber", index + 1))
+                    val rawEpisodes = rawSeason.optJSONArray("allEp")
+                        ?: rawSeason.optJSONArray("epList")
+                        ?: rawSeason.optJSONArray("episodeList")
+                        ?: rawSeason.optJSONArray("episodes")
+                        ?: rawSeason.optJSONArray("list")
+                        ?: rawSeason.optJSONArray("items")
+                    val episodes = JSONArray()
+                    if (rawEpisodes != null) {
+                        for (episodeIndex in 0 until rawEpisodes.length()) {
+                            val rawEpisode = rawEpisodes.opt(episodeIndex)
+                            val episodeNumber = when (rawEpisode) {
+                                is JSONObject -> rawEpisode.optInt("ep",
+                                    rawEpisode.optInt("episodeNumber",
+                                        rawEpisode.optInt("episode_number", 0)))
+                                is Number -> rawEpisode.toInt()
+                                else -> rawEpisode?.toString()?.toIntOrNull() ?: 0
+                            }
+                            if (episodeNumber > 0) episodes.put(episodeNumber)
+                        }
+                    }
+                    if (episodes.length() == 0) {
+                        val maxEpisode = rawSeason.optInt("maxEp", rawSeason.optInt("max_ep", 0))
+                        for (episodeNumber in 1..maxEpisode.coerceAtMost(500)) episodes.put(episodeNumber)
+                    }
+                    if (seasonNumber > 0 && episodes.length() > 0) {
+                        put(JSONObject(rawSeason.toString())
+                            .put("se", seasonNumber)
+                            .put("episodes", episodes))
+                    }
+                }
             }
         }
 
