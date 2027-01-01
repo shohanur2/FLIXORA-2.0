@@ -36,6 +36,7 @@ internal object MovieBoxWebPlaybackResolver {
     @Volatile private var tokenExpiresAt = 0L
     private val detailPaths = ConcurrentHashMap<String, String>()
     @Volatile private var lastSafeDiagnostics = "h5=not-requested"
+    @Volatile private var homeSafeDiagnostics = "h5Home=not-requested"
     @Volatile private var detailPathSource = "unknown"
 
     suspend fun resolve(detail: JSONObject, season: Int, episode: Int, isSeries: Boolean, includeSubtitles: Boolean = true): JSONObject =
@@ -366,7 +367,7 @@ internal object MovieBoxWebPlaybackResolver {
             val xUser = response.second
             val token = runCatching { JSONObject(xUser).optString("token") }.getOrNull()
                 ?.takeIf { it.isNotBlank() }
-            lastSafeDiagnostics = "h5HomeHttp=" + response.first + ",guestToken=" + (token != null)
+            homeSafeDiagnostics = "h5HomeHttp=" + response.first + ",guestToken=" + (token != null)
             token ?: return null
             guestToken = token
             tokenExpiresAt = System.currentTimeMillis() + 25 * 60 * 1000L
@@ -413,7 +414,13 @@ internal object MovieBoxWebPlaybackResolver {
                 is Boolean -> "boolean"
                 else -> "other"
             }
-            lastSafeDiagnostics = "h5Http=" + status +
+            val responseCode = root?.opt("code")?.toString()?.take(24) ?: "missing"
+            val responseMessage = root?.optString("message").orEmpty()
+                .replace(Regex("https?://\\S+"), "[url]")
+                .replace(Regex("[\\r\\n]"), " ")
+                .take(100)
+            lastSafeDiagnostics = homeSafeDiagnostics + ",h5Http=" + status +
+                ",playCode=" + responseCode + ",playMessage=" + responseMessage +
                 ",rootKeys=" + (root?.keys()?.asSequence()?.toList() ?: emptyList<String>()) +
                 ",dataKeys=" + (data?.keys()?.asSequence()?.toList() ?: emptyList<String>()) +
                 ",streams=" + (streamArray?.length() ?: -1) +
