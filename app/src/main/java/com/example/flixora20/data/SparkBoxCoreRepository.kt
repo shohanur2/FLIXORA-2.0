@@ -389,6 +389,39 @@ object SparkBoxCoreRepository {
             }
         }
 
+    /**
+     * Validate the requested episode against the exact season metadata before
+     * resolving a stream. This prevents a missing season/episode from silently
+     * falling through to a provider's default episode.
+     */
+    private suspend fun validateEpisodeSelection(
+        detail: JSONObject,
+        season: Int,
+        episode: Int,
+        isSeries: Boolean
+    ) {
+        if (!isSeries) return
+        require(season > 0 && episode > 0) {
+            "A valid season and episode are required for series playback"
+        }
+        val subjectId = detail.optString("subjectId")
+            .ifBlank { detail.optString("id") }
+        require(subjectId.isNotBlank()) { "MovieBox subject ID is missing" }
+
+        val availableSeasons = seasons(subjectId)
+        if (availableSeasons.length() == 0) return
+        val selectedSeason = (0 until availableSeasons.length())
+            .mapNotNull { availableSeasons.optJSONObject(it) }
+            .firstOrNull { it.optInt("se") == season }
+            ?: throw IllegalArgumentException("Season $season is not available")
+        val availableEpisodes = selectedSeason.optJSONArray("episodes") ?: JSONArray()
+        val episodeExists = (0 until availableEpisodes.length())
+            .any { availableEpisodes.optInt(it) == episode }
+        if (!episodeExists) {
+            throw IllegalArgumentException("Episode $episode is not available in Season $season")
+        }
+    }
+
     suspend fun streams(
         detail: JSONObject,
         season: Int = 0,
@@ -396,6 +429,7 @@ object SparkBoxCoreRepository {
         isSeries: Boolean,
         forceRefresh: Boolean = false
     ): JSONObject {
+        validateEpisodeSelection(detail, season, episode, isSeries)
         val subject = detail.optString("subjectId")
             .ifBlank { detail.optString("id").ifBlank { detail.optString("detailPath", detail.toString()) } }
         val key = "$subject:$season:$episode:$isSeries"
@@ -422,6 +456,7 @@ object SparkBoxCoreRepository {
         isSeries: Boolean,
         forceRefresh: Boolean = false
     ): JSONObject {
+        validateEpisodeSelection(detail, season, episode, isSeries)
         val subject = detail.optString("subjectId")
             .ifBlank { detail.optString("id").ifBlank { detail.optString("detailPath", detail.toString()) } }
         val key = "$subject:$season:$episode:$isSeries"
@@ -458,9 +493,9 @@ object SparkBoxCoreRepository {
                 if (seasonsRequest == null) {
                     streamsFast(detail, 0, 0, isSeries = false)
                 } else {
-                    // Start the same default first-episode request used by the
-                    // original player while season metadata continues loading.
-                    runCatching { streamsFast(detail, 1, 1, isSeries = true) }
+                    // Wait for the provider's actual season/episode index first.
+                    // Never prewarm a guessed S1E1 stream for a title whose
+                    // available episode numbering may begin elsewhere.
                     val availableSeasons = seasonsRequest.await()
                     val firstSeason = availableSeasons.optJSONObject(0)
                         ?: return@runCatching
@@ -469,9 +504,7 @@ object SparkBoxCoreRepository {
                         ?: return@runCatching
                     val episode = episodes.optInt(0)
                     if (season <= 0 || episode <= 0) return@runCatching
-                    if (season != 1 || episode != 1) {
-                        streamsFast(detail, season, episode, isSeries = true)
-                    }
+                    streamsFast(detail, season, episode, isSeries = true)
                 }
             }
         }
