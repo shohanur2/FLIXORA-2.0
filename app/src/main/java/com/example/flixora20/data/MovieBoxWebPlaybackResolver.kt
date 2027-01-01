@@ -208,9 +208,39 @@ internal object MovieBoxWebPlaybackResolver {
             if (links.length() == 0) {
                 throw IllegalStateException("MovieBox returned no unrestricted guest stream", webFailure)
             }
+            val subtitles = JSONArray()
+            if (includeSubtitles) {
+                val firstStreamId = links.optJSONObject(0)?.optString("streamId").orEmpty()
+                if (firstStreamId.isNotBlank()) {
+                    val captionRoot = try {
+                        AnyFilmMovieBoxClient.shared().get(
+                            "/wefeed-mobile-bff/subject-api/get-stream-captions",
+                            mapOf("subjectId" to subjectId, "streamId" to firstStreamId)
+                        )
+                    } catch (_: Exception) { null }
+                    val captionData = captionRoot?.optJSONObject("data") ?: captionRoot
+                    val captionList = captionData?.optJSONArray("extCaptions")
+                        ?: captionData?.optJSONArray("list") ?: JSONArray()
+                    for (index in 0 until captionList.length()) {
+                        val caption = captionList.optJSONObject(index) ?: continue
+                        val captionUrl = caption.optString("url").ifBlank { caption.optString("src") }
+                        if (!captionUrl.startsWith("https://", true)) continue
+                        val language = caption.optString("lan").ifBlank {
+                            caption.optString("lang").ifBlank { caption.optString("language") }
+                        }
+                        val label = caption.optString("lanName").ifBlank {
+                            caption.optString("label").ifBlank { language.ifBlank { "Subtitle" } }
+                        }
+                        subtitles.put(JSONObject()
+                            .put("label", label)
+                            .put("language", language.ifBlank { "und" })
+                            .put("url", captionUrl))
+                    }
+                }
+            }
             return JSONObject()
                 .put("links", links)
-                .put("subtitles", JSONArray())
+                .put("subtitles", subtitles)
                 .put("source", "moviebox-mobile-guest-fallback")
         }
     }
