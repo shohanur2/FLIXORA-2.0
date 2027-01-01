@@ -35,6 +35,8 @@ internal object MovieBoxWebPlaybackResolver {
     @Volatile private var guestToken: String? = null
     @Volatile private var tokenExpiresAt = 0L
     private val detailPaths = ConcurrentHashMap<String, String>()
+    @Volatile private var lastSafeDiagnostics = "h5=not-requested"
+    @Volatile private var detailPathSource = "unknown"
 
     suspend fun resolve(detail: JSONObject, season: Int, episode: Int, isSeries: Boolean, includeSubtitles: Boolean = true): JSONObject =
         withContext(Dispatchers.IO) {
@@ -128,7 +130,7 @@ internal object MovieBoxWebPlaybackResolver {
             if (accepted.isEmpty()) {
                 throw IllegalStateException(
                     "MovieBox returned no unrestricted full-length stream " +
-                        "(received=${rawStreams.length()}, rejected=$rejected, sampleFields=$sampleFields, sampleMeta=$sampleStreamMeta)"
+                        "(received=${rawStreams.length()}, rejected=$rejected, sampleFields=$sampleFields, sampleMeta=$sampleStreamMeta, diagnostics=$lastSafeDiagnostics, detailPathSource=$detailPathSource)"
                 )
             }
 
@@ -287,10 +289,11 @@ internal object MovieBoxWebPlaybackResolver {
     }
 
     private fun resolveDetailPath(detail: JSONObject, subjectId: String): String? {
-        detailPaths[subjectId]?.let { return it }
+        detailPaths[subjectId]?.let { detailPathSource = "cache"; return it }
         val direct = listOf("detailPath", "detailUrl")
             .firstNotNullOfOrNull { key -> detail.optString(key).takeIf { it.isNotBlank() && it != "null" } }
         var path = extractDetailPath(direct)
+        detailPathSource = if (path != null) "detail-direct" else "detail-search"
         if (path == null) {
             val nested = detail.optJSONObject("item") ?: detail.optJSONObject("subject")
             path = extractDetailPath(nested?.optString("detailUrl"))
@@ -359,7 +362,9 @@ internal object MovieBoxWebPlaybackResolver {
             ) ?: return null
             val xUser = response.second
             val token = runCatching { JSONObject(xUser).optString("token") }.getOrNull()
-                ?.takeIf { it.isNotBlank() } ?: return null
+                ?.takeIf { it.isNotBlank() }
+            lastSafeDiagnostics = "h5HomeHttp=" + response.first + ",guestToken=" + (token != null)
+            token ?: return null
             guestToken = token
             tokenExpiresAt = System.currentTimeMillis() + 25 * 60 * 1000L
             return token
@@ -390,6 +395,17 @@ internal object MovieBoxWebPlaybackResolver {
             ) ?: return null
             val status = response.first
             val payload = response.third
+            val root = runCatching { JSONObject(payload) }.getOrNull()
+            val data = root?.optJSONObject("data") ?: root
+            val streamArray = data?.optJSONArray("streams")
+            val limited = data?.let { flag(it, "limited") } ?: false
+            val vipLocked = data?.let { flag(it, "vipLocked") } ?: false
+            val hasResource = data?.opt("hasResource")?.toString() ?: "missing"
+            lastSafeDiagnostics = "h5Http=" + status +
+                ",rootKeys=" + (root?.keys()?.asSequence()?.toList() ?: emptyList<String>()) +
+                ",dataKeys=" + (data?.keys()?.asSequence()?.toList() ?: emptyList<String>()) +
+                ",streams=" + (streamArray?.length() ?: -1) +
+                ",limited=" + limited + ",vipLocked=" + vipLocked + ",hasResource=" + hasResource
             val unauthorized = status == 401 || payload.contains("\"code\":401") ||
                 payload.contains("\"code\": 401") || payload.contains("JWT token has expired")
             if (unauthorized && attempt == 0) {
