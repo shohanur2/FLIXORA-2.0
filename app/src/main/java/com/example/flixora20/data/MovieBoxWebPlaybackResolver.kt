@@ -66,6 +66,20 @@ internal object MovieBoxWebPlaybackResolver {
             )
             val sampleFields = (0 until minOf(rawStreams.length(), 3))
                 .mapNotNull { rawStreams.optJSONObject(it)?.keys()?.asSequence()?.toList() }
+            // Safe metadata only: never include the signed URL query, cookies or auth values.
+            val sampleStreamMeta = (0 until minOf(rawStreams.length(), 3)).mapNotNull { index ->
+                val item = rawStreams.optJSONObject(index) ?: return@mapNotNull null
+                val rawUrl = listOf("url", "playUrl", "src")
+                    .firstNotNullOfOrNull { key -> item.optString(key).takeIf { it.isNotBlank() && it != "null" } }
+                val safeLocation = rawUrl?.let { value ->
+                    runCatching {
+                        val uri = URI(value)
+                        "${uri.host.orEmpty()}${uri.path.orEmpty()}".take(220)
+                    }.getOrDefault("unparseable")
+                } ?: "missing"
+                "urlLocation=$safeLocation,duration=${item.opt("duration")},size=${item.opt("size")}," +
+                    "resolution=${item.opt("resolutions")},codec=${item.optString("codecName")}"
+            }
             for (i in 0 until rawStreams.length()) {
                 val stream = rawStreams.optJSONObject(i)
                 if (stream == null) { rejected["notObject"] = rejected.getValue("notObject") + 1; continue }
@@ -114,7 +128,7 @@ internal object MovieBoxWebPlaybackResolver {
             if (accepted.isEmpty()) {
                 throw IllegalStateException(
                     "MovieBox returned no unrestricted full-length stream " +
-                        "(received=${rawStreams.length()}, rejected=$rejected, sampleFields=$sampleFields)"
+                        "(received=${rawStreams.length()}, rejected=$rejected, sampleFields=$sampleFields, sampleMeta=$sampleStreamMeta)"
                 )
             }
 
