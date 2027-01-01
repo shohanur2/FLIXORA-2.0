@@ -141,4 +141,14 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
+      - name: Build player-diagnostics debug APK
+        run: gradle :app:assembleDebug
+
+      - name: Upload player-diagnostics debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: flixora-2.0-player-diagnostics-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
 # Platform hub UI experiment build trigger.
