@@ -29,18 +29,20 @@ android {
 
     signingConfigs {
         create("release") {
-            val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                ?: error("ANDROID_KEYSTORE_PASSWORD is not set")
-            storeFile = file(
-                System.getenv("ANDROID_KEYSTORE_PATH")
-                    ?: error("ANDROID_KEYSTORE_PATH is not set")
-            )
-            storePassword = releaseStorePassword
-            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                ?: error("ANDROID_KEY_ALIAS is not set")
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                ?.takeIf { it.isNotEmpty() }
-                ?: releaseStorePassword
+            // Keep signing credentials optional during configuration so Debug builds do
+            // not require production keystore secrets. Release CI supplies these values.
+            val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+            val releaseStorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+            val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+            val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+
+            if (!releaseStorePath.isNullOrBlank()) {
+                storeFile = file(releaseStorePath)
+            }
+            storePassword = releaseStorePassword.orEmpty()
+            keyAlias = releaseKeyAlias.orEmpty()
+            keyPassword = releaseKeyPassword?.takeIf { it.isNotEmpty() }
+                ?: releaseStorePassword.orEmpty()
         }
     }
 
