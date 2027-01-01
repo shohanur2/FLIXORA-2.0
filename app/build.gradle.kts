@@ -47,8 +47,10 @@ android {
     buildTypes {
         debug {
             isMinifyEnabled = false
+            buildConfigField("boolean", "PLAYER_DIAGNOSTICS", "true")
         }
         release {
+            buildConfigField("boolean", "PLAYER_DIAGNOSTICS", "false")
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -61,6 +63,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
