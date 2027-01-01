@@ -6,10 +6,12 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.google.firebase.messaging.FirebaseMessaging
+import com.example.flixora20.data.AnyFilmMovieBoxClient
 
 class FlixoraApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        AnyFilmMovieBoxClient.initialize(this)
         FlixoraNotifications.createChannels(this)
         val notificationsEnabled = getSharedPreferences("flixora_me_preferences", MODE_PRIVATE)
             .getBoolean("notifications", false)
