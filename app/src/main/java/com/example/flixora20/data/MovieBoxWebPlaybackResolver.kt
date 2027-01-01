@@ -416,10 +416,26 @@ internal object MovieBoxWebPlaybackResolver {
         }
     }
 
+    /**
+     * MovieBox may return drm as false, an empty object, or a metadata object.
+     * Treating every non-null object/string as DRM incorrectly rejects all
+     * guest streams when the API sends an empty/disabled DRM descriptor.
+     * Positive license/protection metadata remains blocked.
+     */
     private fun hasDrm(value: Any?): Boolean = when (value) {
         null, JSONObject.NULL -> false
         is Boolean -> value
-        is String -> value.isNotBlank()
+        is Number -> value.toDouble() != 0.0
+        is String -> {
+            val normalized = value.trim().lowercase()
+            normalized.isNotEmpty() && normalized !in setOf("false", "0", "none", "null", "off", "disabled", "no")
+        }
+        is JSONObject -> value.keys().asSequence().any { key ->
+            hasDrm(value.opt(key))
+        }
+        is JSONArray -> (0 until value.length()).any { index ->
+            hasDrm(value.opt(index))
+        }
         else -> true
     }
 
