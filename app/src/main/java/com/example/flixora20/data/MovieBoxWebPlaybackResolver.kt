@@ -423,7 +423,8 @@ internal object MovieBoxWebPlaybackResolver {
                 ",shareUnlocked=" + data?.opt("shareUnlocked") +
                 ",dashShape=" + safeShape(data?.opt("dash")) +
                 ",hlsShape=" + safeShape(data?.opt("hls")) +
-                ",playConfigShape=" + safeShape(data?.opt("playConfig"))
+                ",playConfigShape=" + safeShape(data?.opt("playConfig")) +
+                ",playConfigFields=" + safeObjectFieldShapes(data?.optJSONObject("playConfig"))
             val unauthorized = status == 401 || payload.contains("\"code\":401") ||
                 payload.contains("\"code\": 401") || payload.contains("JWT token has expired")
             if (unauthorized && attempt == 0) {
@@ -434,6 +435,26 @@ internal object MovieBoxWebPlaybackResolver {
             }
         }
         return null
+    }
+
+
+    // Log only playConfig field names and value shapes; never expose URLs, tokens,
+    // cookies, signatures or other field values in user-provided diagnostics.
+    private fun safeObjectFieldShapes(obj: JSONObject?): String {
+        if (obj == null) return "none"
+        return obj.keys().asSequence().take(20).map { key ->
+            val value = obj.opt(key)
+            val shape = when (value) {
+                null, JSONObject.NULL -> "null"
+                is JSONObject -> "object(${value.length()})"
+                is JSONArray -> "array(${value.length()})"
+                is String -> "string"
+                is Number -> "number"
+                is Boolean -> "boolean"
+                else -> "other"
+            }
+            "$key:$shape"
+        }.toList().toString()
     }
 
     private fun baseHeaders(referer: String): MutableMap<String, String> = mutableMapOf(
