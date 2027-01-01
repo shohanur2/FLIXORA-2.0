@@ -407,7 +407,7 @@ object SparkBoxCoreRepository {
             ttlMillis = 30_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            val result = MovieBoxWebPlaybackResolver.resolve(detail, season, episode, isSeries)
+            val result = MovieBoxWebPlaybackResolver.resolveWithPublicFallback(detail, season, episode, isSeries)
             if (result.optJSONArray("links")?.length() == 0) {
                 throw IllegalStateException("MovieBox returned no usable web playback links")
             }
@@ -433,7 +433,7 @@ object SparkBoxCoreRepository {
             ttlMillis = 300_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            val result = MovieBoxWebPlaybackResolver.resolve(detail, season, episode, isSeries, includeSubtitles = false)
+            val result = MovieBoxWebPlaybackResolver.resolveWithPublicFallback(detail, season, episode, isSeries, includeSubtitles = false)
             if (result.optJSONArray("links")?.length() == 0) {
                 throw IllegalStateException("MovieBox returned no usable Original playback link")
             }
