@@ -155,7 +155,7 @@ private fun playerDiagnosticDetails(stage: String, failure: Throwable): String {
         current = current.cause
         depth++
     }
-    return lines.distinct().joinToString("\\n")
+    return lines.distinct().joinToString("\n")
 }
 
 private val PlayerBackground = Color(0xFF080808)
