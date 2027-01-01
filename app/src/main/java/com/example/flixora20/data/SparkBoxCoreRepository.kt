@@ -243,8 +243,8 @@ object SparkBoxCoreRepository {
     suspend fun search(query: String, page: Int = 1, perPage: Int = 20): JSONObject =
         withContext(Dispatchers.IO) {
             nativeSearchMutex.withLock {
-                retry(3) { requireSuccess(SparkBoxNative.search(query.trim(), page, perPage)) }
-                    .optJSONObject("data")
+                val response = AnyFilmMovieBoxClient.shared().search(query.trim(), page, perPage)
+                response.optJSONObject("data")
                     ?: throw IllegalStateException("MovieBox returned invalid search data")
             }
         }
@@ -316,8 +316,7 @@ object SparkBoxCoreRepository {
 
     suspend fun detailRich(item: FlixoraMediaItem): JSONObject =
         withContext(Dispatchers.IO) {
-            retry(3) { requireSuccess(SparkBoxNative.detailRich(item.toJson().toString())) }
-                .optJSONObject("data")
+            AnyFilmMovieBoxClient.shared().detail(item.id).optJSONObject("data")
                 ?: throw IllegalStateException("MovieBox returned invalid details")
         }
 
@@ -329,8 +328,7 @@ object SparkBoxCoreRepository {
             ttlMillis = 120_000L,
             copyValue = { JSONObject(it.toString()) }
         ) {
-            retry(2) { requireSuccess(SparkBoxNative.playDetail(item.toJson().toString())) }
-                .optJSONObject("data")
+            AnyFilmMovieBoxClient.shared().detail(item.id).optJSONObject("data")
                 ?: throw IllegalStateException("MovieBox returned invalid playback details")
         }
 
@@ -342,9 +340,17 @@ object SparkBoxCoreRepository {
             ttlMillis = 300_000L,
             copyValue = { JSONArray(it.toString()) }
         ) {
-            retry(2) { requireSuccess(SparkBoxNative.seasons(subjectId)) }
-                .optJSONArray("data")
-                ?: throw IllegalStateException("MovieBox returned invalid seasons")
+            val response = AnyFilmMovieBoxClient.shared().seasons(subjectId)
+            val data = response.opt("data")
+            when (data) {
+                is JSONArray -> data
+                is JSONObject -> data.optJSONArray("seasons")
+                    ?: data.optJSONArray("items")
+                    ?: data.optJSONArray("list")
+                    ?: data.optJSONArray("seasonList")
+                    ?: throw IllegalStateException("MovieBox returned invalid seasons")
+                else -> throw IllegalStateException("MovieBox returned invalid seasons")
+            }
         }
 
     suspend fun streams(
