@@ -140,11 +140,39 @@ internal class AnyFilmMovieBoxClient(context: Context) {
         return JSONObject(raw)
     }
 
-    fun search(keyword: String, page: Int = 1, pageSize: Int = 20): JSONObject =
-        post("/wefeed-mobile-bff/subject-api/search", JSONObject()
+    fun search(keyword: String, page: Int = 1, pageSize: Int = 20): JSONObject {
+        val root = post("/wefeed-mobile-bff/subject-api/search", JSONObject()
             .put("keyword", keyword)
             .put("page", page)
             .put("pageSize", pageSize))
+        val data = root.optJSONObject("data") ?: root
+        val rawItems = data.optJSONArray("items") ?: data.optJSONArray("list")
+            ?: data.optJSONArray("subjects") ?: return root
+        val normalized = org.json.JSONArray()
+        for (index in 0 until rawItems.length()) {
+            val item = rawItems.optJSONObject(index) ?: continue
+            val subjectId = item.optString("subjectId").ifBlank { item.optString("id") }
+            val title = item.optString("title").ifBlank { item.optString("name") }
+            if (subjectId.isBlank() || title.isBlank()) continue
+            val coverObject = item.optJSONObject("cover")
+            val backdropObject = item.optJSONObject("backdrop")
+            val subjectType = item.optInt("subjectType", 1)
+            normalized.put(JSONObject(item.toString())
+                .put("id", subjectId)
+                .put("title", title)
+                .put("isSeries", subjectType == 2)
+                .put("detailPath", item.optString("detailPath").ifBlank { item.optString("detailUrl") })
+                .put("cover", coverObject?.optString("url").takeUnless { it.isNullOrBlank() }
+                    ?: item.optString("poster").ifBlank { item.optString("cover") })
+                .put("backdrop", backdropObject?.optString("url").takeUnless { it.isNullOrBlank() }
+                    ?: item.optString("backdropUrl").ifBlank { item.optString("backdrop") })
+                .put("rating", item.optString("imdbRatingValue").ifBlank { item.optString("rating") })
+                .put("year", item.optString("releaseDate").take(4).ifBlank { item.optString("year") }))
+        }
+        data.put("items", normalized)
+        if (data !== root) root.put("data", data)
+        return root
+    }
 
     fun detail(subjectId: String): JSONObject =
         get("/wefeed-mobile-bff/subject-api/get", mapOf("subjectId" to subjectId))
