@@ -273,11 +273,12 @@ private fun savePlayerSubtitleCache(context: Context, itemId: String, season: In
 
 private fun playerDownloadQualityHeight(stream: PlayerStream): Int? {
     val source = "${stream.quality} ${stream.label} ${stream.url}"
-    return Regex("(?i)(?:^|[^0-9])(480|720|1080)\\s*p?(?:[^0-9]|$)").find(source)?.groupValues?.get(1)?.toIntOrNull()
+    return Regex("(?i)(?:^|[^0-9])(360|480|540|576|720|1080|1440|2160)\\s*p?(?:[^0-9]|$)").find(source)?.groupValues?.get(1)?.toIntOrNull()
 }
 
 private fun playerDownloadQualityMatches(stream: PlayerStream, quality: String): Boolean {
-    val target = Regex("(480|720|1080)", RegexOption.IGNORE_CASE).find(quality)?.groupValues?.get(1)?.toIntOrNull() ?: return false
+    val target = Regex("(2160|1440|1080|720|576|540|480|360|4k)", RegexOption.IGNORE_CASE)
+        .find(quality)?.groupValues?.get(1)?.let { if (it.equals("4k", true)) 2160 else it.toIntOrNull() } ?: return false
     return if (stream.url.substringBefore("?").endsWith(".m3u8", true)) true else playerDownloadQualityHeight(stream) == target
 }
 
@@ -451,14 +452,34 @@ fun MovieBoxDetailsScreen(
         runCatching {
             val saved = FlixoraWatchHistory.find(context, item.id)
             val playbackDetail = SparkBoxCoreRepository.playDetail(item)
-            // Fetch season metadata concurrently; never make the first stream wait
-            // for the season list before preparing the player.
-            val seasonsRequest = if (item.isSeries) async {
-                SparkBoxCoreRepository.seasons(item.id)
+            // Resolve the provider's season/episode index before prewarming.
+            // streamsFast validates the exact selection, so guessing S1E1 here
+            // could suppress prewarming for titles with non-standard numbering.
+            val seasonRequest = if (item.isSeries) {
+                runCatching { SparkBoxCoreRepository.seasons(item.id) }.getOrNull()
             } else null
             var season = if (item.isSeries) saved?.season?.takeIf { it > 0 } ?: 1 else 0
             var episode = if (item.isSeries) saved?.episode?.takeIf { it > 0 } ?: 1 else 0
 
+            if (item.isSeries && seasonRequest != null && seasonRequest.length() > 0) {
+                val available = (0 until seasonRequest.length()).mapNotNull { index ->
+                    seasonRequest.optJSONObject(index)
+                }
+                val targetSeason = available.firstOrNull { it.optInt("se") == season }
+                    ?: available.firstOrNull()
+                if (targetSeason != null) {
+                    season = targetSeason.optInt("se", season)
+                    val episodeList = targetSeason.optJSONArray("episodes")
+                    val episodeNumbers = if (episodeList == null) emptyList() else
+                        (0 until episodeList.length()).map { episodeList.optInt(it) }.filter { it > 0 }
+                    if (episodeNumbers.isNotEmpty() && episode !in episodeNumbers) {
+                        episode = episodeNumbers.first()
+                    }
+                }
+            }
+
+            val validSeason = season
+            val validEpisode = episode
             suspend fun prepareEpisode(targetSeason: Int, targetEpisode: Int) {
                 val result = SparkBoxCoreRepository.streamsFast(
                     playbackDetail, targetSeason, targetEpisode, item.isSeries
@@ -474,30 +495,8 @@ fun MovieBoxDetailsScreen(
                 }
             }
 
-            // Prime the saved/default episode immediately, while seasons resolve
-            // in parallel. If metadata corrects the episode, replace the prewarm.
-            prepareEpisode(season, episode)
-            if (seasonsRequest != null) {
-                val seasonRequest = seasonsRequest.await()
-                val matching = (0 until seasonRequest.length()).mapNotNull { index ->
-                    seasonRequest.optJSONObject(index)
-                }
-                val target = matching.firstOrNull { it.optInt("se") == season }
-                    ?: matching.firstOrNull()
-                if (target != null) {
-                    val correctedSeason = target.optInt("se", season)
-                    val episodes = target.optJSONArray("episodes")
-                    val episodeNumbers = if (episodes == null) emptyList() else
-                        (0 until episodes.length()).map { episodes.optInt(it) }.filter { it > 0 }
-                    val correctedEpisode = if (episodeNumbers.isNotEmpty() && episode !in episodeNumbers) {
-                        episodeNumbers.first()
-                    } else episode
-                    if (correctedSeason != season || correctedEpisode != episode) {
-                        season = correctedSeason
-                        episode = correctedEpisode
-                        prepareEpisode(season, episode)
-                    }
-                }
+            if (!item.isSeries || validSeason > 0 && validEpisode > 0) {
+                prepareEpisode(validSeason, validEpisode)
             }
         }.onFailure {
             android.util.Log.w("FLIXORA_PLAYER", "Details-page player prewarm unavailable", it)
@@ -2424,7 +2423,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("480P", "720P", "1080P").forEach { quality ->
+                            listOf("360P", "480P", "720P", "1080P", "4K").forEach { quality ->
                                 Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                                     .background(if (downloadQuality == quality) Color(0xFF4B3A18) else Color(0xFF2B2C30))
                                     .border(1.dp, if (downloadQuality == quality) gold else Color.Transparent, RoundedCornerShape(8.dp))
