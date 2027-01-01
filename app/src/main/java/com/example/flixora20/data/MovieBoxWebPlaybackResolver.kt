@@ -45,6 +45,9 @@ internal object MovieBoxWebPlaybackResolver {
                 .trim()
             require(subjectId.isNotBlank()) { "MovieBox subject ID is missing" }
 
+            // Do not trust a previously cached detailPath while diagnosing MovieBox's
+            // changing H5 playback contract. Re-resolve it from the current detail payload.
+            detailPaths.remove(subjectId)
             val detailPath = resolveDetailPath(detail, subjectId)
                 ?: throw IllegalStateException("MovieBox detail path could not be resolved")
 
@@ -401,11 +404,26 @@ internal object MovieBoxWebPlaybackResolver {
             val limited = data?.let { flag(it, "limited") } ?: false
             val vipLocked = data?.let { flag(it, "vipLocked") } ?: false
             val hasResource = data?.opt("hasResource")?.toString() ?: "missing"
+            fun safeShape(value: Any?): String = when (value) {
+                null, JSONObject.NULL -> "null"
+                is JSONArray -> "array(" + value.length() + ")"
+                is JSONObject -> "object(" + value.length() + ")"
+                is String -> "string"
+                is Number -> "number"
+                is Boolean -> "boolean"
+                else -> "other"
+            }
             lastSafeDiagnostics = "h5Http=" + status +
                 ",rootKeys=" + (root?.keys()?.asSequence()?.toList() ?: emptyList<String>()) +
                 ",dataKeys=" + (data?.keys()?.asSequence()?.toList() ?: emptyList<String>()) +
                 ",streams=" + (streamArray?.length() ?: -1) +
-                ",limited=" + limited + ",vipLocked=" + vipLocked + ",hasResource=" + hasResource
+                ",limited=" + limited + ",vipLocked=" + vipLocked + ",hasResource=" + hasResource +
+                ",freeNum=" + data?.opt("freeNum") +
+                ",limitedCode=" + data?.opt("limitedCode") +
+                ",shareUnlocked=" + data?.opt("shareUnlocked") +
+                ",dashShape=" + safeShape(data?.opt("dash")) +
+                ",hlsShape=" + safeShape(data?.opt("hls")) +
+                ",playConfigShape=" + safeShape(data?.opt("playConfig"))
             val unauthorized = status == 401 || payload.contains("\"code\":401") ||
                 payload.contains("\"code\": 401") || payload.contains("JWT token has expired")
             if (unauthorized && attempt == 0) {
