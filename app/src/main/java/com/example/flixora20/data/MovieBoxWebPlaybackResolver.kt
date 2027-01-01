@@ -137,6 +137,84 @@ internal object MovieBoxWebPlaybackResolver {
                 .put("source", "moviebox-web")
         }
 
+    /**
+     * Keep AnyFilm's public web resolver as the primary source. If that endpoint is
+     * temporarily unavailable, accept only directly playable, guest-returned mobile
+     * streams; never manufacture resource URLs or request VIP-only resources.
+     */
+    suspend fun resolveWithPublicFallback(
+        detail: JSONObject,
+        season: Int,
+        episode: Int,
+        isSeries: Boolean,
+        includeSubtitles: Boolean = true
+    ): JSONObject {
+        try {
+            return resolve(detail, season, episode, isSeries, includeSubtitles)
+        } catch (webFailure: Exception) {
+            val subjectId = detail.optString("subjectId").ifBlank { detail.optString("id") }.trim()
+            if (subjectId.isBlank()) throw webFailure
+            val mobileRoot = try {
+                AnyFilmMovieBoxClient.shared().playInfo(
+                    subjectId,
+                    if (isSeries) season.coerceAtLeast(1) else 0,
+                    if (isSeries) episode.coerceAtLeast(1) else 0,
+                    "1080p"
+                )
+            } catch (_: Exception) {
+                throw webFailure
+            }
+            val data = mobileRoot.optJSONObject("data") ?: mobileRoot
+            if (flag(data, "limited") || flag(data, "vipLocked") ||
+                (data.has("hasResource") && !data.optBoolean("hasResource", true))) {
+                throw IllegalStateException("This title is not available for guest playback", webFailure)
+            }
+            val rawStreams = data.optJSONArray("streamList") ?: data.optJSONArray("streams")
+                ?: throw webFailure
+            val links = JSONArray()
+            val seen = HashSet<String>()
+            for (index in 0 until rawStreams.length()) {
+                val stream = rawStreams.optJSONObject(index) ?: continue
+                if (flag(stream, "vipLocked") || hasDrm(stream.opt("drm"))) continue
+                val codec = stream.optString("codecName").trim().lowercase()
+                if (codec.isNotEmpty() && codec !in setOf("h264", "avc", "h265", "hevc")) continue
+                if (episodeMismatch(stream, if (isSeries) season else 0, if (isSeries) episode else 0)) continue
+                val url = listOf("url", "playUrl", "src").firstNotNullOfOrNull { key ->
+                    stream.optString(key).trim().takeIf { it.startsWith("https://", true) }
+                } ?: continue
+                if (isPlaceholder(url) || url.contains("/preview/", true) || url.contains("/low/", true)) continue
+                if (!seen.add(url)) continue
+                val height = resolution(stream) ?: 0
+                val quality = if (height > 0) "${height}p" else stream.optString("quality")
+                    .takeIf { it.isNotBlank() && it != "null" } ?: "Source"
+                val kind = when {
+                    url.substringBefore("?").endsWith(".m3u8", true) -> "hls"
+                    url.substringBefore("?").endsWith(".mpd", true) -> "dash"
+                    else -> "mp4"
+                }
+                links.put(JSONObject()
+                    .put("url", url)
+                    .put("label", "Original · $quality")
+                    .put("kind", kind)
+                    .put("quality", quality)
+                    .put("resolution", height)
+                    .put("language", "Original")
+                    .put("streamId", (stream.opt("id") ?: stream.opt("streamId"))?.toString().orEmpty())
+                    .put("headers", JSONObject()
+                        .put("Referer", MEDIA_REFERER)
+                        .put("Origin", ORIGIN)
+                        .put("User-Agent", USER_AGENT)))
+            }
+            if (links.length() == 0) {
+                throw IllegalStateException("MovieBox returned no unrestricted guest stream", webFailure)
+            }
+            return JSONObject()
+                .put("links", links)
+                .put("subtitles", JSONArray())
+                .put("source", "moviebox-mobile-guest-fallback")
+        }
+    }
+
     private fun resolveDetailPath(detail: JSONObject, subjectId: String): String? {
         detailPaths[subjectId]?.let { return it }
         val direct = listOf("detailPath", "detailUrl")
