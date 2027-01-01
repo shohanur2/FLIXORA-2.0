@@ -127,6 +127,37 @@ import kotlin.math.abs
 private val PlayerRoboto = FontFamily(Font(R.font.roboto_variable, FontWeight.Normal))
 private const val PLAYER_ERROR_MESSAGE = "FLIXORA\nWe couldn't load this video right now.\nPlease try again in a moment."
 
+private fun playerDiagnosticDetails(stage: String, failure: Throwable): String {
+    fun safeMessage(value: String): String = value
+        .replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+"), "$1[redacted]")
+        .replace(Regex("(?i)(authorization|token|signature|sign)\\s*[:=]\\s*[^\\s,;]+"), "$1=[redacted]")
+        .replace(Regex("""https?://[^\\s"'<>]+""")) { match ->
+            runCatching {
+                val uri = Uri.parse(match.value)
+                buildString {
+                    append(uri.scheme).append("://").append(uri.host.orEmpty())
+                    uri.encodedPath?.takeIf { it.isNotBlank() }?.let(::append)
+                    if (uri.encodedQuery != null) append("?[query redacted]")
+                }
+            }.getOrDefault("[url redacted]")
+        }
+
+    val lines = mutableListOf("Stage: $stage")
+    var current: Throwable? = failure
+    var depth = 0
+    while (current != null && depth < 4) {
+        val message = current.message?.let(::safeMessage)?.takeIf { it.isNotBlank() }
+        lines += if (message == null) current.javaClass.simpleName
+            else "${current.javaClass.simpleName}: $message"
+        if (current is PlaybackException) {
+            lines += "Media3 code: ${current.errorCode} (${current.errorCodeName})"
+        }
+        current = current.cause
+        depth++
+    }
+    return lines.distinct().joinToString("\\n")
+}
+
 private val PlayerBackground = Color(0xFF080808)
 
 private fun detailsArtworkGradient(bitmap: Bitmap): List<Color> {
@@ -628,6 +659,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
     var preservePlayerOnDispose by remember(item.id) { mutableStateOf(false) }
     var loading by remember(item.id, offlineFilePath) { mutableStateOf(existingSession == null && offlineFilePath == null) }
     var error by remember(item.id) { mutableStateOf<String?>(null) }
+    var errorDiagnostics by remember(item.id) { mutableStateOf<String?>(null) }
     var playbackNetworkMessage by remember(item.id) { mutableStateOf<String?>(null) }
     val latestIsOnline = rememberUpdatedState(isOnline)
     val latestStreams = rememberUpdatedState(streams)
@@ -740,6 +772,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         playbackRecoveryAttempts = 0
         loading = true
         error = null
+        errorDiagnostics = null
         player?.let { previousPlayer ->
             val previousPosition = previousPlayer.currentPosition.coerceAtLeast(0L)
             val previousDuration = previousPlayer.duration.coerceAtLeast(0L)
@@ -829,7 +862,10 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             }
         } catch (e: Exception) {
             android.util.Log.e("FLIXORA_PLAYER", "Fast stream resolution failed", e)
-            if (requestToken == resolveRequestToken) error = PLAYER_ERROR_MESSAGE
+            if (requestToken == resolveRequestToken) {
+                error = PLAYER_ERROR_MESSAGE
+                errorDiagnostics = playerDiagnosticDetails("Stream resolution", e)
+            }
         } finally {
             if (requestToken == resolveRequestToken) loading = false
         }
@@ -917,7 +953,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         if (hasRestoredPlayer || offlineFilePath != null) return@LaunchedEffect
         if (!isOnline) {
             loading = false
-            error = "Connect to the internet to play this title."
+            error = PLAYER_ERROR_MESSAGE
+            errorDiagnostics = "Stage: Network pre-check\\nCause: Device is offline."
             return@LaunchedEffect
         }
         try {
@@ -973,6 +1010,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             android.util.Log.e("FLIXORA_PLAYER", "Playback startup or season metadata failed", failure)
             if (streams.isEmpty()) {
                 error = PLAYER_ERROR_MESSAGE
+                errorDiagnostics = playerDiagnosticDetails("Playback startup / season metadata", failure)
                 loading = false
             } else {
                 android.util.Log.w("FLIXORA_PLAYER", "Season metadata failed after playback started", failure)
@@ -1018,6 +1056,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         }.onFailure { failure ->
             android.util.Log.e("FLIXORA_PLAYER", "Media player initialization failed", failure)
             error = PLAYER_ERROR_MESSAGE
+            errorDiagnostics = playerDiagnosticDetails("Media player initialization", failure)
         }
     }
 
@@ -1026,6 +1065,7 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
         val listener = object : Player.Listener {
             override fun onPlayerError(playerError: PlaybackException) {
                 android.util.Log.e("FLIXORA_PLAYER", "Playback error", playerError)
+                errorDiagnostics = playerDiagnosticDetails("ExoPlayer playback", playerError)
                 val positionAtError = activePlayer?.currentPosition?.coerceAtLeast(0L) ?: playbackPosition
                 scope.launch {
                     // Match the proven FLIXORA player policy: transient errors during
@@ -1085,7 +1125,9 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                         playbackNetworkMessage = "Retrying video…"
                         streamRevision += 1
                     } else {
-                        playbackNetworkMessage = "We couldn't play this source. Please try another available source."
+                        playbackNetworkMessage = null
+                        error = PLAYER_ERROR_MESSAGE
+                        errorDiagnostics = playerDiagnosticDetails("All stream attempts failed", playerError)
                     }
                 }
             }
@@ -1093,6 +1135,8 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     playbackNetworkMessage = null
+                    error = null
+                    errorDiagnostics = null
                 }
             }
         }
@@ -2115,12 +2159,28 @@ internal fun MovieBoxPlayerScreen(item: FlixoraMediaItem, onBack: () -> Unit, on
                     )
                 }
                 error?.let {
-                    Text(
-                        it,
-                        color = Color(0xFFFFC857),
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.Center).padding(18.dp)
-                    )
+                    Column(
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            it,
+                            color = Color(0xFFFFC857),
+                            fontSize = 11.sp
+                        )
+                        if (BuildConfig.PLAYER_DIAGNOSTICS) {
+                            errorDiagnostics?.takeIf { details -> details.isNotBlank() }?.let { details ->
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    details,
+                                    color = Color(0xFFD0D0D0),
+                                    fontSize = 9.sp,
+                                    lineHeight = 13.sp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
