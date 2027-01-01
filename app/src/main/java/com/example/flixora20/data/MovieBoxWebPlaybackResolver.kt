@@ -10,6 +10,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import java.net.URLEncoder
+import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -59,16 +60,30 @@ internal object MovieBoxWebPlaybackResolver {
             val rawStreams = data.optJSONArray("streams")
                 ?: throw IllegalStateException("MovieBox returned no playable streams")
             val accepted = mutableListOf<JSONObject>()
+            val rejected = linkedMapOf(
+                "notObject" to 0, "vip" to 0, "drm" to 0, "codec" to 0,
+                "episode" to 0, "missingOrInvalidUrl" to 0, "placeholderOrDuplicate" to 0
+            )
+            val sampleFields = (0 until minOf(rawStreams.length(), 3))
+                .mapNotNull { rawStreams.optJSONObject(it)?.keys()?.asSequence()?.toList() }
             for (i in 0 until rawStreams.length()) {
-                val stream = rawStreams.optJSONObject(i) ?: continue
-                if (flag(stream, "vipLocked") || hasDrm(stream.opt("drm"))) continue
+                val stream = rawStreams.optJSONObject(i)
+                if (stream == null) { rejected["notObject"] = rejected.getValue("notObject") + 1; continue }
+                if (flag(stream, "vipLocked")) { rejected["vip"] = rejected.getValue("vip") + 1; continue }
+                if (hasDrm(stream.opt("drm"))) { rejected["drm"] = rejected.getValue("drm") + 1; continue }
                 val codec = stream.optString("codecName").trim().lowercase()
-                if (codec.isNotEmpty() && codec !in setOf("h264", "avc", "h265", "hevc")) continue
-                if (episodeMismatch(stream, se, ep)) continue
+                if (codec.isNotEmpty() && codec !in setOf("h264", "avc", "h265", "hevc")) {
+                    rejected["codec"] = rejected.getValue("codec") + 1; continue
+                }
+                if (episodeMismatch(stream, se, ep)) {
+                    rejected["episode"] = rejected.getValue("episode") + 1; continue
+                }
                 val url = listOf("url", "playUrl", "src")
-                    .firstNotNullOfOrNull { key -> stream.optString(key).takeIf { it.startsWith("https://") } }
-                    ?: continue
-                if (isPlaceholder(url) || accepted.any { it.optString("url") == url }) continue
+                    .firstNotNullOfOrNull { key -> stream.optString(key).trim().takeIf { isHttpsUrl(it) } }
+                if (url == null) { rejected["missingOrInvalidUrl"] = rejected.getValue("missingOrInvalidUrl") + 1; continue }
+                if (isPlaceholder(url) || accepted.any { it.optString("url") == url }) {
+                    rejected["placeholderOrDuplicate"] = rejected.getValue("placeholderOrDuplicate") + 1; continue
+                }
 
                 val resolution = resolution(stream)
                 val quality = resolution?.let { "${it}p" }
@@ -97,7 +112,10 @@ internal object MovieBoxWebPlaybackResolver {
             }
             accepted.sortByDescending { it.optInt("resolution") }
             if (accepted.isEmpty()) {
-                throw IllegalStateException("MovieBox returned no unrestricted full-length stream")
+                throw IllegalStateException(
+                    "MovieBox returned no unrestricted full-length stream " +
+                        "(received=${rawStreams.length()}, rejected=$rejected, sampleFields=$sampleFields)"
+                )
             }
 
             // The first-frame path must not wait for subtitle metadata.
@@ -437,6 +455,15 @@ internal object MovieBoxWebPlaybackResolver {
             hasDrm(value.opt(index))
         }
         else -> true
+    }
+
+    private fun isHttpsUrl(raw: String): Boolean {
+        if (raw.isBlank() || raw.length > 4096) return false
+        return runCatching {
+            val uri = URI(raw)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                !uri.host.isNullOrBlank() && uri.userInfo.isNullOrEmpty()
+        }.getOrDefault(false)
     }
 
     private fun isPlaceholder(url: String): Boolean {
