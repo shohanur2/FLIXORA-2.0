@@ -104,18 +104,24 @@ internal object MovieBoxWebPlaybackResolver {
             // Full subtitle discovery runs in the player's background enrichment request.
             val subtitles = JSONArray()
             if (includeSubtitles) {
-                val streamId = accepted.firstOrNull()?.optString("streamId").orEmpty()
-                if (streamId.isNotBlank()) {
+                val seenCaptions = HashSet<String>()
+                // A title may expose separate stream resources for different audio
+                // languages. Query captions for every guest-returned stream instead
+                // of attaching only the first stream's subtitle list.
+                val streamIds = accepted.map { it.optString("streamId") }
+                    .filter { it.isNotBlank() }.distinct()
+                for (streamId in streamIds) {
                     val captionJson = getJson(
                         "/wefeed-h5api-bff/subject/caption?subjectId=${encode(subjectId)}&id=${encode(streamId)}",
                         detailPath
                     )
                     val captionData = captionJson?.optJSONObject("data") ?: captionJson
-                    val captions = captionData?.optJSONArray("captions") ?: JSONArray()
+                    val captions = captionData?.optJSONArray("captions")
+                        ?: captionData?.optJSONArray("list") ?: JSONArray()
                     for (i in 0 until captions.length()) {
                         val caption = captions.optJSONObject(i) ?: continue
                         val url = caption.optString("url").ifBlank { caption.optString("src") }
-                        if (!url.startsWith("https://")) continue
+                        if (!url.startsWith("https://") || !seenCaptions.add(url)) continue
                         val language = caption.optString("lan")
                             .ifBlank { caption.optString("lang") }
                             .ifBlank { caption.optString("language") }
@@ -210,12 +216,15 @@ internal object MovieBoxWebPlaybackResolver {
             }
             val subtitles = JSONArray()
             if (includeSubtitles) {
-                val firstStreamId = links.optJSONObject(0)?.optString("streamId").orEmpty()
-                if (firstStreamId.isNotBlank()) {
+                val seenCaptions = HashSet<String>()
+                val streamIds = (0 until links.length()).mapNotNull { index ->
+                    links.optJSONObject(index)?.optString("streamId")?.takeIf { it.isNotBlank() }
+                }.distinct()
+                for (streamId in streamIds) {
                     val captionRoot = try {
                         AnyFilmMovieBoxClient.shared().get(
                             "/wefeed-mobile-bff/subject-api/get-stream-captions",
-                            mapOf("subjectId" to subjectId, "streamId" to firstStreamId)
+                            mapOf("subjectId" to subjectId, "streamId" to streamId)
                         )
                     } catch (_: Exception) { null }
                     val captionData = captionRoot?.optJSONObject("data") ?: captionRoot
@@ -224,7 +233,7 @@ internal object MovieBoxWebPlaybackResolver {
                     for (index in 0 until captionList.length()) {
                         val caption = captionList.optJSONObject(index) ?: continue
                         val captionUrl = caption.optString("url").ifBlank { caption.optString("src") }
-                        if (!captionUrl.startsWith("https://", true)) continue
+                        if (!captionUrl.startsWith("https://", true) || !seenCaptions.add(captionUrl)) continue
                         val language = caption.optString("lan").ifBlank {
                             caption.optString("lang").ifBlank { caption.optString("language") }
                         }
